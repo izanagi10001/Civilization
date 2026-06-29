@@ -19,18 +19,18 @@ public abstract class Improvement {
     }
 
     public boolean canAssignWorker() {
-        return isFunctional && stationWorker.size() < maxWorkers;
+        return isFunctional && stationWorkers.size() < maxWorkers;
     }
 
     public void assignWorker(Worker worker) {
         if (canAssignWorker()) {
-            stationWorker.add(worker);
+            stationWorkers.add(worker);
         }
     }
 
     public void removeWorker(Worker worker) {
-        if (stationWorker.contains(worker)) {
-            stationWorker.remove(worker);
+        if (stationWorkers.contains(worker)) {
+            stationWorkers.remove(worker);
         }
     }
 
@@ -39,7 +39,7 @@ public abstract class Improvement {
             missedUpkeepTurns += 1;
             if (missedUpkeepTurns >= 3) {
                 isFunctional = false;
-                stationWorker.clear();
+                stationWorkers.clear();
 
             }
         } else {
