@@ -74,4 +74,8 @@ public class Hex {
     public void decreaseResource(int amount) {
         this.resourceCapacity -= amount;
     }
+
+    public ResourceType getResourceType() {
+        return resourceType;
+    }
 }
