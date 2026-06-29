@@ -7,7 +7,7 @@ public class Hex {
     private int resourceCapacity;
     private TerrainType terrainType;
     private boolean isDiscovered;
-
+    private ResourceType resourceType;
     private Unit unit;
     private Building building;
 
