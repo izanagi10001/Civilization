@@ -5,7 +5,7 @@ import java.util.List;
 
 public abstract class Improvement {
     protected Hex toBuildHex;
-    protected List<Worker> stationWorker;
+    protected List<Worker> stationWorkers;
     protected boolean isFunctional;
     protected final int maxWorkers;
     protected int missedUpkeepTurns;
