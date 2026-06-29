@@ -12,7 +12,7 @@ public abstract class Improvement {
 
     public Improvement(Hex toBuildHex, int maxWorkers) {
         this.toBuildHex = toBuildHex;
-        this.stationWorker = new ArrayList<>();
+        this.stationWorkers = new ArrayList<>();
         this.isFunctional = true;
         this.maxWorkers = maxWorkers;
         this.missedUpkeepTurns = 0;
