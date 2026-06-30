@@ -12,11 +12,12 @@ public class Hex {
     private Building building;
     private Improvement improvement;
 
-    public Hex(int row, int col, int resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
+    public Hex(int row, int col, double resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
         this.row = row;
         this.col = col;
         this.resourceCapacity = resourceCapacity;
         this.terrainType = terrainType;
+        this.resourceType = resourceType;
 
         this.building = null;
         this.unit = null;
