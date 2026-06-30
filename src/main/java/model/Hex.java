@@ -4,12 +4,13 @@ public class Hex {
 
     private int row;
     private int col;
-    private int resourceCapacity;
+    private double resourceCapacity;
     private TerrainType terrainType;
     private boolean isDiscovered;
     private ResourceType resourceType;
     private Unit unit;
     private Building building;
+    private Improvement improvement;
 
     public Hex(int row, int col, int resourceCapacity, TerrainType terrainType) {
         this.row = row;
@@ -35,7 +36,7 @@ public class Hex {
         this.col = col;
     }
 
-    public int getResourceCapacity() {
+    public double getResourceCapacity() {
         return resourceCapacity;
     }
 
@@ -71,11 +72,15 @@ public class Hex {
         this.building = building;
     }
 
-    public void decreaseResource(int amount) {
+    public void decreaseResource(double amount) {
         this.resourceCapacity -= amount;
     }
 
     public ResourceType getResourceType() {
         return resourceType;
+    }
+
+    public Improvement getImprovement() {
+        return improvement;
     }
 }
