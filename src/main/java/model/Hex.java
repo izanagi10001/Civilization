@@ -83,4 +83,8 @@ public class Hex {
     public Improvement getImprovement() {
         return improvement;
     }
+
+    public void setImprovement(Improvement improvement) {
+        this.improvement = improvement;
+    }
 }
