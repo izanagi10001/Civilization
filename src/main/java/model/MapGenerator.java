@@ -1,5 +1,8 @@
 package model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class MapGenerator {
     public static final int MAP_WIDTH = 20;
     public static final int MAP_HEIGHT = 20;
