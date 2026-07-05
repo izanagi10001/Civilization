@@ -1,7 +1,9 @@
 package model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static model.MapGenerator.MAP_HEIGHT;
 import static model.MapGenerator.MAP_WIDTH;
@@ -41,5 +43,35 @@ public class HexUtils {
         }
         return neighbors;
 
+    }
+
+    public static List<Hex> getHexesInRadius(int centerRow, int centerCol, int radius, Hex[][] map) {
+        Set<Hex> result = new HashSet<>();
+
+        if (centerRow < 0 || centerRow >= MAP_HEIGHT || centerCol < 0 || centerCol >= MAP_WIDTH) {
+            return new ArrayList<>();
+        }
+
+        List<Hex> currentFrontier = new ArrayList<>();
+        currentFrontier.add(map[centerRow][centerCol]);
+        result.add(map[centerRow][centerCol]);
+
+        for (int step = 0; step < radius; step++) {
+            List<Hex> nextFrontier = new ArrayList<>();
+
+            for (Hex hex : currentFrontier) {
+                List<Hex> neighbors = getNeighbors(hex.getRow(), hex.getCol(), map);
+
+                for (Hex neighbor : neighbors) {
+                    if (!result.contains(neighbor)) {
+                        result.add(neighbor);
+                        nextFrontier.add(neighbor);
+                    }
+                }
+            }
+            currentFrontier = nextFrontier;
+        }
+
+        return new ArrayList<>(result);
     }
 }
