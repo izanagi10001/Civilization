@@ -21,4 +21,5 @@ public enum TerrainType {
     public int getMovementCost() {
         return movementCost;
     }
+
 }

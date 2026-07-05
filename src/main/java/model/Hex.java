@@ -91,4 +91,8 @@ public class Hex {
     public void setImprovement(Improvement improvement) {
         this.improvement = improvement;
     }
+
+    public void setTerrainType(TerrainType terrainType) {
+        this.terrainType = terrainType;
+    }
 }
