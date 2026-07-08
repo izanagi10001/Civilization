@@ -14,7 +14,7 @@ public class HexUtils {
         List<Hex> neighbors = new ArrayList<>();
 
         int[][] evenRowOffsets = {
-                {-1,-1}, {-1,0},
+                {-1,-1}, {-1, 0},
                 {0, -1}, {0, 1},
                 {1, -1}, {1,0}
         };
