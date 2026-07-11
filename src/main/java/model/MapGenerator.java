@@ -16,6 +16,9 @@ public class MapGenerator {
         MountainGenerator mountainGen = new MountainGenerator();
         mountainGen.populate(map);
 
+        ForestGenerator forestGen = new ForestGenerator();
+        forestGen.populate(map);
+
         return map;
     }
 }
