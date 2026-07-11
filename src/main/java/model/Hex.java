@@ -95,4 +95,12 @@ public class Hex {
     public void setTerrainType(TerrainType terrainType) {
         this.terrainType = terrainType;
     }
+
+    public void setResourceType(ResourceType resourceType) {
+        this.resourceType = resourceType;
+    }
+
+    public void setResourceCapacity(double resourceCapacity) {
+        this.resourceCapacity = resourceCapacity;
+    }
 }

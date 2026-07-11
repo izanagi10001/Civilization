@@ -19,6 +19,9 @@ public class MapGenerator {
         ForestGenerator forestGen = new ForestGenerator();
         forestGen.populate(map);
 
+        GrasslandGenerator grasslandGen = new GrasslandGenerator();
+        grasslandGen.populate(map);
+
         return map;
     }
 }
