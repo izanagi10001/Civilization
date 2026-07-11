@@ -17,8 +17,34 @@ public abstract class Unit {
         this.currentHex = startHex;
         this.foodUpkeep = foodUpkeep;
         this.isAlive = true;
+
+        if (startHex != null) {
+            startHex.setUnit(this);
+        }
     }
 
+    public boolean move(Hex targetHex, int apCost) {
+
+        if (!isAlive || this.actionPoints < apCost || targetHex.getUnit() != null) {
+            return false;
+        }
+
+        if (this.currentHex != null) {
+            this.currentHex.setUnit(null);
+        }
+
+        this.currentHex = targetHex;
+        this.currentHex.setUnit(this);
+        this.decreaseActionPoints(apCost);
+
+        return true;
+    }
+
+    public void applyStarvationPenalty() {
+        if (isAlive) {
+            this.actionPoints = this.actionPoints / 2;
+        }
+    }
 
     public boolean isAlive() {
         return isAlive;
@@ -59,14 +85,11 @@ public abstract class Unit {
         return visionRadius;
     }
 
-
-
     public void consume() {
         this.isAlive = false;
         if (currentHex != null) {
             this.currentHex.setUnit(null);
         }
         this.setCurrentHex(null);
-
     }
 }
