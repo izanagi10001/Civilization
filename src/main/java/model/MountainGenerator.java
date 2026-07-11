@@ -1,0 +1,90 @@
+package model;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static model.MapGenerator.MAP_HEIGHT;
+import static model.MapGenerator.MAP_WIDTH;
+
+public class MountainGenerator {
+
+    public void populate(Hex[][] map) {
+        spawnGuaranteedMountainRange(map);
+        spawnWildMountainRanges(map);
+    }
+
+    private void spawnGuaranteedMountainRange(Hex[][] map) {
+        int centerRow = MAP_HEIGHT / 2;
+        int centerCol = MAP_WIDTH / 2;
+        int targetSize = 5;
+
+        List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 5, map);
+
+        candidateHexes.removeIf(hex -> hex.getRow() == centerRow && hex.getCol() == centerCol);
+
+        if (candidateHexes.isEmpty()) {
+            return;
+        }
+
+        Random random = new Random();
+        Hex seedHex = candidateHexes.get(random.nextInt(candidateHexes.size()));
+
+        growMountainRange(seedHex, targetSize, map);
+    }
+
+    private void spawnWildMountainRanges(Hex[][] map) {
+        Random random = new Random();
+        int numberOfRanges = 3;
+        int targetSize = 6;
+        int centerRow = MAP_HEIGHT / 2;
+        int centerCol = MAP_WIDTH / 2;
+
+        for (int c = 0; c < numberOfRanges; c++) {
+            Hex seedHex = null;
+
+            while (true) {
+                int randRow = random.nextInt(MAP_HEIGHT);
+                int randCol = random.nextInt(MAP_WIDTH);
+                Hex tempHex = map[randRow][randCol];
+
+                if ((randRow != centerRow || randCol != centerCol) &&
+                        tempHex.getTerrainType() != TerrainType.MOUNTAIN) {
+
+                    seedHex = tempHex;
+                    break;
+                }
+            }
+
+            growMountainRange(seedHex, targetSize, map);
+        }
+    }
+
+    private void growMountainRange(Hex seedHex, int targetSize, Hex[][] map) {
+        Random random = new Random();
+        seedHex.setTerrainType(TerrainType.MOUNTAIN);
+
+        List<Hex> frontiers = new ArrayList<>(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
+
+        for (int i = 0; i < targetSize - 1; i++) {
+            if (frontiers.isEmpty()) {
+                break;
+            }
+
+            int randomIndex = random.nextInt(frontiers.size());
+            Hex nextMountain = frontiers.get(randomIndex);
+            frontiers.remove(randomIndex);
+
+            if (nextMountain.getTerrainType() != TerrainType.MOUNTAIN) {
+                nextMountain.setTerrainType(TerrainType.MOUNTAIN);
+
+                List<Hex> newNeighbors = HexUtils.getNeighbors(nextMountain.getRow(), nextMountain.getCol(), map);
+                for (Hex neighbor : newNeighbors) {
+                    if (neighbor.getTerrainType() != TerrainType.MOUNTAIN && !frontiers.contains(neighbor)) {
+                        frontiers.add(neighbor);
+                    }
+                }
+            }
+        }
+    }
+}
