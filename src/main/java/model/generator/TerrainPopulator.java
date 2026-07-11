@@ -1,6 +1,6 @@
-package model;
+package model.generator;
 
-import model.Hex;
+import model.map.Hex;
 
 public interface TerrainPopulator {
 

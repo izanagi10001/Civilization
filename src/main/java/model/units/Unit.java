@@ -1,4 +1,6 @@
-package model;
+package model.units;
+
+import model.map.Hex;
 
 public abstract class Unit {
     protected int actionPoints;

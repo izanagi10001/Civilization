@@ -1,4 +1,8 @@
-package model;
+package model.generator;
+
+import model.map.Hex;
+import model.map.HexUtils;
+import model.map.TerrainType;
 
 import java.util.ArrayList;
 import java.util.List;

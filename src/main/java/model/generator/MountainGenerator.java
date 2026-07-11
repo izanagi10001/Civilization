@@ -1,11 +1,15 @@
-package model;
+package model.generator;
+
+import model.map.Hex;
+import model.map.HexUtils;
+import model.map.TerrainType;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import static model.MapGenerator.MAP_HEIGHT;
-import static model.MapGenerator.MAP_WIDTH;
+import static model.generator.MapGenerator.MAP_HEIGHT;
+import static model.generator.MapGenerator.MAP_WIDTH;
 
 public class MountainGenerator {
 

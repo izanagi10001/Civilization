@@ -1,4 +1,7 @@
-package model;
+package model.generator;
+
+import model.map.Hex;
+import model.map.TerrainType;
 
 public class MapGenerator {
     public static final int MAP_WIDTH = 20;

@@ -1,4 +1,9 @@
-package model;
+package model.map;
+
+import model.*;
+import model.buildings.Building;
+import model.buildings.Improvement;
+import model.units.Unit;
 
 public class Hex {
 

@@ -1,11 +1,13 @@
-package model;
+package model.buildings;
 
-public class IronMine extends Improvement{
+import model.map.Hex;
+
+public class StoneMine extends Improvement {
 
     private final int WOOD_COST = 3;
-    private final int baseProductionRate = 3;
+    private final int baseProductionRate = 4;
 
-    public IronMine(Hex toBuildHex, int maxWorkers) {
+    public StoneMine(Hex toBuildHex, int maxWorkers) {
         super(toBuildHex, maxWorkers);
 
 

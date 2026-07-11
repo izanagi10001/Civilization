@@ -1,4 +1,7 @@
-package model;
+package model.buildings;
+
+import model.map.Hex;
+import model.units.Worker;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package model;
+package model.map;
 
 public enum TerrainType {
     PLAINS("Plains", 1),

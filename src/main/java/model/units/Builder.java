@@ -1,4 +1,6 @@
-package model;
+package model.units;
+
+import model.map.Hex;
 
 public class Builder extends Unit {
     

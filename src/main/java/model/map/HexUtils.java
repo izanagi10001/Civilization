@@ -1,12 +1,12 @@
-package model;
+package model.map;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import static model.MapGenerator.MAP_HEIGHT;
-import static model.MapGenerator.MAP_WIDTH;
+import static model.generator.MapGenerator.MAP_HEIGHT;
+import static model.generator.MapGenerator.MAP_WIDTH;
 
 public class HexUtils {
 

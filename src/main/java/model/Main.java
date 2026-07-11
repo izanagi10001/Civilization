@@ -1,5 +1,9 @@
 package model;
 
+import model.generator.MapGenerator;
+import model.map.Hex;
+import model.map.TerrainType;
+
 public class Main {
     public static void main(String[] args) {
         MapGenerator mapGenerator = new MapGenerator();
