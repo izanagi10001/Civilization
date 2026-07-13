@@ -4,6 +4,7 @@ import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
+import model.production.ProductionQueue;
 
 public class TownHall extends Building {
 
@@ -11,11 +12,17 @@ public class TownHall extends Building {
     private int baseUnitCap;
     private TechnologyManager technologyManager;
 
+    private ProductionQueue unitQueue;
+    private ProductionQueue technologyQueue;
+
     public TownHall(Hex currentHex, int initialStorageCapacity, int initialUnitCap) {
         super(currentHex, 0, 2, null, 0, null);
         this.treasury = new Treasury(initialStorageCapacity);
         this.baseUnitCap = initialUnitCap;
         this.technologyManager = new TechnologyManager();
+
+        this.unitQueue = new ProductionQueue();
+        this.technologyQueue = new ProductionQueue();
     }
 
     @Override
@@ -30,19 +37,15 @@ public class TownHall extends Building {
     public void handleMissedUpkeep() {
     }
 
-    public Treasury getTreasury() {
-        return treasury;
+    public void progressProduction() {
+        unitQueue.progressTurn(this);
+        technologyQueue.progressTurn(this);
     }
 
-    public int getBaseUnitCap() {
-        return baseUnitCap;
-    }
-
-    public void setBaseUnitCap(int baseUnitCap) {
-        this.baseUnitCap = baseUnitCap;
-    }
-
-    public TechnologyManager getTechnologyManager() {
-        return technologyManager;
-    }
+    public Treasury getTreasury() { return treasury; }
+    public int getBaseUnitCap() { return baseUnitCap; }
+    public void setBaseUnitCap(int baseUnitCap) { this.baseUnitCap = baseUnitCap; }
+    public TechnologyManager getTechnologyManager() { return technologyManager; }
+    public ProductionQueue getUnitQueue() { return unitQueue; }
+    public ProductionQueue getTechnologyQueue() { return technologyQueue; }
 }
