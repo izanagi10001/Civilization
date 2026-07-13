@@ -1,6 +1,7 @@
 package model.units;
 
 import model.map.Hex;
+import model.map.HexUtils;
 
 public abstract class Unit {
     protected int actionPoints;
@@ -23,8 +24,7 @@ public abstract class Unit {
         }
     }
 
-    public boolean move(Hex targetHex, int apCost) {
-
+    public boolean move(Hex targetHex, int apCost, Hex[][] map) {
         if (!isAlive || this.actionPoints < apCost || targetHex.getUnit() != null) {
             return false;
         }
@@ -36,6 +36,8 @@ public abstract class Unit {
         this.currentHex = targetHex;
         this.currentHex.setUnit(this);
         this.decreaseActionPoints(apCost);
+
+        HexUtils.revealFogOfWar(this.currentHex, this.visionRadius, map);
 
         return true;
     }
