@@ -38,4 +38,8 @@ public class TownHall extends Building {
     public void setBaseUnitCap(int baseUnitCap) {
         this.baseUnitCap = baseUnitCap;
     }
+
+    public TechnologyManager getTechnologyManager() {
+        return technologyManager;
+    }
 }
