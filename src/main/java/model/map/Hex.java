@@ -1,7 +1,6 @@
 package model.map;
 
-import model.ResourceType;
-import model.map.TerrainType;
+import model.resources.ResourceType;
 import model.buildings.Building;
 import model.units.Unit;
 

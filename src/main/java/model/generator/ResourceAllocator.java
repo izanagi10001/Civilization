@@ -2,7 +2,7 @@ package model.generator;
 
 import model.map.Hex;
 import model.map.HexUtils;
-import model.ResourceType;
+import model.resources.ResourceType;
 import model.map.TerrainType;
 
 import java.util.ArrayList;

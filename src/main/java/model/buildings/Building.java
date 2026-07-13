@@ -1,7 +1,7 @@
 package model.buildings;
 
 import model.map.Hex;
-import model.ResourceType;
+import model.resources.ResourceType;
 import model.units.Worker;
 
 import java.util.ArrayList;
