@@ -3,16 +3,19 @@ package model.buildings;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
+import model.technology.TechnologyManager;
 
 public class TownHall extends Building {
 
     private Treasury treasury;
     private int baseUnitCap;
+    private TechnologyManager technologyManager;
 
     public TownHall(Hex currentHex, int initialStorageCapacity, int initialUnitCap) {
         super(currentHex, 0, 2, null, 0, null);
         this.treasury = new Treasury(initialStorageCapacity);
         this.baseUnitCap = initialUnitCap;
+        this.technologyManager = new TechnologyManager();
     }
 
     @Override
