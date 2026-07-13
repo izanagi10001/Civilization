@@ -14,17 +14,15 @@ public class HexUtils {
         List<Hex> neighbors = new ArrayList<>();
 
         int[][] evenRowOffsets = {
-                {-1,-1}, {-1, 0},
+                {-1, -1}, {-1, 0},
                 {0, -1}, {0, 1},
-                {1, -1}, {1,0}
+                {1, -1}, {1, 0}
         };
 
         int[][] oddRowOffsets = {
                 {-1, 0}, {-1, 1},
                 {0, -1}, {0, 1},
                 {1, 0}, {1, 1}
-
-
         };
 
         int[][] offsets = (row % 2 == 0) ? evenRowOffsets : oddRowOffsets;
@@ -37,12 +35,9 @@ public class HexUtils {
                     neighborCol >= 0 && neighborCol < MAP_WIDTH) {
 
                 neighbors.add(map[neighborRow][neighborCol]);
-
             }
-
         }
         return neighbors;
-
     }
 
     public static List<Hex> getHexesInRadius(int centerRow, int centerCol, int radius, Hex[][] map) {
@@ -73,5 +68,15 @@ public class HexUtils {
         }
 
         return new ArrayList<>(result);
+    }
+
+    public static void revealFogOfWar(Hex centerHex, int radius, Hex[][] map) {
+        if (centerHex == null) return;
+
+        List<Hex> visibleHexes = getHexesInRadius(centerHex.getRow(), centerHex.getCol(), radius, map);
+
+        for (Hex hex : visibleHexes) {
+            hex.setDiscovered(true);
+        }
     }
 }
