@@ -18,13 +18,15 @@ public abstract class Building {
     protected final int visionRadius;
     protected final ResourceType upkeepResourceType;
     protected final int upkeepCost;
+    protected final ResourceType producedResourceType;
 
-    public Building(Hex currentHex, int workerCapacity, int visionRadius, ResourceType upkeepResourceType, int upkeepCost) {
+    public Building(Hex currentHex, int workerCapacity, int visionRadius, ResourceType upkeepResourceType, int upkeepCost, ResourceType producedResourceType) {
         this.currentHex = currentHex;
         this.workerCapacity = workerCapacity;
         this.visionRadius = visionRadius;
         this.upkeepResourceType = upkeepResourceType;
         this.upkeepCost = upkeepCost;
+        this.producedResourceType = producedResourceType;
 
         this.isActive = true;
         this.missedUpkeepTurns = 0;
@@ -81,4 +83,5 @@ public abstract class Building {
     public ResourceType getUpkeepResourceType() { return upkeepResourceType; }
     public int getUpkeepCost() { return upkeepCost; }
     public int getVisionRadius() { return visionRadius; }
+    public ResourceType getProducedResourceType() { return producedResourceType; }
 }
