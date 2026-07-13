@@ -1,8 +1,8 @@
 package model.map;
 
-import model.*;
+import model.ResourceType;
+import model.map.TerrainType;
 import model.buildings.Building;
-import model.buildings.Improvement;
 import model.units.Unit;
 
 public class Hex {
@@ -12,10 +12,10 @@ public class Hex {
     private double resourceCapacity;
     private TerrainType terrainType;
     private boolean isDiscovered;
+    private boolean isInsideBorder;
     private ResourceType resourceType;
     private Unit unit;
     private Building building;
-    private Improvement improvement;
 
     public Hex(int row, int col, double resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
         this.row = row;
@@ -27,12 +27,12 @@ public class Hex {
         this.building = null;
         this.unit = null;
         this.isDiscovered = false;
+        this.isInsideBorder = false;
     }
 
     public int getRow() {
         return row;
     }
-
 
     public int getCol() {
         return col;
@@ -46,20 +46,24 @@ public class Hex {
         return resourceCapacity;
     }
 
-
-
     public TerrainType getTerrainType() {
         return terrainType;
     }
-
-
 
     public boolean isDiscovered() {
         return isDiscovered;
     }
 
     public void setDiscovered(boolean discovered) {
-        isDiscovered = discovered;
+        this.isDiscovered = discovered;
+    }
+
+    public boolean isInsideBorder() {
+        return isInsideBorder;
+    }
+
+    public void setInsideBorder(boolean insideBorder) {
+        this.isInsideBorder = insideBorder;
     }
 
     public Unit getUnit() {
@@ -80,21 +84,13 @@ public class Hex {
 
     public void decreaseResource(double amount) {
         this.resourceCapacity -= amount;
-        if (resourceCapacity < 0 ) {
+        if (this.resourceCapacity < 0) {
             this.resourceCapacity = 0;
         }
     }
 
     public ResourceType getResourceType() {
         return resourceType;
-    }
-
-    public Improvement getImprovement() {
-        return improvement;
-    }
-
-    public void setImprovement(Improvement improvement) {
-        this.improvement = improvement;
     }
 
     public void setTerrainType(TerrainType terrainType) {
