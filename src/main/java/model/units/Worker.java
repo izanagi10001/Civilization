@@ -6,8 +6,9 @@ public class Worker extends Unit {
 
     private boolean isWorking;
 
-    public Worker(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
-        super(maxActionPoints, visionRadius, startHex, foodUpkeep);
+    public Worker(Hex startHex) {
+        // اختصاص مقادیر: maxAP=2, visionRadius=1, startHex, foodUpkeep=1
+        super(2, 1, startHex, 1);
         this.isWorking = false;
     }
 

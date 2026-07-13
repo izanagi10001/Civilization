@@ -6,8 +6,8 @@ public class Builder extends Unit {
 
     private int charges;
 
-    public Builder(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
-        super(maxActionPoints, visionRadius, startHex, foodUpkeep);
+    public Builder(Hex startHex) {
+        super(2, 1, startHex, 1);
         this.charges = 3;
     }
 

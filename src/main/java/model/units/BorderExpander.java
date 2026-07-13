@@ -4,8 +4,8 @@ import model.map.Hex;
 
 public class BorderExpander extends Unit {
 
-    public BorderExpander(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
-        super(maxActionPoints, visionRadius, startHex, foodUpkeep);
+    public BorderExpander(Hex startHex) {
+        super(2, 1, startHex, 1);
     }
 
     public boolean canExpand(int apCost) {
