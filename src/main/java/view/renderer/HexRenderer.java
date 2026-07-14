@@ -14,25 +14,38 @@ public class HexRenderer {
     }
 
     private void drawTerrain(Graphics2D g2d, Hex hex, Polygon polygon, int x, int y, int width, int height) {
-        if (hex.getTerrainType() != null) {
-            Image terrainImg = AssetManager.getAsset(hex.getTerrainType().name());
-            if (terrainImg != null) {
-                Shape oldClip = g2d.getClip();
-                g2d.clip(polygon);
+        Shape oldClip = g2d.getClip();
+        g2d.clip(polygon);
 
-                int bleedX = (int) (width * 0.08);
-                int bleedY = (int) (height * 0.08);
-                g2d.drawImage(terrainImg, x - bleedX, y - bleedY, width + (bleedX * 2), height + (bleedY * 2), null);
+        int bleedX = (int) (width * 0.15);
+        int bleedY = (int) (height * 0.15);
 
-                g2d.setClip(oldClip);
-            } else {
-                g2d.setColor(new Color(107, 142, 35));
-                g2d.fill(polygon);
-            }
+        Image baseImg = AssetManager.getAsset("GRASSLAND");
+        if (baseImg != null) {
+            g2d.drawImage(baseImg, x - bleedX, y - bleedY, width + (bleedX * 2), height + (bleedY * 2), null);
         } else {
-            g2d.setColor(new Color(60, 90, 40));
+            g2d.setColor(new Color(107, 142, 35));
             g2d.fill(polygon);
         }
+
+        if (hex.getTerrainType() != null && !hex.getTerrainType().name().equals("GRASSLAND")) {
+            String typeName = hex.getTerrainType().name();
+            Image featureImg = AssetManager.getAsset(typeName);
+
+            if (featureImg != null) {
+                int featureBleedX = 0;
+                int featureBleedY = 0;
+
+                if (typeName.equals("MOUNTAIN")) {
+                    featureBleedX = (int) (width * 0.20);
+                    featureBleedY = (int) (height * 0.20);
+                }
+
+                g2d.drawImage(featureImg, x - featureBleedX, y - featureBleedY, width + (featureBleedX * 2), height + (featureBleedY * 2), null);
+            }
+        }
+
+        g2d.setClip(oldClip);
     }
 
     private void drawBuilding(Graphics2D g2d, Hex hex, int x, int y, int width, int height) {

@@ -27,6 +27,14 @@ public class AssetManager {
 
     public static void loadAllAssets() {
         String basePath = "src/main/resources/images/";
-        loadAsset("GRASSLAND", basePath + "Plain1.png");
+        loadAsset("GRASSLAND", basePath + "Plain.png");
+        loadAsset("FOREST", basePath + "Forest.png");
+        loadAsset("MOUNTAIN", basePath + "Mountain.png");
+        loadAsset("TOWNHALL", basePath + "TownHall.png");
+        loadAsset("MOUNTAIN", basePath + "Mountain1.png");
+        loadAsset("BUTTON_BUILDER", basePath + "button_builder.png");
+        loadAsset("BUTTON_EXPLORER", basePath + "button_explorer.png");
+        loadAsset("BUTTON_WORKER", basePath + "button_worker.png");
+        loadAsset("BUTTON_BORDER_EXPANDER", basePath + "button_border_expander.png");
     }
 }
