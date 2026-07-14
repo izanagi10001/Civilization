@@ -15,7 +15,7 @@ public class GameMap {
     private void initializeGrid() {
         for (int row = 0; row < MAP_HEIGHT; row++) {
             for (int col = 0; col < MAP_WIDTH; col++) {
-                grid[row][col] = new Hex(row, col, 0.0, null, null);
+                grid[row][col] = new Hex(row, col, 0.0, TerrainType.GRASSLAND, null);
             }
         }
     }
