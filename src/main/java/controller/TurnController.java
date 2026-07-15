@@ -1,10 +1,10 @@
 package controller;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.units.Unit;
-
 import java.util.List;
 
 public class TurnController {
@@ -16,43 +16,38 @@ public class TurnController {
     }
 
     public void endTurn() {
+        gameController.purgeDeadUnits();
+
         List<Unit> units = gameController.getActiveUnits();
         TownHall townHall = gameController.getPlayerTownHall();
         Treasury treasury = townHall.getTreasury();
+        GameMap gameMap = gameController.getGameMap();
 
         renewActionPoints(units);
-        processProduction(townHall);
+        processProduction(townHall, gameMap, units);
         deductUpkeep(units, treasury);
         checkStarvation(units, treasury);
+
+        gameController.purgeDeadUnits();
         gameController.incrementTurn();
     }
 
     private void renewActionPoints(List<Unit> units) {
         for (Unit unit : units) {
-            if (unit.isAlive()) {
-                unit.resetActionPoints();
-            }
+            unit.resetActionPoints();
         }
     }
 
-    private void processProduction(TownHall townHall) {
+    private void processProduction(TownHall townHall, GameMap gameMap, List<Unit> units) {
         townHall.produceResources();
-
-        if (townHall.getUnitQueue() != null) {
-            townHall.getUnitQueue().progressTurn(townHall);
-        }
-        if (townHall.getTechnologyQueue() != null) {
-            townHall.getTechnologyQueue().progressTurn(townHall);
-        }
+        townHall.progressProduction(gameMap, units);
     }
 
     private void deductUpkeep(List<Unit> units, Treasury treasury) {
         int totalFoodNeeded = 0;
 
         for (Unit unit : units) {
-            if (unit.isAlive()) {
-                totalFoodNeeded += unit.getFoodUpkeep();
-            }
+            totalFoodNeeded += unit.getFoodUpkeep();
         }
 
         int currentFood = treasury.getInventory(ResourceType.FOOD).getAmount();
@@ -67,9 +62,7 @@ public class TurnController {
     private void checkStarvation(List<Unit> units, Treasury treasury) {
         if (treasury.getInventory(ResourceType.FOOD).getAmount() <= 0) {
             for (Unit unit : units) {
-                if (unit.isAlive()) {
-                    unit.applyStarvationPenalty();
-                }
+                unit.applyStarvationPenalty();
             }
         }
     }

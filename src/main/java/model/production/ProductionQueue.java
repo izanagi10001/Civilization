@@ -1,7 +1,11 @@
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
+import model.units.Unit;
+
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Queue;
 
 public class ProductionQueue {
@@ -18,14 +22,14 @@ public class ProductionQueue {
         }
     }
 
-    public void progressTurn(TownHall townHall) {
+    public void progressTurn(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
         ProductionTask currentTask = tasks.peek();
 
         if (currentTask != null) {
             currentTask.progress();
 
             if (currentTask.isFinished()) {
-                currentTask.onCompletion(townHall);
+                currentTask.onCompletion(townHall, gameMap, activeUnits);
                 tasks.poll();
             }
         }

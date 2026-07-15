@@ -14,13 +14,9 @@ public class TechnologyController {
     }
 
     public boolean startResearch(TechnologyType type, TownHall townHall, int requiredTurns) {
-        if (type == null || townHall == null) {
-            return false;
-        }
+        if (type == null || townHall == null) return false;
 
-        if (!technologyManager.canResearch(type)) {
-            return false;
-        }
+        if (!technologyManager.canResearch(type)) return false;
 
         TechnologyTask task = new TechnologyTask(type, requiredTurns);
         townHall.getTechnologyQueue().addTask(task);

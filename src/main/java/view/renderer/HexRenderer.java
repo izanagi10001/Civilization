@@ -1,72 +1,69 @@
 package view.renderer;
 
 import model.map.Hex;
+import model.units.Unit;
 import view.assets.AssetManager;
 
 import java.awt.*;
+import java.awt.image.BufferedImage;
 
 public class HexRenderer {
 
-    public void render(Graphics2D g2d, Hex hex, Polygon polygon, int x, int y, int width, int height) {
-        drawTerrain(g2d, hex, polygon, x, y, width, height);
-        drawBuilding(g2d, hex, x, y, width, height);
-        drawUnit(g2d, hex, x, y, width, height);
-    }
+    public void render(Graphics2D g2d, Hex hex, Polygon hexPolygon, int x, int y, double width, double height) {
 
-    private void drawTerrain(Graphics2D g2d, Hex hex, Polygon polygon, int x, int y, int width, int height) {
-        Shape oldClip = g2d.getClip();
-        g2d.clip(polygon);
+        // 1. ذخیره تنظیمات اصلی برش
+        Shape originalClip = g2d.getClip();
 
-        int bleedX = (int) (width * 0.15);
-        int bleedY = (int) (height * 0.15);
+        // 2. برش دقیق گرافیک به شکل شش‌ضلعی
+        g2d.clip(hexPolygon);
 
-        Image baseImg = AssetManager.getAsset("GRASSLAND");
+        // ترفند Bleed: بزرگ‌تر کردن 4 پیکسلی تصویر برای بیرون انداختن لبه‌های سفیدِ عکس
+        int bleed = 4;
+        int imgX = x - bleed;
+        int imgY = y - bleed;
+        int imgWidth = (int) width + (bleed * 2);
+        int imgHeight = (int) height + (bleed * 2);
+
+        // 3. اول رسم زمین پایه (چمن) برای اینکه زیر کوه‌ها سیاه نشه
+        BufferedImage baseImg = AssetManager.getAsset("GRASSLAND");
         if (baseImg != null) {
-            g2d.drawImage(baseImg, x - bleedX, y - bleedY, width + (bleedX * 2), height + (bleedY * 2), null);
-        } else {
-            g2d.setColor(new Color(107, 142, 35));
-            g2d.fill(polygon);
+            g2d.drawImage(baseImg, imgX, imgY, imgWidth, imgHeight, null);
         }
 
-        if (hex.getTerrainType() != null && !hex.getTerrainType().name().equals("GRASSLAND")) {
-            String typeName = hex.getTerrainType().name();
-            Image featureImg = AssetManager.getAsset(typeName);
-
-            if (featureImg != null) {
-                int featureBleedX = 0;
-                int featureBleedY = 0;
-
-                if (typeName.equals("MOUNTAIN")) {
-                    featureBleedX = (int) (width * 0.20);
-                    featureBleedY = (int) (height * 0.20);
-                }
-
-                g2d.drawImage(featureImg, x - featureBleedX, y - featureBleedY, width + (featureBleedX * 2), height + (featureBleedY * 2), null);
+        // 4. رسم کوه یا جنگل روی زمین چمن
+        String terrainKey = hex.getTerrainType().name();
+        if (!terrainKey.equals("GRASSLAND")) {
+            BufferedImage terrainImg = AssetManager.getAsset(terrainKey);
+            if (terrainImg != null) {
+                g2d.drawImage(terrainImg, imgX, imgY, imgWidth, imgHeight, null);
             }
         }
 
-        g2d.setClip(oldClip);
-    }
+        // 5. برداشتن محدودیت برش تا ساختمان و یونیت بتونن مثل پین از کادر بیرون بزنن
+        g2d.setClip(originalClip);
 
-    private void drawBuilding(Graphics2D g2d, Hex hex, int x, int y, int width, int height) {
+        // رسم ساختمان
         if (hex.getBuilding() != null) {
             String buildingKey = hex.getBuilding().getClass().getSimpleName().toUpperCase();
-            Image buildingImg = AssetManager.getAsset(buildingKey);
+            BufferedImage buildingImg = AssetManager.getAsset(buildingKey);
             if (buildingImg != null) {
-                g2d.drawImage(buildingImg, x, y, width, height, null);
+                g2d.drawImage(buildingImg, x, y, (int) width, (int) height, null);
             }
         }
-    }
 
-    private void drawUnit(Graphics2D g2d, Hex hex, int x, int y, int width, int height) {
-        if (hex.getUnit() != null) {
-            String unitKey = hex.getUnit().getClass().getSimpleName().toUpperCase();
-            Image unitImg = AssetManager.getAsset(unitKey);
+        // رسم یونیت
+        Unit unit = hex.getUnit();
+        if (unit != null) {
+            String unitKey = unit.getClass().getSimpleName().toUpperCase();
+            BufferedImage unitImg = AssetManager.getAsset(unitKey);
             if (unitImg != null) {
-                int unitSize = (int) (width * 0.65);
-                int unitX = x + (width - unitSize) / 2;
-                int unitY = y + (height - unitSize) / 2;
-                g2d.drawImage(unitImg, unitX, unitY, unitSize, unitSize, null);
+                int unitWidth = (int) (width * 0.55);
+                int unitHeight = (int) (height * 0.55);
+
+                int unitX = x + (int) (width / 2) - (unitWidth / 2);
+                int unitY = y + (int) (height / 2) - unitHeight - 5;
+
+                g2d.drawImage(unitImg, unitX, unitY, unitWidth, unitHeight, null);
             }
         }
     }

@@ -1,19 +1,19 @@
-package controller.action;
+package controller.movement;
 
 import model.map.GameMap;
 import model.map.Hex;
 import model.units.Unit;
 
-public class MovementManager {
+public class MovementController {
 
     private final GameMap gameMap;
 
-    public MovementManager(GameMap gameMap) {
+    public MovementController(GameMap gameMap) {
         this.gameMap = gameMap;
     }
 
     public boolean moveUnit(Unit unit, Hex targetHex) {
-        if (unit == null || targetHex == null) {
+        if (unit == null || targetHex == null || !unit.isAlive()) {
             return false;
         }
 
@@ -32,7 +32,7 @@ public class MovementManager {
             case "FOREST":
                 return 2;
             case "PLAINS":
-                return 1;
+            case "GRASSLAND":
             default:
                 return 1;
         }

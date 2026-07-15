@@ -1,8 +1,7 @@
-package controller.action;
+package controller.movement;
 
 import model.map.GameMap;
 import model.map.Hex;
-
 import java.util.*;
 
 public class PathFinder {

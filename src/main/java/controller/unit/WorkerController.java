@@ -2,7 +2,7 @@ package controller.unit;
 
 import model.units.Worker;
 
-public class WorkerManager {
+public class WorkerController {
 
     public boolean stationWorker(Worker worker, int apCost) {
         if (worker != null && worker.canStation(apCost) && worker.getCurrentHex().getBuilding() != null) {

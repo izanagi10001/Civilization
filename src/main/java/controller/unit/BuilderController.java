@@ -5,27 +5,16 @@ import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.units.Builder;
-
 import java.util.Map;
 
-public class ConstructionManager {
+public class BuilderController {
 
     public boolean constructBuilding(Builder builder, Hex targetHex, Building building, Treasury treasury, Map<ResourceType, Integer> costs, int apCost) {
-        if (builder == null || targetHex == null || building == null || treasury == null) {
-            return false;
-        }
+        if (builder == null || targetHex == null || building == null || treasury == null) return false;
 
-        if (!builder.canBuild(apCost)) {
-            return false;
-        }
-
-        if (targetHex.getBuilding() != null) {
-            return false;
-        }
-
-        if (!hasEnoughResources(treasury, costs)) {
-            return false;
-        }
+        if (!builder.canBuild(apCost)) return false;
+        if (targetHex.getBuilding() != null) return false;
+        if (!hasEnoughResources(treasury, costs)) return false;
 
         deductResources(treasury, costs);
         targetHex.setBuilding(building);

@@ -1,6 +1,9 @@
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
+import model.units.Unit;
+import java.util.List;
 
 public abstract class ProductionTask {
 
@@ -32,5 +35,5 @@ public abstract class ProductionTask {
         return turnsRemaining;
     }
 
-    public abstract void onCompletion(TownHall townHall);
+    public abstract void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits);
 }

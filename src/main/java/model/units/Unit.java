@@ -4,6 +4,7 @@ import model.map.Hex;
 import model.map.HexUtils;
 
 public abstract class Unit {
+
     protected int actionPoints;
     protected final int maxActionPoints;
     protected final int foodUpkeep;
@@ -93,5 +94,9 @@ public abstract class Unit {
             this.currentHex.setUnit(null);
         }
         this.setCurrentHex(null);
+    }
+
+    public void setHex(Hex targetHex) {
+        this.currentHex = targetHex;
     }
 }

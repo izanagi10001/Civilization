@@ -27,13 +27,11 @@ public class GameMapPanel extends JPanel {
     private double cameraX;
     private double cameraY;
 
-    // متغیرهای درگ اند دراپ
     private Unit draggedUnit;
     private int dragMouseX;
     private int dragMouseY;
     private Map<Hex, Integer> currentReachableHexes;
 
-    // متغیرهای انیمیشن حرکت (Drop)
     private Unit animatingUnit;
     private double animX, animY, targetX, targetY, stepX, stepY;
     private Timer animTimer;
@@ -53,7 +51,9 @@ public class GameMapPanel extends JPanel {
         this.cameraY = hexGeometry.getPixelY(centerCol, centerRow);
     }
 
-    public GameMap getGameMap() { return gameMap; }
+    public GameMap getGameMap() {
+        return gameMap;
+    }
 
     public void setDraggingUnit(Unit unit, int startX, int startY, Map<Hex, Integer> reachable) {
         this.draggedUnit = unit;
@@ -125,19 +125,26 @@ public class GameMapPanel extends JPanel {
                 int x = (int) (hexGeometry.getPixelX(col, row) - hexGeometry.getWidth() / 2);
                 int y = (int) (hexGeometry.getPixelY(col, row) - hexGeometry.getHeight() / 2);
 
-                boolean hideUnitHere = false;
-                if (hex.getUnit() != null) {
-                    if (draggedUnit != null && hex.getUnit() == draggedUnit) hideUnitHere = true;
-                    if (animatingUnit != null && hex.getUnit() == animatingUnit) hideUnitHere = true;
-                }
+                boolean isDiscovered = true;
 
-                if (hideUnitHere) {
-                    Unit temp = hex.getUnit();
-                    hex.setUnit(null);
-                    hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
-                    hex.setUnit(temp);
+                if (isDiscovered) {
+                    boolean hideUnitHere = false;
+                    if (hex.getUnit() != null) {
+                        if (draggedUnit != null && hex.getUnit() == draggedUnit) hideUnitHere = true;
+                        if (animatingUnit != null && hex.getUnit() == animatingUnit) hideUnitHere = true;
+                    }
+
+                    if (hideUnitHere) {
+                        Unit temp = hex.getUnit();
+                        hex.setUnit(null);
+                        hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
+                        hex.setUnit(temp);
+                    } else {
+                        hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
+                    }
                 } else {
-                    hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
+                    g2d.setColor(new Color(20, 20, 25));
+                    g2d.fill(hexPolygon);
                 }
 
                 g2d.setColor(new Color(40, 55, 30));
@@ -151,7 +158,6 @@ public class GameMapPanel extends JPanel {
                 }
             }
         }
-
 
         if (currentReachableHexes != null && !currentReachableHexes.isEmpty()) {
             Area reachableArea = new Area();
@@ -171,8 +177,11 @@ public class GameMapPanel extends JPanel {
             String unitKey = animatingUnit.getClass().getSimpleName().toUpperCase();
             Image unitImg = AssetManager.getAsset(unitKey);
             if (unitImg != null) {
-                int unitSize = (int) (hexGeometry.getWidth() * 0.65);
-                g2d.drawImage(unitImg, (int) animX - unitSize / 2, (int) animY - unitSize / 2, unitSize, unitSize, null);
+                int unitWidth = (int) (hexGeometry.getWidth() * 0.55);
+                int unitHeight = (int) (hexGeometry.getHeight() * 0.55);
+                int drawX = (int) animX - (unitWidth / 2);
+                int drawY = (int) animY - unitHeight - 5;
+                g2d.drawImage(unitImg, drawX, drawY, unitWidth, unitHeight, null);
             }
         }
 
@@ -182,8 +191,9 @@ public class GameMapPanel extends JPanel {
             String unitKey = draggedUnit.getClass().getSimpleName().toUpperCase();
             Image unitImg = AssetManager.getAsset(unitKey);
             if (unitImg != null) {
-                int unitSize = (int) (hexGeometry.getWidth() * zoom * 0.65);
-                g2d.drawImage(unitImg, dragMouseX - unitSize / 2, dragMouseY - unitSize / 2, unitSize, unitSize, null);
+                int unitWidth = (int) (hexGeometry.getWidth() * zoom * 0.55);
+                int unitHeight = (int) (hexGeometry.getHeight() * zoom * 0.55);
+                g2d.drawImage(unitImg, dragMouseX - (unitWidth / 2), dragMouseY - unitHeight - 5, unitWidth, unitHeight, null);
             }
         }
     }

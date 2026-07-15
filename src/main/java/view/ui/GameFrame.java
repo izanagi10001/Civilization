@@ -1,6 +1,7 @@
 package view.ui;
 
 import controller.GameController;
+import controller.TurnController;
 import controller.action.ActionController;
 import controller.action.SelectionManager;
 import view.assets.AssetManager;
@@ -24,8 +25,13 @@ public class GameFrame extends JFrame {
         GameMapPanel mapPanel = new GameMapPanel(gameController.getGameMap(), actionController.getCameraManager(), selectionManager);
         mapPanel.setLayout(null);
 
+        TurnController turnController = new TurnController(gameController);
+
         ProductionMenuPanel productionMenu = new ProductionMenuPanel(selectionManager);
         mapPanel.add(productionMenu);
+
+        HUDPanel hudPanel = new HUDPanel(gameController, turnController, mapPanel);
+        mapPanel.add(hudPanel);
 
         MapInputListener inputListener = new MapInputListener(mapPanel, actionController.getCameraManager(), selectionManager, productionMenu);
         mapPanel.addMouseListener(inputListener);
@@ -36,10 +42,12 @@ public class GameFrame extends JFrame {
             @Override
             public void componentResized(ComponentEvent e) {
                 int menuWidth = 280;
-                int menuHeight = mapPanel.getHeight();
-                int x = mapPanel.getWidth() - menuWidth;
-                int y = 0;
-                productionMenu.setBounds(x, y, menuWidth, menuHeight);
+                int hudHeight = 55;
+                int mapWidth = mapPanel.getWidth();
+                int mapHeight = mapPanel.getHeight();
+
+                productionMenu.setBounds(mapWidth - menuWidth, 0, menuWidth, mapHeight);
+                hudPanel.setBounds(0, 0, mapWidth - menuWidth, hudHeight);
             }
         });
 

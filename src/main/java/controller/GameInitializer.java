@@ -5,10 +5,7 @@ import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.resources.ResourceType;
-import model.units.Builder;
-import model.units.Explorer;
-import model.units.Unit;
-import model.units.Worker;
+import model.units.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,40 +24,50 @@ public class GameInitializer {
 
     public GameController setupNewGame() {
         GameMap gameMap = new GameMap();
-
         int centerRow = MAP_HEIGHT / 2;
         int centerCol = MAP_WIDTH / 2;
         Hex centerHex = gameMap.getHex(centerRow, centerCol);
 
-        TownHall townHall = createTownHall(centerHex);
-        grantInitialResources(townHall);
+        TownHall townHall = new TownHall(centerHex, INITIAL_STORAGE_CAPACITY, INITIAL_UNIT_CAP);
+        centerHex.setBuilding(townHall);
 
-        List<Unit> startingUnits = spawnInitialUnits(centerHex);
+        townHall.getTreasury().addResource(ResourceType.FOOD, INITIAL_FOOD);
+        townHall.getTreasury().addResource(ResourceType.WOOD, INITIAL_WOOD);
+        townHall.getTreasury().addResource(ResourceType.STONE, INITIAL_STONE);
+
+        List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex);
 
         HexUtils.revealFogOfWar(centerHex, FOG_REVEAL_RADIUS, gameMap.getGrid());
 
         return new GameController(gameMap, townHall, startingUnits);
     }
 
-    private TownHall createTownHall(Hex centerHex) {
-        TownHall townHall = new TownHall(centerHex, INITIAL_STORAGE_CAPACITY, INITIAL_UNIT_CAP);
-        centerHex.setBuilding(townHall);
-        return townHall;
-    }
-
-    private void grantInitialResources(TownHall townHall) {
-        townHall.getTreasury().addResource(ResourceType.FOOD, INITIAL_FOOD);
-        townHall.getTreasury().addResource(ResourceType.WOOD, INITIAL_WOOD);
-        townHall.getTreasury().addResource(ResourceType.STONE, INITIAL_STONE);
-    }
-
-    private List<Unit> spawnInitialUnits(Hex spawnHex) {
+    private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex) {
         List<Unit> units = new ArrayList<>();
-        units.add(new Builder(spawnHex));
-        units.add(new Builder(spawnHex));
-        units.add(new Worker(spawnHex));
-        units.add(new Worker(spawnHex));
-        units.add(new Explorer(spawnHex));
+        List<Hex> availableHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
+        availableHexes.removeIf(hex -> hex.getTerrainType() != null && hex.getTerrainType().name().equals("MOUNTAIN"));
+
+        Unit[] unitsToSpawn = {
+                new Builder(centerHex),
+                new Builder(centerHex),
+                new Worker(centerHex),
+                new Worker(centerHex),
+                new Explorer(centerHex)
+        };
+
+        int hexIndex = 0;
+        for (Unit u : unitsToSpawn) {
+            Hex targetHex = centerHex;
+
+            if (hexIndex < availableHexes.size()) {
+                targetHex = availableHexes.get(hexIndex);
+                hexIndex++;
+            }
+
+            u.setHex(targetHex);
+            targetHex.setUnit(u);
+            units.add(u);
+        }
         return units;
     }
 }

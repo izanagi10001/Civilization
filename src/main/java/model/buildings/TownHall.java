@@ -1,10 +1,14 @@
 package model.buildings;
 
+import model.map.GameMap;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
 import model.production.ProductionQueue;
+import model.units.Unit;
+
+import java.util.List;
 
 public class TownHall extends Building {
 
@@ -37,9 +41,9 @@ public class TownHall extends Building {
     public void handleMissedUpkeep() {
     }
 
-    public void progressProduction() {
-        unitQueue.progressTurn(this);
-        technologyQueue.progressTurn(this);
+    public void progressProduction(GameMap gameMap, List<Unit> activeUnits) {
+        unitQueue.progressTurn(this, gameMap, activeUnits);
+        technologyQueue.progressTurn(this, gameMap, activeUnits);
     }
 
     public Treasury getTreasury() { return treasury; }
