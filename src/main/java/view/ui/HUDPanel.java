@@ -3,91 +3,105 @@ package view.ui;
 import controller.GameController;
 import controller.TurnController;
 import model.resources.ResourceType;
-import model.resources.Treasury;
-import view.map.GameMapPanel;
+import view.assets.AssetManager;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 
 public class HUDPanel extends JPanel {
 
-    private JLabel foodLabel;
-    private JLabel woodLabel;
-    private JLabel stoneLabel;
-    private JLabel ironLabel;
-    private JLabel turnLabel;
-    private JLabel unitLabel;
-    private JButton endTurnButton;
-
     private final GameController gameController;
     private final TurnController turnController;
-    private final GameMapPanel gameMapPanel;
+    private final JLabel foodLabel;
+    private final JLabel woodLabel;
+    private final JLabel stoneLabel;
+    private final JLabel ironLabel;
+    private final JLabel turnLabel;
+    private final JLabel unitLabel;
 
-    public HUDPanel(GameController gameController, TurnController turnController, GameMapPanel gameMapPanel) {
+    public HUDPanel(GameController gameController, TurnController turnController) {
         this.gameController = gameController;
         this.turnController = turnController;
-        this.gameMapPanel = gameMapPanel;
 
-        setLayout(new FlowLayout(FlowLayout.CENTER, 30, 10));
-        setBackground(new Color(15, 25, 40, 240));
-        setBorder(BorderFactory.createMatteBorder(0, 0, 3, 0, new Color(212, 175, 55)));
+        setOpaque(false);
+        setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
+        setBorder(BorderFactory.createEmptyBorder(5, 20, 5, 20));
 
-        turnLabel = createLabel("");
-        foodLabel = createLabel("");
-        woodLabel = createLabel("");
-        stoneLabel = createLabel("");
-        ironLabel = createLabel("");
-        unitLabel = createLabel("");
-
-        endTurnButton = new JButton("END TURN");
-        endTurnButton.setBackground(new Color(200, 50, 50));
-        endTurnButton.setForeground(Color.WHITE);
-        endTurnButton.setFont(new Font("Arial", Font.BOLD, 14));
-        endTurnButton.setFocusPainted(false);
-        endTurnButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-        endTurnButton.addActionListener(e -> {
-            turnController.endTurn();
-            updateHUD();
-            gameMapPanel.repaint();
-        });
+        turnLabel = createTextLabel("Turn: 1");
+        unitLabel = createTextLabel("Units: 0/0");
+        foodLabel = createTextLabel("0");
+        woodLabel = createTextLabel("0");
+        stoneLabel = createTextLabel("0");
+        ironLabel = createTextLabel("0");
 
         add(turnLabel);
+        add(Box.createRigidArea(new Dimension(30, 0)));
         add(unitLabel);
-        add(foodLabel);
-        add(woodLabel);
-        add(stoneLabel);
-        add(ironLabel);
-        add(Box.createHorizontalStrut(50));
-        add(endTurnButton);
+        add(Box.createHorizontalGlue());
 
-        updateHUD();
+        add(createResourceComponent("ICON_FOOD", foodLabel));
+        add(Box.createRigidArea(new Dimension(25, 0)));
+        add(createResourceComponent("ICON_WOOD", woodLabel));
+        add(Box.createRigidArea(new Dimension(25, 0)));
+        add(createResourceComponent("ICON_STONE", stoneLabel));
+        add(Box.createRigidArea(new Dimension(25, 0)));
+        add(createResourceComponent("ICON_IRON", ironLabel));
+
+        add(Box.createRigidArea(new Dimension(40, 0)));
+
+        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 200, 55);
+        endTurnBtn.addActionListener(e -> {
+            turnController.endTurn();
+            refreshHUD();
+        });
+        add(endTurnBtn);
+
+        refreshHUD();
     }
 
-    private JLabel createLabel(String text) {
+    private JLabel createTextLabel(String text) {
         JLabel label = new JLabel(text);
-        label.setForeground(Color.WHITE);
-        label.setFont(new Font("Arial", Font.BOLD, 14));
+        label.setForeground(new Color(240, 240, 230));
+        label.setFont(new Font("Serif", Font.BOLD, 18));
         return label;
     }
 
-    public void updateHUD() {
+    private JPanel createResourceComponent(String assetKey, JLabel textLabel) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        panel.setOpaque(false);
+        BufferedImage iconImg = AssetManager.getAsset(assetKey);
+        if (iconImg != null) {
+            Image scaledImg = iconImg.getScaledInstance(35, 35, Image.SCALE_SMOOTH);
+            JLabel iconLabel = new JLabel(new ImageIcon(scaledImg));
+            panel.add(iconLabel);
+        }
+        panel.add(textLabel);
+        return panel;
+    }
+
+    public void refreshHUD() {
         turnLabel.setText("Turn: " + gameController.getCurrentTurn());
+        int currentUnits = gameController.getActiveUnits().size();
+        int maxCap = gameController.getPlayerTownHall().getBaseUnitCap();
+        unitLabel.setText("Units: " + currentUnits + " / " + maxCap);
 
-        int activeUnitCount = gameController.getActiveUnits().size();
-        int maxUnitCap = gameController.getPlayerTownHall().getBaseUnitCap();
-        unitLabel.setText("Units: " + activeUnitCount + "/" + maxUnitCap);
+        var treasury = gameController.getPlayerTownHall().getTreasury();
+        foodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.FOOD).getAmount()));
+        woodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.WOOD).getAmount()));
+        stoneLabel.setText(String.valueOf(treasury.getInventory(ResourceType.STONE).getAmount()));
+        ironLabel.setText(String.valueOf(treasury.getInventory(ResourceType.IRON).getAmount()));
+    }
 
-        Treasury treasury = gameController.getPlayerTownHall().getTreasury();
-
-        int food = treasury.getInventory(ResourceType.FOOD).getAmount();
-        int wood = treasury.getInventory(ResourceType.WOOD).getAmount();
-        int stone = treasury.getInventory(ResourceType.STONE).getAmount();
-        int iron = treasury.getInventory(ResourceType.IRON).getAmount();
-
-        foodLabel.setText("Food: " + food);
-        woodLabel.setText("Wood: " + wood);
-        stoneLabel.setText("Stone: " + stone);
-        ironLabel.setText("Iron: " + iron);
+    @Override
+    protected void paintComponent(Graphics g) {
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2d.setColor(new Color(15, 20, 25, 200));
+        g2d.fillRoundRect(5, 5, getWidth() - 10, getHeight() - 10, 15, 15);
+        g2d.setStroke(new BasicStroke(2));
+        g2d.setColor(new Color(212, 175, 55, 150));
+        g2d.drawRoundRect(5, 5, getWidth() - 10, getHeight() - 10, 15, 15);
+        g2d.dispose();
     }
 }
