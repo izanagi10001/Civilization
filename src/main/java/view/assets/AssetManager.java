@@ -45,5 +45,7 @@ public class AssetManager {
         loadAsset("ICON_IRON", "icon_iron.png");
 
         loadAsset("BUTTON_END_TURN", "button_end_turn.png");
+        loadAsset("HUD_BG", "hud_bg.png");
+        loadAsset("PANEL_BG", "panel_bg.png");
     }
 }

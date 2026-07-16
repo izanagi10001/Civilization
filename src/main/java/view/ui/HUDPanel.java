@@ -19,14 +19,19 @@ public class HUDPanel extends JPanel {
     private final JLabel ironLabel;
     private final JLabel turnLabel;
     private final JLabel unitLabel;
+    private final BufferedImage background;
 
     public HUDPanel(GameController gameController, TurnController turnController) {
         this.gameController = gameController;
         this.turnController = turnController;
+        this.background = AssetManager.getAsset("HUD_BG");
 
         setOpaque(false);
-        setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
-        setBorder(BorderFactory.createEmptyBorder(5, 20, 5, 20));
+        setLayout(new BorderLayout());
+        setBorder(BorderFactory.createEmptyBorder(10, 25, 10, 25));
+
+        JPanel statsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 25, 5));
+        statsPanel.setOpaque(false);
 
         turnLabel = createTextLabel("Turn: 1");
         unitLabel = createTextLabel("Units: 0/0");
@@ -35,40 +40,41 @@ public class HUDPanel extends JPanel {
         stoneLabel = createTextLabel("0");
         ironLabel = createTextLabel("0");
 
-        add(turnLabel);
-        add(Box.createRigidArea(new Dimension(30, 0)));
-        add(unitLabel);
-        add(Box.createHorizontalGlue());
+        statsPanel.add(turnLabel);
+        statsPanel.add(Box.createRigidArea(new Dimension(10, 0)));
+        statsPanel.add(unitLabel);
+        statsPanel.add(Box.createRigidArea(new Dimension(40, 0)));
+        statsPanel.add(createResourceComponent("ICON_FOOD", foodLabel));
+        statsPanel.add(createResourceComponent("ICON_WOOD", woodLabel));
+        statsPanel.add(createResourceComponent("ICON_STONE", stoneLabel));
+        statsPanel.add(createResourceComponent("ICON_IRON", ironLabel));
 
-        add(createResourceComponent("ICON_FOOD", foodLabel));
-        add(Box.createRigidArea(new Dimension(25, 0)));
-        add(createResourceComponent("ICON_WOOD", woodLabel));
-        add(Box.createRigidArea(new Dimension(25, 0)));
-        add(createResourceComponent("ICON_STONE", stoneLabel));
-        add(Box.createRigidArea(new Dimension(25, 0)));
-        add(createResourceComponent("ICON_IRON", ironLabel));
+        add(statsPanel, BorderLayout.CENTER);
 
-        add(Box.createRigidArea(new Dimension(40, 0)));
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        btnPanel.setOpaque(false);
 
-        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 200, 55);
+        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 60);
         endTurnBtn.addActionListener(e -> {
             turnController.endTurn();
             refreshHUD();
         });
-        add(endTurnBtn);
+
+        btnPanel.add(endTurnBtn);
+        add(btnPanel, BorderLayout.EAST);
 
         refreshHUD();
     }
 
     private JLabel createTextLabel(String text) {
         JLabel label = new JLabel(text);
-        label.setForeground(new Color(240, 240, 230));
-        label.setFont(new Font("Serif", Font.BOLD, 18));
+        label.setForeground(new Color(245, 235, 200));
+        label.setFont(new Font("Serif", Font.BOLD, 20));
         return label;
     }
 
     private JPanel createResourceComponent(String assetKey, JLabel textLabel) {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         panel.setOpaque(false);
         BufferedImage iconImg = AssetManager.getAsset(assetKey);
         if (iconImg != null) {
@@ -95,13 +101,12 @@ public class HUDPanel extends JPanel {
 
     @Override
     protected void paintComponent(Graphics g) {
-        Graphics2D g2d = (Graphics2D) g.create();
-        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2d.setColor(new Color(15, 20, 25, 200));
-        g2d.fillRoundRect(5, 5, getWidth() - 10, getHeight() - 10, 15, 15);
-        g2d.setStroke(new BasicStroke(2));
-        g2d.setColor(new Color(212, 175, 55, 150));
-        g2d.drawRoundRect(5, 5, getWidth() - 10, getHeight() - 10, 15, 15);
-        g2d.dispose();
+        super.paintComponent(g);
+        if (background != null) {
+            Graphics2D g2d = (Graphics2D) g.create();
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2d.drawImage(background, 0, 0, getWidth(), getHeight(), null);
+            g2d.dispose();
+        }
     }
 }
