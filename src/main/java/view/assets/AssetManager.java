@@ -3,23 +3,26 @@ package view.assets;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
 public class AssetManager {
 
     private static final Map<String, BufferedImage> assets = new HashMap<>();
-    private static final String BASE_PATH = "src/main/resources/images/";
 
     public static void loadAsset(String key, String filename) {
         try {
-            File file = new File(BASE_PATH + filename);
+            File file = new File("src/main/resources/images/" + filename);
             if (file.exists()) {
-                BufferedImage image = ImageIO.read(file);
-                assets.put(key, image);
+                assets.put(key, ImageIO.read(file));
+                return;
             }
-        } catch (IOException e) {
+            InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename);
+            if (is != null) {
+                assets.put(key, ImageIO.read(is));
+            }
+        } catch (Exception e) {
             e.printStackTrace();
         }
     }
@@ -39,6 +42,11 @@ public class AssetManager {
         loadAsset("MOUNTAIN", "mountain.png");
         loadAsset("GRASSLAND", "grassland.png");
 
+        loadAsset("FARM", "farm.png");
+        loadAsset("LUMBERMILL", "lumber_mill.png");
+        loadAsset("STONEMINE", "stone_mine.png");
+        loadAsset("IRONMINE", "iron_mine.png");
+
         loadAsset("ICON_FOOD", "icon_food.png");
         loadAsset("ICON_WOOD", "icon_wood.png");
         loadAsset("ICON_STONE", "icon_stone.png");
@@ -47,5 +55,9 @@ public class AssetManager {
         loadAsset("BUTTON_END_TURN", "button_end_turn.png");
         loadAsset("HUD_BG", "hud_bg.png");
         loadAsset("PANEL_BG", "panel_bg.png");
+        loadAsset("TOWNHALL", "townhall.png");
+
+        loadAsset("UNIT_PANEL_BG", "unit_panel_bg.png");
+        loadAsset("PROD_BTN_BG", "prod_btn_bg.png");
     }
 }

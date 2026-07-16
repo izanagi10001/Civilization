@@ -45,28 +45,26 @@ public class GameInitializer {
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex) {
         List<Unit> units = new ArrayList<>();
         List<Hex> availableHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
-        availableHexes.removeIf(hex -> hex.getTerrainType() != null && hex.getTerrainType().name().equals("MOUNTAIN"));
+
+        availableHexes.removeIf(hex -> hex == centerHex || (hex.getTerrainType() != null && hex.getTerrainType().name().equals("MOUNTAIN")));
 
         Unit[] unitsToSpawn = {
-                new Builder(centerHex),
-                new Builder(centerHex),
-                new Worker(centerHex),
-                new Worker(centerHex),
-                new Explorer(centerHex)
+                new Builder(null),
+                new Builder(null),
+                new Worker(null),
+                new Worker(null),
+                new Explorer(null)
         };
 
         int hexIndex = 0;
         for (Unit u : unitsToSpawn) {
-            Hex targetHex = centerHex;
-
             if (hexIndex < availableHexes.size()) {
-                targetHex = availableHexes.get(hexIndex);
+                Hex targetHex = availableHexes.get(hexIndex);
+                u.setCurrentHex(targetHex);
+                targetHex.setUnit(u);
+                units.add(u);
                 hexIndex++;
             }
-
-            u.setHex(targetHex);
-            targetHex.setUnit(u);
-            units.add(u);
         }
         return units;
     }

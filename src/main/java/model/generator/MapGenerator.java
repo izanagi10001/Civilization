@@ -4,6 +4,7 @@ import model.map.Hex;
 import model.map.TerrainType;
 
 public class MapGenerator {
+
     public static final int MAP_WIDTH = 20;
     public static final int MAP_HEIGHT = 20;
 
@@ -24,6 +25,13 @@ public class MapGenerator {
 
         GrasslandGenerator grasslandGen = new GrasslandGenerator();
         grasslandGen.populate(map);
+
+        ResourceAllocator allocator = new ResourceAllocator();
+        allocator.allocate(map);
+
+        int centerRow = MAP_HEIGHT / 2;
+        int centerCol = MAP_WIDTH / 2;
+        map[centerRow][centerCol].setTerrainType(TerrainType.PLAINS);
 
         return map;
     }

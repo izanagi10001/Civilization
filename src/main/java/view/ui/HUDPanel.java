@@ -28,9 +28,9 @@ public class HUDPanel extends JPanel {
 
         setOpaque(false);
         setLayout(new BorderLayout());
-        setBorder(BorderFactory.createEmptyBorder(10, 25, 10, 25));
+        setBorder(BorderFactory.createEmptyBorder(22, 35, 18, 30));
 
-        JPanel statsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 25, 5));
+        JPanel statsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 25, 10));
         statsPanel.setOpaque(false);
 
         turnLabel = createTextLabel("Turn: 1");
@@ -43,7 +43,7 @@ public class HUDPanel extends JPanel {
         statsPanel.add(turnLabel);
         statsPanel.add(Box.createRigidArea(new Dimension(10, 0)));
         statsPanel.add(unitLabel);
-        statsPanel.add(Box.createRigidArea(new Dimension(40, 0)));
+        statsPanel.add(Box.createRigidArea(new Dimension(50, 0)));
         statsPanel.add(createResourceComponent("ICON_FOOD", foodLabel));
         statsPanel.add(createResourceComponent("ICON_WOOD", woodLabel));
         statsPanel.add(createResourceComponent("ICON_STONE", stoneLabel));
@@ -51,10 +51,10 @@ public class HUDPanel extends JPanel {
 
         add(statsPanel, BorderLayout.CENTER);
 
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 5));
         btnPanel.setOpaque(false);
 
-        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 60);
+        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 65);
         endTurnBtn.addActionListener(e -> {
             turnController.endTurn();
             refreshHUD();
@@ -74,11 +74,11 @@ public class HUDPanel extends JPanel {
     }
 
     private JPanel createResourceComponent(String assetKey, JLabel textLabel) {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         panel.setOpaque(false);
         BufferedImage iconImg = AssetManager.getAsset(assetKey);
         if (iconImg != null) {
-            Image scaledImg = iconImg.getScaledInstance(35, 35, Image.SCALE_SMOOTH);
+            Image scaledImg = iconImg.getScaledInstance(40, 40, Image.SCALE_SMOOTH);
             JLabel iconLabel = new JLabel(new ImageIcon(scaledImg));
             panel.add(iconLabel);
         }
