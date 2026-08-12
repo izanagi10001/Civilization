@@ -4,15 +4,13 @@
 // ========================================== 
  
 package controller;
-
 import model.buildings.TownHall;
 import model.map.GameMap;
 import model.units.Unit;
-
+import java.io.Serializable;
 import java.util.List;
 
-public class GameController {
-
+public class GameController implements Serializable {
     private final GameMap gameMap;
     private final TownHall playerTownHall;
     private final List<Unit> activeUnits;
@@ -24,106 +22,58 @@ public class GameController {
         this.activeUnits = activeUnits;
         this.currentTurn = 1;
     }
-
     public GameMap getGameMap() { return gameMap; }
     public TownHall getPlayerTownHall() { return playerTownHall; }
     public List<Unit> getActiveUnits() { return activeUnits; }
     public int getCurrentTurn() { return currentTurn; }
-
-    public void incrementTurn() {
-        this.currentTurn++;
-    }
+    public void incrementTurn() { this.currentTurn++; }
+    public void purgeDeadUnits() { activeUnits.removeIf(unit -> !unit.isAlive()); }
 } 
 // ========================================== 
 // File: GameInitializer.java 
 // ========================================== 
  
 package controller;
-
 import model.buildings.TownHall;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.resources.ResourceType;
 import model.units.*;
-
 import java.util.ArrayList;
 import java.util.List;
-
 import static model.generator.MapGenerator.MAP_HEIGHT;
 import static model.generator.MapGenerator.MAP_WIDTH;
 
 public class GameInitializer {
-
-    private static final int INITIAL_FOOD = 50;
-    private static final int INITIAL_WOOD = 50;
-    private static final int INITIAL_STONE = 20;
-    private static final int INITIAL_STORAGE_CAPACITY = 100;
-    private static final int INITIAL_UNIT_CAP = 10;
-    private static final int FOG_REVEAL_RADIUS = 3;
-
     public GameController setupNewGame() {
         GameMap gameMap = new GameMap();
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
-        Hex centerHex = gameMap.getHex(centerRow, centerCol);
-
-        TownHall townHall = new TownHall(centerHex, INITIAL_STORAGE_CAPACITY, INITIAL_UNIT_CAP);
+        Hex centerHex = gameMap.getHex(MAP_HEIGHT / 2, MAP_WIDTH / 2);
+        TownHall townHall = new TownHall(centerHex, 100, 10);
         centerHex.setBuilding(townHall);
-
-        townHall.getTreasury().addResource(ResourceType.FOOD, INITIAL_FOOD);
-        townHall.getTreasury().addResource(ResourceType.WOOD, INITIAL_WOOD);
-        townHall.getTreasury().addResource(ResourceType.STONE, INITIAL_STONE);
-
-        List<Unit> startingUnits = new ArrayList<>();
-
-        // یونیت‌ها رو می‌سازیم و مستقیم به هکس اختصاص می‌دیم
-        Unit[] unitsToSpawn = {
-                new Builder(centerHex), new Builder(centerHex),
-                new Worker(centerHex), new Worker(centerHex),
-                new Explorer(centerHex)
-        };
-
-        for (Unit u : unitsToSpawn) {
-            startingUnits.add(u);
-            centerHex.setUnit(u); // این خط کلید حل معما بود!
-        }
-
-        HexUtils.revealFogOfWar(centerHex, FOG_REVEAL_RADIUS, gameMap.getGrid());
-
+        centerHex.setInsideBorder(true);
+        townHall.getTreasury().addResource(ResourceType.FOOD, 50);
+        townHall.getTreasury().addResource(ResourceType.WOOD, 50);
+        townHall.getTreasury().addResource(ResourceType.STONE, 20);
+        List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex);
+        for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
+        HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());
         return new GameController(gameMap, townHall, startingUnits);
     }
-
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex) {
         List<Unit> units = new ArrayList<>();
-
-        // لیست یونیت‌هایی که باید ساخته بشن
-        Unit[] newUnits = {
-                new Builder(centerHex), new Builder(centerHex),
-                new Worker(centerHex), new Worker(centerHex),
-                new Explorer(centerHex)
-        };
-
-        // پیدا کردن همسایه‌ها برای پخش کردن یونیت‌ها
-        // (اگر همسایه پیدا نشد، به هکس مرکز برمی‌گردیم)
-        int[][] neighbors = {{-1, 0}, {-1, 1}, {0, 1}, {1, 0}, {1, -1}, {0, -1}};
-        int neighborIndex = 0;
-
-        for (Unit u : newUnits) {
-            Hex targetHex = centerHex; // پیش‌فرض مرکز
-
-            // سعی کن همسایه‌ها رو پیدا کنی
-            int row = centerHex.getRow() + neighbors[neighborIndex % 6][0];
-            int col = centerHex.getCol() + neighbors[neighborIndex % 6][1];
-
-            if (gameMap.isValidCoordinate(row, col)) {
-                targetHex = gameMap.getHex(row, col);
+        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
+        avHexes.removeIf(hex -> hex == centerHex || (hex.getTerrainType() != null && hex.getTerrainType().name().equals("MOUNTAIN")));
+        Unit[] unitsToSpawn = { new Builder(null), new Builder(null), new Worker(null), new Worker(null), new Explorer(null) };
+        int idx = 0;
+        for (Unit u : unitsToSpawn) {
+            if (idx < avHexes.size()) {
+                Hex t = avHexes.get(idx);
+                u.setCurrentHex(t);
+                t.setUnit(u);
+                units.add(u);
+                idx++;
             }
-
-            u.setHex(targetHex); // آپدیت کردن موقعیت یونیت
-            targetHex.setUnit(u); // اضافه کردن یونیت به هکس
-            units.add(u);
-            neighborIndex++;
         }
         return units;
     }
@@ -133,403 +83,127 @@ public class GameInitializer {
 // ========================================== 
  
 package controller;
-
 import model.buildings.TownHall;
+import model.map.GameMap;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.units.Unit;
-
 import java.util.List;
 
 public class TurnController {
-
-    private final GameController gameController;
-
-    public TurnController(GameController gameController) {
-        this.gameController = gameController;
-    }
-
+    private final GameController gc;
+    public TurnController(GameController gc) { this.gc = gc; }
     public void endTurn() {
-        List<Unit> units = gameController.getActiveUnits();
-        TownHall townHall = gameController.getPlayerTownHall();
-        Treasury treasury = townHall.getTreasury();
-
-        renewActionPoints(units);
-        processProduction(townHall);
-        deductUpkeep(units, treasury);
-        checkStarvation(units, treasury);
-        gameController.incrementTurn();
-    }
-
-    private void renewActionPoints(List<Unit> units) {
-        for (Unit unit : units) {
-            if (unit.isAlive()) {
-                unit.resetActionPoints();
-            }
+        gc.purgeDeadUnits();
+        List<Unit> units = gc.getActiveUnits();
+        TownHall th = gc.getPlayerTownHall();
+        Treasury ts = th.getTreasury();
+        GameMap gm = gc.getGameMap();
+        for (Unit u : units) u.resetActionPoints();
+        th.produceResources();
+        th.progressProduction(gm, units);
+        int reqFood = units.stream().mapToInt(Unit::getFoodUpkeep).sum();
+        int curFood = ts.getInventory(ResourceType.FOOD).getAmount();
+        ts.consumeResource(ResourceType.FOOD, Math.min(curFood, reqFood));
+        if (ts.getInventory(ResourceType.FOOD).getAmount() <= 0) {
+            for (Unit u : units) u.applyStarvationPenalty();
         }
-    }
-
-    private void processProduction(TownHall townHall) {
-        townHall.produceResources();
-
-        if (townHall.getUnitQueue() != null) {
-            townHall.getUnitQueue().progressTurn(townHall);
-        }
-        if (townHall.getTechnologyQueue() != null) {
-            townHall.getTechnologyQueue().progressTurn(townHall);
-        }
-    }
-
-    private void deductUpkeep(List<Unit> units, Treasury treasury) {
-        int totalFoodNeeded = 0;
-
-        for (Unit unit : units) {
-            if (unit.isAlive()) {
-                totalFoodNeeded += unit.getFoodUpkeep();
-            }
-        }
-
-        int currentFood = treasury.getInventory(ResourceType.FOOD).getAmount();
-
-        if (currentFood >= totalFoodNeeded) {
-            treasury.consumeResource(ResourceType.FOOD, totalFoodNeeded);
-        } else {
-            treasury.consumeResource(ResourceType.FOOD, currentFood);
-        }
-    }
-
-    private void checkStarvation(List<Unit> units, Treasury treasury) {
-        if (treasury.getInventory(ResourceType.FOOD).getAmount() <= 0) {
-            for (Unit unit : units) {
-                if (unit.isAlive()) {
-                    unit.applyStarvationPenalty();
-                }
-            }
-        }
+        gc.purgeDeadUnits();
+        gc.incrementTurn();
     }
 } 
 // ========================================== 
-// File: ActionController.java 
+// File: MovementController.java 
 // ========================================== 
  
-package controller.action;
-
-import controller.GameController;
-import model.map.Hex;
-
-public class ActionController {
-
-    private final GameController gameController;
-    private final SelectionManager selectionManager;
-    private final MovementManager movementManager;
-    private final CameraManager cameraManager;
-
-    public ActionController(GameController gameController) {
-        this.gameController = gameController;
-        this.selectionManager = new SelectionManager();
-        this.movementManager = new MovementManager(gameController.getGameMap());
-        this.cameraManager = new CameraManager(1.0, 0.5, 3.0, 0.25);
-    }
-
-    public void handleLeftClickOnHex(Hex clickedHex) {
-        if (clickedHex != null) {
-            selectionManager.selectHex(clickedHex);
-        } else {
-            selectionManager.deselect();
-        }
-    }
-
-    public boolean handleRightClickDragAndDrop(Hex targetHex) {
-        if (selectionManager.hasSelectedUnit()) {
-            boolean success = movementManager.moveUnit(selectionManager.getSelectedUnit(), targetHex);
-            if (success) {
-                selectionManager.selectHex(targetHex);
-            }
-            return success;
-        }
-        return false;
-    }
-
-    public void handleMouseScroll(double deltaY) {
-        if (deltaY > 0) {
-            cameraManager.zoomIn();
-        } else if (deltaY < 0) {
-            cameraManager.zoomOut();
-        }
-    }
-
-    public SelectionManager getSelectionManager() {
-        return selectionManager;
-    }
-
-    public MovementManager getMovementManager() {
-        return movementManager;
-    }
-
-    public CameraManager getCameraManager() {
-        return cameraManager;
-    }
-} 
-// ========================================== 
-// File: CameraManager.java 
-// ========================================== 
- 
-package controller.action;
-
-public class CameraManager {
-
-    private double zoomLevel;
-    private final double minZoom;
-    private final double maxZoom;
-    private final double zoomStep;
-
-    public CameraManager(double initialZoom, double minZoom, double maxZoom, double zoomStep) {
-        this.zoomLevel = initialZoom;
-        this.minZoom = minZoom;
-        this.maxZoom = maxZoom;
-        this.zoomStep = zoomStep;
-    }
-
-    public void zoomIn() {
-        this.zoomLevel += zoomStep;
-        if (this.zoomLevel > maxZoom) {
-            this.zoomLevel = maxZoom;
-        }
-    }
-
-    public void zoomOut() {
-        this.zoomLevel -= zoomStep;
-        if (this.zoomLevel < minZoom) {
-            this.zoomLevel = minZoom;
-        }
-    }
-
-    public double getZoomLevel() {
-        return zoomLevel;
-    }
-} 
-// ========================================== 
-// File: MovementManager.java 
-// ========================================== 
- 
-package controller.action;
-
+package controller.movement;
 import model.map.GameMap;
 import model.map.Hex;
 import model.units.Unit;
 
-public class MovementManager {
-
+public class MovementController {
     private final GameMap gameMap;
-
-    public MovementManager(GameMap gameMap) {
-        this.gameMap = gameMap;
-    }
-
-    public boolean moveUnit(Unit unit, Hex targetHex) {
-        if (unit == null || targetHex == null) {
-            return false;
-        }
-
-        int movementCost = calculateTerrainCost(targetHex);
-        return unit.move(targetHex, movementCost, gameMap.getGrid());
-    }
-
-    private int calculateTerrainCost(Hex targetHex) {
-        if (targetHex.getTerrainType() == null) {
-            return 1;
-        }
-
-        switch (targetHex.getTerrainType().name()) {
-            case "MOUNTAIN":
-                return 4;
-            case "FOREST":
-                return 2;
-            case "PLAINS":
-                return 1;
-            default:
-                return 1;
-        }
+    public MovementController(GameMap gameMap) { this.gameMap = gameMap; }
+    public boolean moveUnit(Unit unit, Hex t) {
+        if (unit == null || t == null || !unit.isAlive()) return false;
+        int cost = t.getTerrainType() == null ? 1 : switch (t.getTerrainType().name()) { case "MOUNTAIN" -> 4; case "FOREST" -> 2; default -> 1; };
+        return unit.move(t, cost, gameMap.getGrid());
     }
 } 
 // ========================================== 
 // File: PathFinder.java 
 // ========================================== 
  
-package controller.action;
-
+package controller.movement;
 import model.map.GameMap;
 import model.map.Hex;
-
+import model.units.Explorer;
 import java.util.*;
 
 public class PathFinder {
-
-    public static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Hex startHex, int availableAP) {
-        Map<Hex, Integer> costSoFar = new HashMap<>();
-        if (startHex == null || availableAP <= 0) return costSoFar;
-
-        PriorityQueue<HexNode> frontier = new PriorityQueue<>(Comparator.comparingInt(n -> n.cost));
-        frontier.add(new HexNode(startHex, 0));
-        costSoFar.put(startHex, 0);
-
-        while (!frontier.isEmpty()) {
-            HexNode current = frontier.poll();
-
-            for (Hex next : getNeighbors(gameMap, current.hex)) {
-                int stepCost = getTerrainCost(next);
-                int newCost = costSoFar.get(current.hex) + stepCost;
-
-                if (newCost <= availableAP) {
-                    if (!costSoFar.containsKey(next) || newCost < costSoFar.get(next)) {
-                        costSoFar.put(next, newCost);
-                        frontier.add(new HexNode(next, newCost));
-                    }
+    public static Map<Hex, Integer> getReachableHexes(GameMap gm, Hex sh, int ap) {
+        Map<Hex, Integer> cost = new HashMap<>();
+        if (sh == null || ap <= 0 || sh.getUnit() == null) return cost;
+        boolean isExplorer = sh.getUnit() instanceof Explorer;
+        PriorityQueue<Node> f = new PriorityQueue<>(Comparator.comparingInt(n -> n.c));
+        f.add(new Node(sh, 0));
+        cost.put(sh, 0);
+        while (!f.isEmpty()) {
+            Node curr = f.poll();
+            for (Hex n : getNeighbors(gm, curr.h)) {
+                if (!n.isDiscovered() && !isExplorer) continue;
+                int c = curr.c + (n.getTerrainType() == null ? 1 : switch (n.getTerrainType().name()) { case "MOUNTAIN" -> 4; case "FOREST" -> 2; default -> 1; });
+                if (c <= ap && (!cost.containsKey(n) || c < cost.get(n))) {
+                    cost.put(n, c);
+                    f.add(new Node(n, c));
                 }
             }
         }
-        return costSoFar;
+        return cost;
     }
-
-    private static List<Hex> getNeighbors(GameMap gameMap, Hex hex) {
-        List<Hex> neighbors = new ArrayList<>();
-        Hex[][] grid = gameMap.getGrid();
-        int row = hex.getRow();
-        int col = hex.getCol();
-
-        for (int r = 0; r < grid.length; r++) {
-            for (int c = 0; c < grid[r].length; c++) {
-                Hex other = grid[r][c];
-                if (other != null && isNeighbor(row, col, r, c)) {
-                    neighbors.add(other);
-                }
+    private static List<Hex> getNeighbors(GameMap gm, Hex h) {
+        List<Hex> ns = new ArrayList<>();
+        Hex[][] grid = gm.getGrid();
+        for (int r = 0; r < grid.length; r++) for (int c = 0; c < grid[r].length; c++) {
+            Hex o = grid[r][c];
+            if (o != null) {
+                int dc = Math.abs(h.getCol() - c), dr = Math.abs(h.getRow() - r);
+                if ((dc == 0 && dr == 1) || (dc == 1 && (h.getCol() % 2 == 0 ? r == h.getRow() || r == h.getRow() - 1 : r == h.getRow() || r == h.getRow() + 1))) ns.add(o);
             }
         }
-        return neighbors;
+        return ns;
     }
-
-    private static boolean isNeighbor(int r1, int c1, int r2, int c2) {
-        int dc = Math.abs(c1 - c2);
-        int dr = Math.abs(r1 - r2);
-        if (dc == 0 && dr == 1) return true;
-        if (dc == 1) {
-            if (c1 % 2 == 0) return r2 == r1 || r2 == r1 - 1;
-            else return r2 == r1 || r2 == r1 + 1;
-        }
-        return false;
-    }
-
-    private static int getTerrainCost(Hex hex) {
-        if (hex.getTerrainType() == null) return 1;
-        switch (hex.getTerrainType().name()) {
-            case "MOUNTAIN": return 4;
-            case "FOREST": return 2;
-            default: return 1;
-        }
-    }
-
-    private static class HexNode {
-        Hex hex;
-        int cost;
-        HexNode(Hex hex, int cost) { this.hex = hex; this.cost = cost; }
-    }
-} 
-// ========================================== 
-// File: SelectionManager.java 
-// ========================================== 
- 
-package controller.action;
-
-import model.buildings.Building;
-import model.map.Hex;
-import model.units.Unit;
-
-public class SelectionManager {
-
-    private Hex selectedHex;
-    private Unit selectedUnit;
-    private Building selectedBuilding;
-
-    public void selectHex(Hex hex) {
-        this.selectedHex = hex;
-        if (hex != null) {
-            this.selectedUnit = hex.getUnit();
-            this.selectedBuilding = hex.getBuilding();
-        } else {
-            this.selectedUnit = null;
-            this.selectedBuilding = null;
-        }
-    }
-
-    public void deselect() {
-        this.selectedHex = null;
-        this.selectedUnit = null;
-        this.selectedBuilding = null;
-    }
-
-    public Hex getSelectedHex() {
-        return selectedHex;
-    }
-
-    public Unit getSelectedUnit() {
-        return selectedUnit;
-    }
-
-    public Building getSelectedBuilding() {
-        return selectedBuilding;
-    }
-
-    public boolean hasSelectedUnit() {
-        return selectedUnit != null;
-    }
+    private static class Node { Hex h; int c; Node(Hex h, int c) { this.h = h; this.c = c; } }
 } 
 // ========================================== 
 // File: TechnologyController.java 
 // ========================================== 
  
 package controller.technology;
-
 import model.buildings.TownHall;
 import model.production.TechnologyTask;
 import model.technology.TechnologyManager;
 import model.technology.TechnologyType;
 
 public class TechnologyController {
-
-    private final TechnologyManager technologyManager;
-
-    public TechnologyController(TechnologyManager technologyManager) {
-        this.technologyManager = technologyManager;
-    }
-
-    public boolean startResearch(TechnologyType type, TownHall townHall, int requiredTurns) {
-        if (type == null || townHall == null) {
-            return false;
-        }
-
-        if (!technologyManager.canResearch(type)) {
-            return false;
-        }
-
-        TechnologyTask task = new TechnologyTask(type, requiredTurns);
-        townHall.getTechnologyQueue().addTask(task);
-
+    private final TechnologyManager manager;
+    public TechnologyController(TechnologyManager manager) { this.manager = manager; }
+    public boolean startResearch(TechnologyType t, TownHall th, int r) {
+        if (t == null || th == null || !manager.canResearch(t)) return false;
+        th.getTechnologyQueue().addTask(new TechnologyTask(t, r));
         return true;
     }
-
-    public TechnologyManager getTechnologyManager() {
-        return technologyManager;
-    }
+    public TechnologyManager getTechnologyManager() { return manager; }
 } 
 // ========================================== 
-// File: BorderManager.java 
+// File: BorderExpanderController.java 
 // ========================================== 
  
 package controller.unit;
 
 import model.units.BorderExpander;
 
-public class BorderManager {
+public class BorderExpanderController {
 
     public boolean expandBorder(BorderExpander expander, int apCost) {
         if (expander != null && expander.canExpand(apCost)) {
@@ -540,69 +214,37 @@ public class BorderManager {
     }
 } 
 // ========================================== 
-// File: ConstructionManager.java 
+// File: BuilderController.java 
 // ========================================== 
  
 package controller.unit;
-
 import model.buildings.Building;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.units.Builder;
-
 import java.util.Map;
 
-public class ConstructionManager {
-
-    public boolean constructBuilding(Builder builder, Hex targetHex, Building building, Treasury treasury, Map<ResourceType, Integer> costs, int apCost) {
-        if (builder == null || targetHex == null || building == null || treasury == null) {
-            return false;
-        }
-
-        if (!builder.canBuild(apCost)) {
-            return false;
-        }
-
-        if (targetHex.getBuilding() != null) {
-            return false;
-        }
-
-        if (!hasEnoughResources(treasury, costs)) {
-            return false;
-        }
-
-        deductResources(treasury, costs);
-        targetHex.setBuilding(building);
-        builder.build(apCost);
-
+public class BuilderController {
+    public boolean constructBuilding(Builder builder, Hex t, Building b, Treasury ts, Map<ResourceType, Integer> cost, int ap) {
+        if (builder == null || t == null || b == null || ts == null || !builder.canBuild(ap) || t.getBuilding() != null) return false;
+        if (!t.isInsideBorder()) return false;
+        for (var c : cost.entrySet()) if (ts.getInventory(c.getKey()).getAmount() < c.getValue()) return false;
+        for (var c : cost.entrySet()) ts.consumeResource(c.getKey(), c.getValue());
+        t.setBuilding(b);
+        builder.build(ap);
         return true;
-    }
-
-    private boolean hasEnoughResources(Treasury treasury, Map<ResourceType, Integer> costs) {
-        for (Map.Entry<ResourceType, Integer> cost : costs.entrySet()) {
-            if (treasury.getInventory(cost.getKey()).getAmount() < cost.getValue()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private void deductResources(Treasury treasury, Map<ResourceType, Integer> costs) {
-        for (Map.Entry<ResourceType, Integer> cost : costs.entrySet()) {
-            treasury.consumeResource(cost.getKey(), cost.getValue());
-        }
     }
 } 
 // ========================================== 
-// File: WorkerManager.java 
+// File: WorkerController.java 
 // ========================================== 
  
 package controller.unit;
 
 import model.units.Worker;
 
-public class WorkerManager {
+public class WorkerController {
 
     public boolean stationWorker(Worker worker, int apCost) {
         if (worker != null && worker.canStation(apCost) && worker.getCurrentHex().getBuilding() != null) {
@@ -626,17 +268,16 @@ public class WorkerManager {
  
 package main;
 
-import controller.GameController;
-import controller.GameInitializer;
-import view2.MainFrame;
-import javax.swing.*;
+import view.MainFrame;
+import view.assets.AssetManager;
+import javax.swing.SwingUtilities;
 
 public class Main {
     public static void main(String[] args) {
+        AssetManager.loadMenuAssets();
         SwingUtilities.invokeLater(() -> {
-            GameInitializer initializer = new GameInitializer();
-            GameController controller = initializer.setupNewGame();
-            new MainFrame(controller);
+            MainFrame mainFrame = new MainFrame();
+            mainFrame.startMenu();
         });
     }
 } 
@@ -650,10 +291,11 @@ import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Worker;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-public abstract class Building {
+public abstract class Building implements Serializable {
 
     protected Hex currentHex;
     protected boolean isActive;
@@ -667,69 +309,18 @@ public abstract class Building {
     protected final ResourceType producedResourceType;
 
     public Building(Hex currentHex, int workerCapacity, int visionRadius, ResourceType upkeepResourceType, int upkeepCost, ResourceType producedResourceType) {
-        this.currentHex = currentHex;
-        this.workerCapacity = workerCapacity;
-        this.visionRadius = visionRadius;
-        this.upkeepResourceType = upkeepResourceType;
-        this.upkeepCost = upkeepCost;
-        this.producedResourceType = producedResourceType;
-
-        this.isActive = true;
-        this.missedUpkeepTurns = 0;
-        this.stationedWorkers = new ArrayList<>();
-
-        if (currentHex != null) {
-            currentHex.setBuilding(this);
-        }
+        this.currentHex = currentHex; this.workerCapacity = workerCapacity; this.visionRadius = visionRadius;
+        this.upkeepResourceType = upkeepResourceType; this.upkeepCost = upkeepCost; this.producedResourceType = producedResourceType;
+        this.isActive = true; this.missedUpkeepTurns = 0; this.stationedWorkers = new ArrayList<>();
+        if (currentHex != null) currentHex.setBuilding(this);
     }
-
-    public boolean stationWorker(Worker worker) {
-        if (isActive && stationedWorkers.size() < workerCapacity) {
-            stationedWorkers.add(worker);
-            return true;
-        }
-        return false;
-    }
-
-    public void removeWorker(Worker worker) {
-        stationedWorkers.remove(worker);
-    }
-
-    public void handleMissedUpkeep() {
-        this.missedUpkeepTurns++;
-        if (this.missedUpkeepTurns >= 3) {
-            this.destroy();
-        }
-    }
-
-    public void resetMissedUpkeep() {
-        this.missedUpkeepTurns = 0;
-    }
-
-    public void destroy() {
-        this.isActive = false;
-
-        for (Worker worker : stationedWorkers) {
-            worker.leave();
-        }
-        stationedWorkers.clear();
-
-        if (this.currentHex != null) {
-            this.currentHex.setBuilding(null);
-            this.currentHex = null;
-        }
-    }
-
+    public boolean stationWorker(Worker worker) { if (isActive && stationedWorkers.size() < workerCapacity) { stationedWorkers.add(worker); return true; } return false; }
+    public void removeWorker(Worker worker) { stationedWorkers.remove(worker); }
+    public void handleMissedUpkeep() { this.missedUpkeepTurns++; if (this.missedUpkeepTurns >= 3) this.destroy(); }
+    public void resetMissedUpkeep() { this.missedUpkeepTurns = 0; }
+    public void destroy() { this.isActive = false; for (Worker worker : stationedWorkers) worker.leave(); stationedWorkers.clear(); if (this.currentHex != null) { this.currentHex.setBuilding(null); this.currentHex = null; } }
     public abstract void produceResources();
-
-    public boolean isActive() { return isActive; }
-    public Hex getCurrentHex() { return currentHex; }
-    public int getWorkerCapacity() { return workerCapacity; }
-    public List<Worker> getStationedWorkers() { return stationedWorkers; }
-    public ResourceType getUpkeepResourceType() { return upkeepResourceType; }
-    public int getUpkeepCost() { return upkeepCost; }
-    public int getVisionRadius() { return visionRadius; }
-    public ResourceType getProducedResourceType() { return producedResourceType; }
+    public boolean isActive() { return isActive; } public Hex getCurrentHex() { return currentHex; } public int getWorkerCapacity() { return workerCapacity; } public List<Worker> getStationedWorkers() { return stationedWorkers; } public ResourceType getUpkeepResourceType() { return upkeepResourceType; } public int getUpkeepCost() { return upkeepCost; } public int getVisionRadius() { return visionRadius; } public ResourceType getProducedResourceType() { return producedResourceType; }
 } 
 // ========================================== 
 // File: Farm.java 
@@ -971,11 +562,15 @@ public class StoneMine extends Building {
  
 package model.buildings;
 
+import model.map.GameMap;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
 import model.production.ProductionQueue;
+import model.units.Unit;
+
+import java.util.List;
 
 public class TownHall extends Building {
 
@@ -1008,9 +603,9 @@ public class TownHall extends Building {
     public void handleMissedUpkeep() {
     }
 
-    public void progressProduction() {
-        unitQueue.progressTurn(this);
-        technologyQueue.progressTurn(this);
+    public void progressProduction(GameMap gameMap, List<Unit> activeUnits) {
+        unitQueue.progressTurn(this, gameMap, activeUnits);
+        technologyQueue.progressTurn(this, gameMap, activeUnits);
     }
 
     public Treasury getTreasury() { return treasury; }
@@ -1244,6 +839,7 @@ import model.map.Hex;
 import model.map.TerrainType;
 
 public class MapGenerator {
+
     public static final int MAP_WIDTH = 20;
     public static final int MAP_HEIGHT = 20;
 
@@ -1264,6 +860,13 @@ public class MapGenerator {
 
         GrasslandGenerator grasslandGen = new GrasslandGenerator();
         grasslandGen.populate(map);
+
+        ResourceAllocator allocator = new ResourceAllocator();
+        allocator.allocate(map);
+
+        int centerRow = MAP_HEIGHT / 2;
+        int centerCol = MAP_WIDTH / 2;
+        map[centerRow][centerCol].setTerrainType(TerrainType.PLAINS);
 
         return map;
     }
@@ -1486,171 +1089,43 @@ public interface TerrainPopulator {
 // ========================================== 
  
 package model.map;
+import model.generator.MapGenerator;
+import java.io.Serializable;
 
-import java.util.Random;
-import static model.generator.MapGenerator.MAP_HEIGHT;
-import static model.generator.MapGenerator.MAP_WIDTH;
-
-public class GameMap {
-
+public class GameMap implements Serializable {
     private final Hex[][] grid;
-    private final Random random;
-
-    public GameMap() {
-        this.grid = new Hex[MAP_HEIGHT][MAP_WIDTH];
-        this.random = new Random();
-        initializeGrid();
-    }
-
-    private void initializeGrid() {
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
-
-        for (int row = 0; row < MAP_HEIGHT; row++) {
-            for (int col = 0; col < MAP_WIDTH; col++) {
-                if (row == centerRow && col == centerCol) {
-                    grid[row][col] = new Hex(row, col, 0.0, TerrainType.GRASSLAND, null);
-                    continue;
-                }
-
-                TerrainType type = TerrainType.GRASSLAND;
-                int rand = random.nextInt(10);
-
-                if (rand < 2) {
-                    type = TerrainType.MOUNTAIN;
-                } else if (rand < 5) {
-                    type = TerrainType.FOREST;
-                }
-
-                grid[row][col] = new Hex(row, col, 0.0, type, null);
-            }
-        }
-    }
-
-    public Hex getHex(int row, int col) {
-        if (isValidCoordinate(row, col)) {
-            return grid[row][col];
-        }
-        return null;
-    }
-
-    public boolean isValidCoordinate(int row, int col) {
-        return row >= 0 && row < MAP_HEIGHT && col >= 0 && col < MAP_WIDTH;
-    }
-
-    public Hex[][] getGrid() {
-        return grid;
-    }
+    public GameMap() { this.grid = new MapGenerator().generateMap(); }
+    public Hex getHex(int r, int c) { return (r >= 0 && r < grid.length && c >= 0 && c < grid[0].length) ? grid[r][c] : null; }
+    public Hex[][] getGrid() { return grid; }
 } 
 // ========================================== 
 // File: Hex.java 
 // ========================================== 
  
 package model.map;
-
 import model.resources.ResourceType;
 import model.buildings.Building;
 import model.units.Unit;
+import java.io.Serializable;
 
-public class Hex {
-
-    private int row;
-    private int col;
+public class Hex implements Serializable {
+    private int row, col;
     private double resourceCapacity;
     private TerrainType terrainType;
-    private boolean isDiscovered;
-    private boolean isInsideBorder;
+    private boolean isDiscovered, isInsideBorder;
     private ResourceType resourceType;
     private Unit unit;
     private Building building;
-
-    public Hex(int row, int col, double resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
-        this.row = row;
-        this.col = col;
-        this.resourceCapacity = resourceCapacity;
-        this.terrainType = terrainType;
-        this.resourceType = resourceType;
-
-        this.building = null;
-        this.unit = null;
-        this.isDiscovered = false;
-        this.isInsideBorder = false;
-    }
-
-    public int getRow() {
-        return row;
-    }
-
-    public int getCol() {
-        return col;
-    }
-
-    public void setCol(int col) {
-        this.col = col;
-    }
-
-    public double getResourceCapacity() {
-        return resourceCapacity;
-    }
-
-    public TerrainType getTerrainType() {
-        return terrainType;
-    }
-
-    public boolean isDiscovered() {
-        return isDiscovered;
-    }
-
-    public void setDiscovered(boolean discovered) {
-        this.isDiscovered = discovered;
-    }
-
-    public boolean isInsideBorder() {
-        return isInsideBorder;
-    }
-
-    public void setInsideBorder(boolean insideBorder) {
-        this.isInsideBorder = insideBorder;
-    }
-
-    public Unit getUnit() {
-        return unit;
-    }
-
-    public void setUnit(Unit unit) {
-        this.unit = unit;
-    }
-
-    public Building getBuilding() {
-        return building;
-    }
-
-    public void setBuilding(Building building) {
-        this.building = building;
-    }
-
-    public void decreaseResource(double amount) {
-        this.resourceCapacity -= amount;
-        if (this.resourceCapacity < 0) {
-            this.resourceCapacity = 0;
-        }
-    }
-
-    public ResourceType getResourceType() {
-        return resourceType;
-    }
-
-    public void setTerrainType(TerrainType terrainType) {
-        this.terrainType = terrainType;
-    }
-
-    public void setResourceType(ResourceType resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public void setResourceCapacity(double resourceCapacity) {
-        this.resourceCapacity = resourceCapacity;
-    }
+    public Hex(int r, int c, double rc, TerrainType t, ResourceType rt) { row = r; col = c; resourceCapacity = rc; terrainType = t; resourceType = rt; isDiscovered = false; isInsideBorder = false; }
+    public int getRow() { return row; } public int getCol() { return col; } public void setCol(int col) { this.col = col; }
+    public double getResourceCapacity() { return resourceCapacity; } public TerrainType getTerrainType() { return terrainType; }
+    public boolean isDiscovered() { return isDiscovered; } public void setDiscovered(boolean discovered) { this.isDiscovered = discovered; }
+    public boolean isInsideBorder() { return isInsideBorder; } public void setInsideBorder(boolean b) { this.isInsideBorder = b; }
+    public Unit getUnit() { return unit; } public void setUnit(Unit u) { this.unit = u; }
+    public Building getBuilding() { return building; } public void setBuilding(Building b) { this.building = b; }
+    public void decreaseResource(double amt) { resourceCapacity = Math.max(0, resourceCapacity - amt); }
+    public ResourceType getResourceType() { return resourceType; } public void setTerrainType(TerrainType t) { this.terrainType = t; }
+    public void setResourceType(ResourceType rt) { this.resourceType = rt; } public void setResourceCapacity(double rc) { this.resourceCapacity = rc; }
 } 
 // ========================================== 
 // File: HexUtils.java 
@@ -1775,43 +1250,29 @@ public enum TerrainType {
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
+import model.units.Unit;
+import java.io.Serializable;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Queue;
 
-public class ProductionQueue {
-
+public class ProductionQueue implements Serializable {
     private Queue<ProductionTask> tasks;
-
-    public ProductionQueue() {
-        this.tasks = new LinkedList<>();
-    }
-
-    public void addTask(ProductionTask task) {
-        if (task != null) {
-            tasks.add(task);
-        }
-    }
-
-    public void progressTurn(TownHall townHall) {
+    public ProductionQueue() { this.tasks = new LinkedList<>(); }
+    public void addTask(ProductionTask task) { if (task != null) tasks.add(task); }
+    public void progressTurn(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
         ProductionTask currentTask = tasks.peek();
-
         if (currentTask != null) {
             currentTask.progress();
-
             if (currentTask.isFinished()) {
-                currentTask.onCompletion(townHall);
+                currentTask.onCompletion(townHall, gameMap, activeUnits);
                 tasks.poll();
             }
         }
     }
-
-    public ProductionTask getCurrentTask() {
-        return tasks.peek();
-    }
-
-    public boolean isEmpty() {
-        return tasks.isEmpty();
-    }
+    public ProductionTask getCurrentTask() { return tasks.peek(); }
+    public boolean isEmpty() { return tasks.isEmpty(); }
 } 
 // ========================================== 
 // File: ProductionTask.java 
@@ -1820,6 +1281,9 @@ public class ProductionQueue {
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
+import model.units.Unit;
+import java.util.List;
 
 public abstract class ProductionTask {
 
@@ -1851,7 +1315,7 @@ public abstract class ProductionTask {
         return turnsRemaining;
     }
 
-    public abstract void onCompletion(TownHall townHall);
+    public abstract void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits);
 } 
 // ========================================== 
 // File: TechnologyTask.java 
@@ -1860,7 +1324,10 @@ public abstract class ProductionTask {
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
 import model.technology.TechnologyType;
+import model.units.Unit;
+import java.util.List;
 
 public class TechnologyTask extends ProductionTask {
 
@@ -1872,7 +1339,7 @@ public class TechnologyTask extends ProductionTask {
     }
 
     @Override
-    public void onCompletion(TownHall townHall) {
+    public void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
         townHall.getTechnologyManager().unlockTechnology(technologyType);
     }
 } 
@@ -1883,7 +1350,11 @@ public class TechnologyTask extends ProductionTask {
 package model.production;
 
 import model.buildings.TownHall;
+import model.map.GameMap;
+import model.map.Hex;
+import model.map.HexUtils;
 import model.units.*;
+import java.util.List;
 
 public class UnitTask extends ProductionTask {
 
@@ -1895,27 +1366,47 @@ public class UnitTask extends ProductionTask {
     }
 
     @Override
-    public void onCompletion(TownHall townHall) {
-        Unit newUnit = null;
+    public void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
+        Hex spawnHex = findAvailableSpawnHex(townHall.getCurrentHex(), gameMap);
 
-        switch (unitType) {
-            case WORKER:
-                newUnit = new Worker(townHall.getCurrentHex());
-                break;
-            case BUILDER:
-                newUnit = new Builder(townHall.getCurrentHex());
-                break;
-            case EXPLORER:
-                newUnit = new Explorer(townHall.getCurrentHex());
-                break;
-            case BORDER_EXPANDER:
-                newUnit = new BorderExpander(townHall.getCurrentHex());
-                break;
+        if (spawnHex != null) {
+            Unit newUnit = null;
+
+            switch (unitType) {
+                case WORKER:
+                    newUnit = new Worker(spawnHex);
+                    break;
+                case BUILDER:
+                    newUnit = new Builder(spawnHex);
+                    break;
+                case EXPLORER:
+                    newUnit = new Explorer(spawnHex);
+                    break;
+                case BORDER_EXPANDER:
+                    newUnit = new BorderExpander(spawnHex);
+                    break;
+            }
+
+            if (newUnit != null) {
+                activeUnits.add(newUnit);
+            }
+        }
+    }
+
+    private Hex findAvailableSpawnHex(Hex centerHex, GameMap gameMap) {
+        if (centerHex != null && centerHex.getUnit() == null) {
+            return centerHex;
         }
 
-        if (newUnit != null && townHall.getCurrentHex() != null) {
-
+        if (centerHex != null) {
+            List<Hex> possibleHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
+            for (Hex hex : possibleHexes) {
+                if (hex.getUnit() == null && hex.getTerrainType() != null && !hex.getTerrainType().name().equals("MOUNTAIN")) {
+                    return hex;
+                }
+            }
         }
+        return null;
     }
 
     public UnitType getUnitType() {
@@ -1938,48 +1429,13 @@ public class FoodInventory extends Inventory {
 // ========================================== 
  
 package model.resources;
-
-public abstract class Inventory {
-    protected int amount;
-    protected int maxCapacity;
-    protected final ResourceType resourceType;
-
-    public Inventory(ResourceType resourceType, int maxCapacity) {
-        this.resourceType = resourceType;
-        this.maxCapacity = maxCapacity;
-        this.amount = 0;
-    }
-
-    public void add(int amount) {
-        this.amount += amount;
-        if (this.amount > this.maxCapacity) {
-            this.amount = this.maxCapacity;
-        }
-    }
-
-    public boolean consume(int amount) {
-        if (this.amount >= amount) {
-            this.amount -= amount;
-            return true;
-        }
-        return false;
-    }
-
-    public int getAmount() {
-        return amount;
-    }
-
-    public int getMaxCapacity() {
-        return maxCapacity;
-    }
-
-    public void setMaxCapacity(int maxCapacity) {
-        this.maxCapacity = maxCapacity;
-    }
-
-    public ResourceType getResourceType() {
-        return resourceType;
-    }
+import java.io.Serializable;
+public abstract class Inventory implements Serializable {
+    protected int amount; protected int maxCapacity; protected final ResourceType resourceType;
+    public Inventory(ResourceType resourceType, int maxCapacity) { this.resourceType = resourceType; this.maxCapacity = maxCapacity; this.amount = 0; }
+    public void add(int amount) { this.amount += amount; if (this.amount > this.maxCapacity) this.amount = this.maxCapacity; }
+    public boolean consume(int amount) { if (this.amount >= amount) { this.amount -= amount; return true; } return false; }
+    public int getAmount() { return amount; } public int getMaxCapacity() { return maxCapacity; } public void setMaxCapacity(int maxCapacity) { this.maxCapacity = maxCapacity; } public ResourceType getResourceType() { return resourceType; }
 } 
 // ========================================== 
 // File: IronInventory.java 
@@ -2023,39 +1479,18 @@ public class StoneInventory extends Inventory {
 // ========================================== 
  
 package model.resources;
-
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
-
-public class Treasury {
-
+public class Treasury implements Serializable {
     private Map<ResourceType, Inventory> inventories;
-
     public Treasury(int defaultCapacity) {
-        this.inventories = new HashMap<>();
-        inventories.put(ResourceType.FOOD, new FoodInventory(defaultCapacity));
-        inventories.put(ResourceType.WOOD, new WoodInventory(defaultCapacity));
-        inventories.put(ResourceType.STONE, new StoneInventory(defaultCapacity));
-        inventories.put(ResourceType.IRON, new IronInventory(defaultCapacity));
+        this.inventories = new HashMap<>(); inventories.put(ResourceType.FOOD, new FoodInventory(defaultCapacity)); inventories.put(ResourceType.WOOD, new WoodInventory(defaultCapacity)); inventories.put(ResourceType.STONE, new StoneInventory(defaultCapacity)); inventories.put(ResourceType.IRON, new IronInventory(defaultCapacity));
     }
-
-    public void addResource(ResourceType type, int amount) {
-        inventories.get(type).add(amount);
-    }
-
-    public boolean consumeResource(ResourceType type, int amount) {
-        return inventories.get(type).consume(amount);
-    }
-
-    public Inventory getInventory(ResourceType type) {
-        return inventories.get(type);
-    }
-
-    public void upgradeAllCapacities(int extraCapacity) {
-        for (Inventory inventory : inventories.values()) {
-            inventory.setMaxCapacity(inventory.getMaxCapacity() + extraCapacity);
-        }
-    }
+    public void addResource(ResourceType type, int amount) { inventories.get(type).add(amount); }
+    public boolean consumeResource(ResourceType type, int amount) { return inventories.get(type).consume(amount); }
+    public Inventory getInventory(ResourceType type) { return inventories.get(type); }
+    public void upgradeAllCapacities(int extraCapacity) { for (Inventory inventory : inventories.values()) inventory.setMaxCapacity(inventory.getMaxCapacity() + extraCapacity); }
 } 
 // ========================================== 
 // File: WoodInventory.java 
@@ -2073,45 +1508,17 @@ public class WoodInventory extends Inventory {
 // ========================================== 
  
 package model.technology;
-
+import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Set;
 
-public class TechnologyManager {
-
+public class TechnologyManager implements Serializable {
     private Set<TechnologyType> unlockedTechnologies;
-
-    public TechnologyManager() {
-        this.unlockedTechnologies = new HashSet<>();
-    }
-
-    public void unlockTechnology(TechnologyType type) {
-        if (type != null) {
-            unlockedTechnologies.add(type);
-        }
-    }
-
-    public boolean isUnlocked(TechnologyType type) {
-        return unlockedTechnologies.contains(type);
-    }
-
-    public boolean canResearch(TechnologyType type) {
-        if (isUnlocked(type)) {
-            return false;
-        }
-
-        for (TechnologyType prerequisite : type.getPrerequisites()) {
-            if (!isUnlocked(prerequisite)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    public Set<TechnologyType> getUnlockedTechnologies() {
-        return unlockedTechnologies;
-    }
+    public TechnologyManager() { this.unlockedTechnologies = new HashSet<>(); }
+    public void unlockTechnology(TechnologyType type) { if (type != null) unlockedTechnologies.add(type); }
+    public boolean isUnlocked(TechnologyType type) { return unlockedTechnologies.contains(type); }
+    public boolean canResearch(TechnologyType type) { if (isUnlocked(type)) return false; for (TechnologyType prerequisite : type.getPrerequisites()) if (!isUnlocked(prerequisite)) return false; return true; }
+    public Set<TechnologyType> getUnlockedTechnologies() { return unlockedTechnologies; }
 } 
 // ========================================== 
 // File: TechnologyType.java 
@@ -2219,8 +1626,10 @@ package model.units;
 
 import model.map.Hex;
 import model.map.HexUtils;
+import java.io.Serializable;
 
-public abstract class Unit {
+public abstract class Unit implements Serializable {
+
     protected int actionPoints;
     protected final int maxActionPoints;
     protected final int foodUpkeep;
@@ -2229,91 +1638,21 @@ public abstract class Unit {
     protected int visionRadius;
 
     public Unit(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
-        this.maxActionPoints = maxActionPoints;
-        this.actionPoints = maxActionPoints;
-        this.visionRadius = visionRadius;
-        this.currentHex = startHex;
-        this.foodUpkeep = foodUpkeep;
-        this.isAlive = true;
-
-        if (startHex != null) {
-            startHex.setUnit(this);
-        }
+        this.maxActionPoints = maxActionPoints; this.actionPoints = maxActionPoints; this.visionRadius = visionRadius;
+        this.currentHex = startHex; this.foodUpkeep = foodUpkeep; this.isAlive = true;
+        if (startHex != null) startHex.setUnit(this);
     }
-
     public boolean move(Hex targetHex, int apCost, Hex[][] map) {
-        if (!isAlive || this.actionPoints < apCost || targetHex.getUnit() != null) {
-            return false;
-        }
-
-        if (this.currentHex != null) {
-            this.currentHex.setUnit(null);
-        }
-
-        this.currentHex = targetHex;
-        this.currentHex.setUnit(this);
-        this.decreaseActionPoints(apCost);
-
-        HexUtils.revealFogOfWar(this.currentHex, this.visionRadius, map);
-
-        return true;
+        if (!isAlive || this.actionPoints < apCost || targetHex.getUnit() != null) return false;
+        if (this.currentHex != null) this.currentHex.setUnit(null);
+        this.currentHex = targetHex; this.currentHex.setUnit(this);
+        this.decreaseActionPoints(apCost); HexUtils.revealFogOfWar(this.currentHex, this.visionRadius, map); return true;
     }
-
-    public void applyStarvationPenalty() {
-        if (isAlive) {
-            this.actionPoints = this.actionPoints / 2;
-        }
-    }
-
-    public boolean isAlive() {
-        return isAlive;
-    }
-
-    public Hex getCurrentHex() {
-        return currentHex;
-    }
-
-    public int getFoodUpkeep() {
-        return foodUpkeep;
-    }
-
-    public int getMaxActionPoints() {
-        return maxActionPoints;
-    }
-
-    public int getActionPoints() {
-        return actionPoints;
-    }
-
-    public void setCurrentHex(Hex newHex) {
-        this.currentHex = newHex;
-    }
-
-    public void decreaseActionPoints(int amount) {
-        this.actionPoints -= amount;
-        if (this.actionPoints < 0) {
-            this.actionPoints = 0;
-        }
-    }
-
-    public void resetActionPoints() {
-        this.actionPoints = maxActionPoints;
-    }
-
-    public int getVisionRadius() {
-        return visionRadius;
-    }
-
-    public void consume() {
-        this.isAlive = false;
-        if (currentHex != null) {
-            this.currentHex.setUnit(null);
-        }
-        this.setCurrentHex(null);
-    }
-
-    public void setHex(Hex targetHex) {
-    }
+    public void applyStarvationPenalty() { if (isAlive) this.actionPoints = this.actionPoints / 2; }
+    public boolean isAlive() { return isAlive; } public Hex getCurrentHex() { return currentHex; } public int getFoodUpkeep() { return foodUpkeep; } public int getMaxActionPoints() { return maxActionPoints; } public int getActionPoints() { return actionPoints; } public void setCurrentHex(Hex newHex) { this.currentHex = newHex; }
+    public void decreaseActionPoints(int amount) { this.actionPoints -= amount; if (this.actionPoints < 0) this.actionPoints = 0; }
+    public void resetActionPoints() { this.actionPoints = maxActionPoints; } public int getVisionRadius() { return visionRadius; }
+    public void consume() { this.isAlive = false; if (currentHex != null) this.currentHex.setUnit(null); this.setCurrentHex(null); }
 } 
 // ========================================== 
 // File: UnitType.java 
@@ -2382,6 +1721,207 @@ public class Worker extends Unit {
     }
 } 
 // ========================================== 
+// File: GameSaveManager.java 
+// ========================================== 
+ 
+package util;
+import controller.GameController;
+import java.io.*;
+
+public class GameSaveManager {
+    private static final String SAVE_FILE = "savegame.dat";
+    public static boolean saveGame(GameController controller) {
+        try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(SAVE_FILE))) {
+            out.writeObject(controller);
+            return true;
+        } catch (Exception e) { e.printStackTrace(); return false; }
+    }
+    public static GameController loadGame() {
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(SAVE_FILE))) {
+            return (GameController) in.readObject();
+        } catch (Exception e) { e.printStackTrace(); return null; }
+    }
+    public static boolean hasSaveFile() { return new File(SAVE_FILE).exists(); }
+} 
+// ========================================== 
+// File: GameScreen.java 
+// ========================================== 
+ 
+package view;
+
+import controller.GameController;
+import controller.TurnController;
+import controller.movement.MovementController;
+import controller.movement.PathFinder;
+import controller.unit.BuilderController;
+import model.buildings.Farm;
+import model.map.Hex;
+import model.map.HexUtils;
+import model.units.*;
+import view.assets.AssetManager;
+import view.map.GameMapPanel;
+import view.ui.*;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.util.HashMap;
+
+public class GameScreen extends JLayeredPane {
+    private GameController gc;
+    private GameMapPanel mapPanel;
+    private HUDPanel hudPanel;
+    private SlidingMenuPanel sideMenu;
+    private UnitActionPanel unitPanel;
+    private MovementController movementController;
+    private BuilderController builderController;
+
+    private Hex currentSelectedHex = null;
+    private Unit draggingUnit = null;
+
+    public GameScreen(GameController gc, MainFrame mf) {
+        this.gc = gc;
+        this.movementController = new MovementController(gc.getGameMap());
+        this.builderController = new BuilderController();
+
+        AssetManager.loadGameAssets();
+
+        Dimension size = Toolkit.getDefaultToolkit().getScreenSize();
+        setPreferredSize(size);
+
+        mapPanel = new GameMapPanel(gc.getGameMap());
+        mapPanel.setBounds(0, 0, size.width, size.height);
+
+        hudPanel = new HUDPanel(gc, new TurnController(gc), mf, this::handleTurnEnd);
+        hudPanel.setBounds(0, 0, size.width, 110);
+
+        sideMenu = new SlidingMenuPanel(gc, size.width, size.height, 330, this::handleProductionChange);
+
+        unitPanel = new UnitActionPanel();
+        unitPanel.setBounds(size.width - 250, size.height - 270, 230, 230);
+
+        mapPanel.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    Hex hex = mapPanel.getHexAtScreen(e.getX(), e.getY());
+                    if (hex != null && hex.getUnit() != null && hex.getUnit().isAlive()) {
+                        currentSelectedHex = hex; draggingUnit = hex.getUnit();
+                        mapPanel.setSelection(hex, PathFinder.getReachableHexes(gc.getGameMap(), hex, draggingUnit.getActionPoints()));
+                        mapPanel.setDragVisual(draggingUnit, e.getX(), e.getY()); refreshUnitPanel(hex);
+                    } else if (hex != null) selectHex(hex);
+                }
+            }
+            @Override public void mouseReleased(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && draggingUnit != null) {
+                    Hex dh = mapPanel.getHexAtScreen(e.getX(), e.getY());
+                    mapPanel.setDragVisual(null, 0, 0);
+                    if (dh != null && dh != currentSelectedHex && dh.getUnit() == null) {
+                        var reach = PathFinder.getReachableHexes(gc.getGameMap(), currentSelectedHex, draggingUnit.getActionPoints());
+                        if (reach.containsKey(dh)) {
+                            Unit mu = draggingUnit; Hex oldH = currentSelectedHex;
+                            mapPanel.animateMovement(mu, oldH, dh, () -> { movementController.moveUnit(mu, dh); selectHex(dh); hudPanel.refreshHUD(); });
+                        }
+                    } else mapPanel.repaint();
+                    draggingUnit = null;
+                }
+            }
+        });
+
+        mapPanel.addMouseMotionListener(new MouseMotionAdapter() {
+            @Override public void mouseDragged(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && draggingUnit != null) mapPanel.setDragVisual(draggingUnit, e.getX(), e.getY());
+            }
+        });
+
+        add(mapPanel, JLayeredPane.DEFAULT_LAYER); add(hudPanel, JLayeredPane.PALETTE_LAYER); add(sideMenu, JLayeredPane.POPUP_LAYER); add(unitPanel, JLayeredPane.MODAL_LAYER);
+    }
+
+    private void handleTurnEnd() {
+        if (sideMenu != null) sideMenu.refreshProductionList();
+        if (mapPanel != null) mapPanel.repaint();
+    }
+
+    private void handleProductionChange() {
+        if (hudPanel != null) hudPanel.refreshHUD();
+    }
+
+    private void selectHex(Hex hex) {
+        currentSelectedHex = hex;
+        if (hex.getBuilding() != null && hex.getBuilding().getClass().getSimpleName().equals("TownHall")) {
+            sideMenu.toggleMenu(true); mapPanel.setSelection(hex, null); unitPanel.updatePanel(gc, null, null);
+        } else { sideMenu.toggleMenu(false); refreshUnitPanel(hex); }
+    }
+
+    private void refreshUnitPanel(Hex hex) {
+        if (hex.getUnit() != null) {
+            mapPanel.setSelection(hex, PathFinder.getReachableHexes(gc.getGameMap(), hex, hex.getUnit().getActionPoints()));
+            unitPanel.updatePanel(gc, hex, (bld, cmd) -> {
+                if ("BLD".equals(cmd) && hex.getUnit() instanceof Builder b) {
+                    if (b.getActionPoints() < 1) JOptionPane.showMessageDialog(this, "Wait next Turn!");
+                    else builderController.constructBuilding(b, hex, bld, gc.getPlayerTownHall().getTreasury(), new HashMap<>(), 1);
+                } else if ("WRK_STAT".equals(cmd) && hex.getUnit() instanceof Worker w) { w.station(1); hex.getBuilding().stationWorker(w); }
+                else if ("WRK_LEAVE".equals(cmd) && hex.getUnit() instanceof Worker w) { w.leave(); hex.getBuilding().removeWorker(w); }
+                else if ("EXPAND".equals(cmd) && hex.getUnit() instanceof BorderExpander xp) {
+                    if (xp.getActionPoints() >= 1) {
+                        for(Hex n : HexUtils.getNeighbors(hex.getRow(), hex.getCol(), gc.getGameMap().getGrid())) n.setInsideBorder(true);
+                        hex.setInsideBorder(true); gc.getActiveUnits().remove(xp); hex.setUnit(null); xp.consume();
+                    } else JOptionPane.showMessageDialog(this, "Wait next Turn!");
+                }
+                mapPanel.repaint(); hudPanel.refreshHUD(); selectHex(hex);
+            });
+        } else { mapPanel.setSelection(hex, null); unitPanel.updatePanel(gc, null, null); }
+    }
+} 
+// ========================================== 
+// File: MainFrame.java 
+// ========================================== 
+ 
+package view;
+
+import controller.GameController;
+import controller.GameInitializer;
+import view.ui.MainMenuPanel;
+
+import javax.swing.*;
+
+public class MainFrame extends JFrame {
+
+    private GameController gameController;
+
+    public MainFrame() {
+        setTitle("Civilization VI - Java Version");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setUndecorated(true);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
+        setResizable(false);
+    }
+
+    public void setGameController(GameController gameController) {
+        this.gameController = gameController;
+    }
+
+    public void startMenu() {
+        MainMenuPanel mainMenuPanel = new MainMenuPanel(this);
+        setContentPane(mainMenuPanel);
+        revalidate();
+        repaint();
+        if (!isVisible()) setVisible(true);
+    }
+
+    public void launchGame() {
+        GameScreen gameScreen = new GameScreen(gameController, this);
+        setContentPane(gameScreen);
+        revalidate();
+        repaint();
+    }
+
+    public void restartGame() {
+        GameInitializer initializer = new GameInitializer();
+        this.gameController = initializer.setupNewGame();
+        launchGame();
+    }
+} 
+// ========================================== 
 // File: AssetManager.java 
 // ========================================== 
  
@@ -2390,7 +1930,7 @@ package view.assets;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -2398,13 +1938,19 @@ public class AssetManager {
 
     private static final Map<String, BufferedImage> assets = new HashMap<>();
 
-    public static void loadAsset(String key, String path) {
+    public static void loadAsset(String key, String filename) {
         try {
-            BufferedImage image = ImageIO.read(new File(path));
-            assets.put(key, image);
-            System.out.println("Asset loaded successfully: " + key);
-        } catch (IOException e) {
-            System.err.println("Failed to load asset [" + key + "] from path: " + path);
+            File file = new File("src/main/resources/images/" + filename);
+            if (file.exists()) {
+                assets.put(key, ImageIO.read(file));
+                return;
+            }
+            InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename);
+            if (is != null) {
+                assets.put(key, ImageIO.read(is));
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
@@ -2412,371 +1958,160 @@ public class AssetManager {
         return assets.get(key);
     }
 
-    public static void loadAllAssets() {
-        String basePath = "src/main/resources/images/";
-        loadAsset("GRASSLAND", basePath + "Plain.png");
-        loadAsset("FOREST", basePath + "Forest.png");
-        loadAsset("MOUNTAIN", basePath + "Mountain.png");
-        loadAsset("TOWNHALL", basePath + "TownHall.png");
-        loadAsset("MOUNTAIN", basePath + "Mountain1.png");
-        loadAsset("BUTTON_BUILDER", basePath + "button_builder.png");
-        loadAsset("BUTTON_EXPLORER", basePath + "button_explorer.png");
-        loadAsset("BUTTON_WORKER", basePath + "button_worker.png");
-        loadAsset("BUTTON_BORDER_EXPANDER", basePath + "button_border_expander.png");
-    }
-} 
-// ========================================== 
-// File: MapInputListener.java 
-// ========================================== 
- 
-package view.input;
-
-import controller.action.CameraManager;
-import controller.action.PathFinder;
-import controller.action.SelectionManager;
-import model.map.Hex;
-import model.units.Unit;
-import view.map.GameMapPanel;
-import view.ui.ProductionMenuPanel;
-
-import javax.swing.SwingUtilities;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.awt.event.MouseWheelEvent;
-import java.util.Map;
-
-public class MapInputListener extends MouseAdapter {
-
-    private final GameMapPanel gameMapPanel;
-    private final CameraManager cameraManager;
-    private final SelectionManager selectionManager;
-    private final ProductionMenuPanel productionMenu;
-
-    private int lastMouseX;
-    private int lastMouseY;
-
-    // متغیرهای مربوط به انیمیشن Drag یونیت
-    private Unit draggedUnit = null;
-    private Map<Hex, Integer> reachableHexes = null;
-
-    public MapInputListener(GameMapPanel gameMapPanel, CameraManager cameraManager, SelectionManager selectionManager, ProductionMenuPanel productionMenu) {
-        this.gameMapPanel = gameMapPanel;
-        this.cameraManager = cameraManager;
-        this.selectionManager = selectionManager;
-        this.productionMenu = productionMenu;
+    public static void loadMenuAssets() {
+        loadAsset("MENU_BG", "menu_background.png");
+        loadAsset("BUTTON_BG", "button_bg.png");
     }
 
-    @Override
-    public void mousePressed(MouseEvent e) {
-        lastMouseX = e.getX();
-        lastMouseY = e.getY();
+    public static void loadGameAssets() {
+        loadAsset("FOREST", "forest.png");
+        loadAsset("PLAINS", "plain.png");
+        loadAsset("MOUNTAIN", "mountain.png");
+        loadAsset("GRASSLAND", "grassland.png");
 
-        if (SwingUtilities.isLeftMouseButton(e)) {
-            Hex clickedHex = gameMapPanel.getHexAtScreen(e.getX(), e.getY());
+        loadAsset("FARM", "farm.png");
+        loadAsset("LUMBERMILL", "lumber_mill.png");
+        loadAsset("STONEMINE", "stone_mine.png");
+        loadAsset("IRONMINE", "iron_mine.png");
 
-            if (clickedHex != null) {
-                selectionManager.selectHex(clickedHex);
-                productionMenu.updateMenu();
+        loadAsset("ICON_FOOD", "icon_food.png");
+        loadAsset("ICON_WOOD", "icon_wood.png");
+        loadAsset("ICON_STONE", "icon_stone.png");
+        loadAsset("ICON_IRON", "icon_iron.png");
 
-                // اگر روی یونیت کلیک کرده، درگ آغاز می‌شود
-                if (clickedHex.getUnit() != null && clickedHex.getUnit().isAlive()) {
-                    draggedUnit = clickedHex.getUnit();
-                    reachableHexes = PathFinder.getReachableHexes(gameMapPanel.getGameMap(), clickedHex, draggedUnit.getActionPoints());
-                    gameMapPanel.setDraggingUnit(draggedUnit, e.getX(), e.getY(), reachableHexes);
-                }
-            } else {
-                selectionManager.deselect();
-                productionMenu.updateMenu();
-            }
-            gameMapPanel.repaint();
-        }
+        loadAsset("BUTTON_END_TURN", "button_end_turn.png");
+        loadAsset("HUD_BG", "hud_bg.png");
+        loadAsset("PANEL_BG", "panel_bg.png");
+        loadAsset("TOWNHALL", "townhall.png");
+
+        loadAsset("UNIT_PANEL_BG", "unit_panel_bg.png");
+        loadAsset("PROD_BTN_BG", "prod_btn_bg.png");
     }
-
-    @Override
-    public void mouseDragged(MouseEvent e) {
-        // کلیک راست یا وسط: جابجایی دوربین
-        if (SwingUtilities.isRightMouseButton(e) || SwingUtilities.isMiddleMouseButton(e)) {
-            double zoom = cameraManager.getZoomLevel();
-            double dx = (e.getX() - lastMouseX) / zoom;
-            double dy = (e.getY() - lastMouseY) / zoom;
-            gameMapPanel.panCamera(dx, dy);
-            lastMouseX = e.getX();
-            lastMouseY = e.getY();
-        }
-        else if (SwingUtilities.isLeftMouseButton(e) && draggedUnit != null) {
-            gameMapPanel.updateDragPosition(e.getX(), e.getY());
-            gameMapPanel.repaint();
-        }
-    }
-
-    @Override
-    public void mouseReleased(MouseEvent e) {
-        if (SwingUtilities.isLeftMouseButton(e) && draggedUnit != null) {
-            Hex targetHex = gameMapPanel.getHexAtScreen(e.getX(), e.getY());
-            Hex startHex = draggedUnit.getCurrentHex();
-
-            if (targetHex != null && targetHex != startHex && reachableHexes.containsKey(targetHex)) {
-                int apCost = reachableHexes.get(targetHex);
-
-                gameMapPanel.animateUnitMovement(draggedUnit, startHex, targetHex, () -> {
-                    boolean success = draggedUnit.move(targetHex, apCost, gameMapPanel.getGameMap().getGrid());
-
-                    if (success) {
-                        selectionManager.selectHex(targetHex);
-                        productionMenu.updateMenu();
-                    }
-                    gameMapPanel.repaint();
-                });
-            } else {
-                selectionManager.selectHex(startHex);
-            }
-
-            draggedUnit = null;
-            reachableHexes = null;
-            gameMapPanel.clearDrag();
-            gameMapPanel.repaint();
-        }
-    }
-
-    @Override
-    public void mouseWheelMoved(MouseWheelEvent e) {
-        if (e.getWheelRotation() < 0) {
-            cameraManager.zoomIn();
-        } else {
-            cameraManager.zoomOut();
-        }
-        gameMapPanel.repaint();
-    }
-
-
 } 
 // ========================================== 
 // File: GameMapPanel.java 
 // ========================================== 
  
 package view.map;
-
-import controller.action.CameraManager;
-import controller.action.SelectionManager;
 import model.map.GameMap;
 import model.map.Hex;
+import model.resources.ResourceType;
 import model.units.Unit;
 import view.assets.AssetManager;
 import view.math.HexGeometry;
-import view.renderer.GameRenderer;
-import view.renderer.HexRenderer;
-
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
-import java.awt.geom.Area;
+import java.awt.image.BufferedImage;
 import java.util.Map;
+import java.util.HashMap;
 
 public class GameMapPanel extends JPanel {
-
     private final GameMap gameMap;
     private final HexGeometry hexGeometry;
-    private final CameraManager cameraManager;
-    private final SelectionManager selectionManager;
-    private final HexRenderer hexRenderer;
-
-    private double cameraX;
-    private double cameraY;
-
-    private Unit draggedUnit;
-    private int dragMouseX;
-    private int dragMouseY;
-    private Map<Hex, Integer> currentReachableHexes;
-
-    private Unit animatingUnit;
-    private double animX, animY, targetX, targetY, stepX, stepY;
+    private double cameraX, cameraY;
+    private double zoom = 1.0;
+    private Point lastMousePosition;
+    private Hex selectedHex = null;
+    private Map<Hex, Integer> reachableHexes = new HashMap<>();
+    private Unit animatingUnit = null;
+    private double animX, animY, stepX, stepY, targetX, targetY;
     private Timer animTimer;
     private Runnable onAnimComplete;
+    private Unit draggedUnitVisual = null;
+    private int dragMouseX = 0, dragMouseY = 0;
 
-    public GameMapPanel(GameMap gameMap, CameraManager cameraManager, SelectionManager selectionManager) {
+    public GameMapPanel(GameMap gameMap) {
         this.gameMap = gameMap;
-        this.cameraManager = cameraManager;
-        this.selectionManager = selectionManager;
-        this.hexGeometry = new HexGeometry(50.0);
-        this.hexRenderer = new HexRenderer();
-        setBackground(Color.BLACK);
+        this.hexGeometry = new HexGeometry(85.0);
+        setBackground(new Color(25, 35, 45));
+        int centerRow = gameMap.getGrid().length / 2, centerCol = gameMap.getGrid()[0].length / 2;
+        this.cameraX = hexGeometry.getPixelX(centerCol, centerRow); this.cameraY = hexGeometry.getPixelY(centerCol, centerRow);
 
-        int centerRow = gameMap.getGrid().length / 2;
-        int centerCol = gameMap.getGrid()[0].length / 2;
-        this.cameraX = hexGeometry.getPixelX(centerCol, centerRow);
-        this.cameraY = hexGeometry.getPixelY(centerCol, centerRow);
+        MouseAdapter dragController = new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { if (SwingUtilities.isRightMouseButton(e)) lastMousePosition = e.getPoint(); }
+            @Override public void mouseDragged(MouseEvent e) {
+                if (SwingUtilities.isRightMouseButton(e) && lastMousePosition != null) {
+                    cameraX -= (e.getX() - lastMousePosition.x) / zoom; cameraY -= (e.getY() - lastMousePosition.y) / zoom; lastMousePosition = e.getPoint(); repaint();
+                }
+            }
+            @Override public void mouseWheelMoved(MouseWheelEvent e) { zoom = e.getWheelRotation() < 0 ? Math.min(zoom * 1.15, 2.5) : Math.max(zoom / 1.15, 0.35); repaint(); }
+        };
+        addMouseListener(dragController); addMouseMotionListener(dragController); addMouseWheelListener(dragController);
     }
-
-    public GameMap getGameMap() {
-        return gameMap;
+    public void setSelection(Hex hex, Map<Hex, Integer> reachable) { this.selectedHex = hex; this.reachableHexes = reachable != null ? reachable : new HashMap<>(); repaint(); }
+    public Hex getHexAtScreen(int mx, int my) {
+        double wX = (mx - getWidth() / 2.0) / zoom + cameraX, wY = (my - getHeight() / 2.0) / zoom + cameraY;
+        for (int r = 0; r < gameMap.getGrid().length; r++) for (int c = 0; c < gameMap.getGrid()[0].length; c++) {
+            Hex hex = gameMap.getHex(r, c);
+            if (hex != null && hexGeometry.getHexagonPolygon(c, r).contains(wX, wY)) return hex;
+        } return null;
     }
-
-    public void setDraggingUnit(Unit unit, int startX, int startY, Map<Hex, Integer> reachable) {
-        this.draggedUnit = unit;
-        this.dragMouseX = startX;
-        this.dragMouseY = startY;
-        this.currentReachableHexes = reachable;
-    }
-
-    public void updateDragPosition(int x, int y) {
-        this.dragMouseX = x;
-        this.dragMouseY = y;
-    }
-
-    public void clearDrag() {
-        this.draggedUnit = null;
-        this.currentReachableHexes = null;
-    }
-
-    public void animateUnitMovement(Unit unit, Hex startHex, Hex endHex, Runnable onComplete) {
-        this.animatingUnit = unit;
-        this.onAnimComplete = onComplete;
-
-        this.animX = hexGeometry.getPixelX(startHex.getCol(), startHex.getRow());
-        this.animY = hexGeometry.getPixelY(startHex.getCol(), startHex.getRow());
-        this.targetX = hexGeometry.getPixelX(endHex.getCol(), endHex.getRow());
-        this.targetY = hexGeometry.getPixelY(endHex.getCol(), endHex.getRow());
-
-        int frames = 15;
-        this.stepX = (targetX - animX) / frames;
-        this.stepY = (targetY - animY) / frames;
-
+    public void setDragVisual(Unit u, int mx, int my) { this.draggedUnitVisual = u; this.dragMouseX = mx; this.dragMouseY = my; repaint(); }
+    public void animateMovement(Unit u, Hex st, Hex en, Runnable oc) {
+        this.animatingUnit = u; this.onAnimComplete = oc;
+        this.animX = hexGeometry.getPixelX(st.getCol(), st.getRow()); this.animY = hexGeometry.getPixelY(st.getCol(), st.getRow());
+        this.targetX = hexGeometry.getPixelX(en.getCol(), en.getRow()); this.targetY = hexGeometry.getPixelY(en.getCol(), en.getRow());
+        int f = 15; this.stepX = (targetX - animX) / f; this.stepY = (targetY - animY) / f;
         if (animTimer != null && animTimer.isRunning()) animTimer.stop();
-
-        animTimer = new Timer(16, e -> {
-            animX += stepX;
-            animY += stepY;
-
-            if (Math.abs(animX - targetX) <= Math.abs(stepX) && Math.abs(animY - targetY) <= Math.abs(stepY)) {
-                animTimer.stop();
-                animatingUnit = null;
-                if (onAnimComplete != null) onAnimComplete.run();
-            }
-            repaint();
-        });
-        animTimer.start();
+        animTimer = new Timer(15, e -> {
+            animX += stepX; animY += stepY;
+            if (Math.abs(targetX - animX) <= Math.abs(stepX) && Math.abs(targetY - animY) <= Math.abs(stepY)) { animatingUnit = null; animTimer.stop(); if (onAnimComplete != null) onAnimComplete.run(); repaint(); } else repaint();
+        }); animTimer.start();
     }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2d = (Graphics2D) g;
-
-        GameRenderer.applyHighQualityRendering(g2d);
-        AffineTransform originalTransform = g2d.getTransform();
-
-        double zoom = cameraManager.getZoomLevel();
-        g2d.translate(getWidth() / 2.0, getHeight() / 2.0);
-        g2d.scale(zoom, zoom);
-        g2d.translate(-cameraX, -cameraY);
+    @Override protected void paintComponent(Graphics g) {
+        super.paintComponent(g); Graphics2D g2d = (Graphics2D) g;
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        AffineTransform ot = g2d.getTransform(); g2d.translate(getWidth() / 2.0, getHeight() / 2.0); g2d.scale(zoom, zoom); g2d.translate(-cameraX, -cameraY);
 
         Hex[][] grid = gameMap.getGrid();
-
-        for (int row = 0; row < grid.length; row++) {
-            for (int col = 0; col < grid[row].length; col++) {
-                Hex hex = grid[row][col];
-                if (hex == null) continue;
-
-                Polygon hexPolygon = hexGeometry.getHexagonPolygon(col, row);
-                int x = (int) (hexGeometry.getPixelX(col, row) - hexGeometry.getWidth() / 2);
-                int y = (int) (hexGeometry.getPixelY(col, row) - hexGeometry.getHeight() / 2);
-
-                boolean isDiscovered = true;
-
-                if (isDiscovered) {
-                    boolean hideUnitHere = false;
-                    if (hex.getUnit() != null) {
-                        if (draggedUnit != null && hex.getUnit() == draggedUnit) hideUnitHere = true;
-                        if (animatingUnit != null && hex.getUnit() == animatingUnit) hideUnitHere = true;
-                    }
-
-                    if (hideUnitHere) {
-                        Unit temp = hex.getUnit();
-                        hex.setUnit(null);
-                        hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
-                        hex.setUnit(temp);
-                    } else {
-                        hexRenderer.render(g2d, hex, hexPolygon, x, y, hexGeometry.getWidth(), hexGeometry.getHeight());
-                    }
-                } else {
-                    g2d.setColor(new Color(20, 20, 25));
-                    g2d.fill(hexPolygon);
+        for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
+            Hex hex = grid[row][col]; if (hex == null) continue;
+            Polygon poly = hexGeometry.getHexagonPolygon(col, row);
+            if (!hex.isDiscovered()) {
+                g2d.setColor(new Color(15, 18, 22)); g2d.fillPolygon(poly);
+                g2d.setColor(new Color(25, 28, 35)); g2d.setStroke(new BasicStroke(1.5f)); g2d.drawPolygon(poly);
+                if (reachableHexes.containsKey(hex) && hex.getUnit() == null && draggedUnitVisual != null) {
+                    g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly);
                 }
-
-                g2d.setColor(new Color(40, 55, 30));
-                g2d.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                g2d.draw(hexPolygon);
-
-                if (selectionManager != null && hex == selectionManager.getSelectedHex()) {
-                    g2d.setColor(new Color(255, 215, 0, 200));
-                    g2d.setStroke(new BasicStroke(4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    g2d.draw(hexPolygon);
-                }
+                continue;
             }
+            int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
+            int rW = (int) (hexGeometry.getWidth() * 1.45), rH = (int) (hexGeometry.getHeight() * 1.45);
+            Shape clip = g2d.getClip(); g2d.clip(poly);
+            Color bC = switch (hex.getTerrainType().name()) { case "MOUNTAIN" -> new Color(110, 115, 120); case "FOREST" -> new Color(30, 65, 30); case "GRASSLAND" -> new Color(55, 120, 50); default -> new Color(155, 140, 75); };
+            g2d.setColor(bC); g2d.fillPolygon(poly);
+            BufferedImage tileImage = AssetManager.getAsset(hex.getTerrainType().name()); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
+            if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 45)); g2d.fillPolygon(poly); } g2d.setClip(clip);
+            g2d.setColor(new Color(30, 25, 20, 160)); g2d.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 200)); g2d.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); }
+            g2d.drawPolygon(poly);
+            if (hex.getResourceType() != null && hex.getResourceType() != ResourceType.NONE) { BufferedImage resIcon = AssetManager.getAsset("ICON_" + hex.getResourceType().name()); if (resIcon != null) g2d.drawImage(resIcon, cx - 12, (int)(cy - (hexGeometry.getHeight() * 0.45)) + 4, 24, 24, null); }
+            if (reachableHexes.containsKey(hex) && hex.getUnit() == null && draggedUnitVisual != null) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
+            if (hex == selectedHex) { g2d.setColor(new Color(255, 215, 50, 230)); g2d.setStroke(new BasicStroke(4.5f)); g2d.drawPolygon(poly); }
         }
 
-        if (currentReachableHexes != null && !currentReachableHexes.isEmpty()) {
-            Area reachableArea = new Area();
-            for (Hex rHex : currentReachableHexes.keySet()) {
-                Polygon poly = hexGeometry.getHexagonPolygon(rHex.getCol(), rHex.getRow());
-                reachableArea.add(new Area(poly));
+        for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
+            Hex hex = grid[row][col]; if (hex == null || !hex.isDiscovered()) continue;
+            int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
+            if (hex.getBuilding() != null) {
+                String bK = hex.getBuilding().getClass().getSimpleName().toUpperCase();
+                BufferedImage bImg = AssetManager.getAsset(bK);
+                if (bImg != null) { if (bK.equals("TOWNHALL")) g2d.drawImage(bImg, cx - 50, cy - 50, 100, 100, null); else g2d.drawImage(bImg, cx - 40, cy - 35, 80, 60, null);
+                } else if (!bK.equals("TOWNHALL")) { g2d.setColor(new Color(150, 80, 40)); g2d.fillRect(cx - 20, cy - 15, 40, 30); g2d.setColor(Color.WHITE); g2d.drawString(bK.substring(0,3), cx - 12, cy + 5); }
             }
-            g2d.setColor(new Color(0, 200, 255, 30));
-            g2d.fill(reachableArea);
-
-            g2d.setColor(new Color(0, 255, 255, 200));
-            g2d.setStroke(new BasicStroke(4.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2d.draw(reachableArea);
-        }
-
-        if (animatingUnit != null) {
-            String unitKey = animatingUnit.getClass().getSimpleName().toUpperCase();
-            Image unitImg = AssetManager.getAsset(unitKey);
-            if (unitImg != null) {
-                int unitWidth = (int) (hexGeometry.getWidth() * 0.55);
-                int unitHeight = (int) (hexGeometry.getHeight() * 0.55);
-                int drawX = (int) animX - (unitWidth / 2);
-                int drawY = (int) animY - unitHeight - 5;
-                g2d.drawImage(unitImg, drawX, drawY, unitWidth, unitHeight, null);
+            if (hex.getUnit() != null && hex.getUnit() != animatingUnit && hex.getUnit() != draggedUnitVisual) {
+                g2d.setColor(new Color(50, 150, 255, 230)); g2d.fillOval(cx - 15, cy - 15, 30, 30);
+                g2d.setColor(Color.WHITE); g2d.setFont(new Font("Arial", Font.BOLD, 14)); String init = hex.getUnit().getClass().getSimpleName().substring(0, 1);
+                g2d.drawString(init, cx - g2d.getFontMetrics().stringWidth(init) / 2, cy + g2d.getFontMetrics().getAscent() / 2 - 2);
             }
         }
-
-        g2d.setTransform(originalTransform);
-
-        if (draggedUnit != null) {
-            String unitKey = draggedUnit.getClass().getSimpleName().toUpperCase();
-            Image unitImg = AssetManager.getAsset(unitKey);
-            if (unitImg != null) {
-                int unitWidth = (int) (hexGeometry.getWidth() * zoom * 0.55);
-                int unitHeight = (int) (hexGeometry.getHeight() * zoom * 0.55);
-                g2d.drawImage(unitImg, dragMouseX - (unitWidth / 2), dragMouseY - unitHeight - 5, unitWidth, unitHeight, null);
-            }
-        }
-    }
-
-    public void panCamera(double dx, double dy) {
-        this.cameraX -= dx;
-        this.cameraY -= dy;
-        repaint();
-    }
-
-    public Hex getHexAtScreen(int mouseX, int mouseY) {
-        double zoom = cameraManager.getZoomLevel();
-        double worldX = (mouseX - getWidth() / 2.0) / zoom + cameraX;
-        double worldY = (mouseY - getHeight() / 2.0) / zoom + cameraY;
-
-        Hex[][] grid = gameMap.getGrid();
-        for (int row = 0; row < grid.length; row++) {
-            for (int col = 0; col < grid[row].length; col++) {
-                Hex hex = grid[row][col];
-                if (hex == null) continue;
-                Polygon polygon = hexGeometry.getHexagonPolygon(col, row);
-                if (polygon.contains(worldX, worldY)) {
-                    return hex;
-                }
-            }
-        }
-        return null;
+        if (animatingUnit != null) { g2d.setColor(new Color(250, 200, 50, 250)); g2d.fillOval((int)animX - 16, (int)animY - 16, 32, 32); g2d.setColor(Color.BLACK); g2d.setStroke(new BasicStroke(2)); g2d.drawOval((int)animX - 16, (int)animY - 16, 32, 32); }
+        g2d.setTransform(ot);
+        if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
     }
 } 
 // ========================================== 
@@ -2792,538 +2127,11 @@ public class HexGeometry {
     private final double radius;
     private final double width;
     private final double height;
-    private final double horizSpacing;
-    private final double vertSpacing;
 
     public HexGeometry(double radius) {
         this.radius = radius;
         this.width = Math.sqrt(3) * radius;
         this.height = 2 * radius;
-        this.horizSpacing = width;
-        this.vertSpacing = height * 0.75;
-    }
-
-    public Polygon getHexagonPolygon(int col, int row) {
-        double centerX = getPixelX(col, row);
-        double centerY = getPixelY(col, row);
-
-        Polygon polygon = new Polygon();
-        for (int i = 0; i < 6; i++) {
-            double angle_deg = 60 * i - 30;
-            double angle_rad = Math.PI / 180 * angle_deg;
-            int x = (int) Math.round(centerX + radius * Math.cos(angle_rad));
-            int y = (int) Math.round(centerY + radius * Math.sin(angle_rad));
-            polygon.addPoint(x, y);
-        }
-        return polygon;
-    }
-
-    public double getPixelX(int col, int row) {
-        double x = col * horizSpacing;
-        if (row % 2 == 1) {
-            x += horizSpacing / 2.0;
-        }
-        return x;
-    }
-
-    public double getPixelY(int col, int row) {
-        return row * vertSpacing;
-    }
-
-    public int getWidth() {
-        return (int) width;
-    }
-
-    public int getHeight() {
-        return (int) height;
-    }
-} 
-// ========================================== 
-// File: GameRenderer.java 
-// ========================================== 
- 
-package view.renderer;
-
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-
-public class GameRenderer {
-
-    public static void applyHighQualityRendering(Graphics2D g2d) {
-        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-    }
-} 
-// ========================================== 
-// File: HexRenderer.java 
-// ========================================== 
- 
-package view.renderer;
-
-import model.map.Hex;
-import model.units.Unit;
-import view.assets.AssetManager;
-
-import java.awt.*;
-import java.awt.image.BufferedImage;
-
-public class HexRenderer {
-
-    public void render(Graphics2D g2d, Hex hex, Polygon hexPolygon, int x, int y, double width, double height) {
-
-        // 1. ذخیره تنظیمات اصلی برش
-        Shape originalClip = g2d.getClip();
-
-        // 2. برش دقیق گرافیک به شکل شش‌ضلعی
-        g2d.clip(hexPolygon);
-
-        // ترفند Bleed: بزرگ‌تر کردن 4 پیکسلی تصویر برای بیرون انداختن لبه‌های سفیدِ عکس
-        int bleed = 4;
-        int imgX = x - bleed;
-        int imgY = y - bleed;
-        int imgWidth = (int) width + (bleed * 2);
-        int imgHeight = (int) height + (bleed * 2);
-
-        // 3. اول رسم زمین پایه (چمن) برای اینکه زیر کوه‌ها سیاه نشه
-        BufferedImage baseImg = AssetManager.getAsset("GRASSLAND");
-        if (baseImg != null) {
-            g2d.drawImage(baseImg, imgX, imgY, imgWidth, imgHeight, null);
-        }
-
-        // 4. رسم کوه یا جنگل روی زمین چمن
-        String terrainKey = hex.getTerrainType().name();
-        if (!terrainKey.equals("GRASSLAND")) {
-            BufferedImage terrainImg = AssetManager.getAsset(terrainKey);
-            if (terrainImg != null) {
-                g2d.drawImage(terrainImg, imgX, imgY, imgWidth, imgHeight, null);
-            }
-        }
-
-        // 5. برداشتن محدودیت برش تا ساختمان و یونیت بتونن مثل پین از کادر بیرون بزنن
-        g2d.setClip(originalClip);
-
-        // رسم ساختمان
-        if (hex.getBuilding() != null) {
-            String buildingKey = hex.getBuilding().getClass().getSimpleName().toUpperCase();
-            BufferedImage buildingImg = AssetManager.getAsset(buildingKey);
-            if (buildingImg != null) {
-                g2d.drawImage(buildingImg, x, y, (int) width, (int) height, null);
-            }
-        }
-
-        // رسم یونیت
-        Unit unit = hex.getUnit();
-        if (unit != null) {
-            String unitKey = unit.getClass().getSimpleName().toUpperCase();
-            BufferedImage unitImg = AssetManager.getAsset(unitKey);
-            if (unitImg != null) {
-                int unitWidth = (int) (width * 0.55);
-                int unitHeight = (int) (height * 0.55);
-
-                int unitX = x + (int) (width / 2) - (unitWidth / 2);
-                int unitY = y + (int) (height / 2) - unitHeight - 5;
-
-                g2d.drawImage(unitImg, unitX, unitY, unitWidth, unitHeight, null);
-            }
-        }
-    }
-} 
-// ========================================== 
-// File: GameFrame.java 
-// ========================================== 
- 
-package view.ui;
-
-import controller.GameController;
-import controller.TurnController;
-import controller.action.ActionController;
-import controller.action.SelectionManager;
-import view.assets.AssetManager;
-import view.input.MapInputListener;
-import view.map.GameMapPanel;
-
-import javax.swing.*;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-
-public class GameFrame extends JFrame {
-
-    public GameFrame(GameController gameController, ActionController actionController) {
-        setTitle("Civilization VI - Advanced Programming");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1200, 800);
-        setLocationRelativeTo(null);
-        AssetManager.loadAllAssets();
-        SelectionManager selectionManager = new SelectionManager();
-
-        GameMapPanel mapPanel = new GameMapPanel(gameController.getGameMap(), actionController.getCameraManager(), selectionManager);
-        mapPanel.setLayout(null);
-
-        TurnController turnController = new TurnController(gameController);
-
-        ProductionMenuPanel productionMenu = new ProductionMenuPanel(selectionManager);
-        mapPanel.add(productionMenu);
-
-        HUDPanel hudPanel = new HUDPanel(gameController, turnController, mapPanel);
-        mapPanel.add(hudPanel);
-
-        MapInputListener inputListener = new MapInputListener(mapPanel, actionController.getCameraManager(), selectionManager, productionMenu);
-        mapPanel.addMouseListener(inputListener);
-        mapPanel.addMouseMotionListener(inputListener);
-        mapPanel.addMouseWheelListener(inputListener);
-
-        mapPanel.addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                int menuWidth = 280;
-                int hudHeight = 55;
-                int mapWidth = mapPanel.getWidth();
-                int mapHeight = mapPanel.getHeight();
-
-                productionMenu.setBounds(mapWidth - menuWidth, 0, menuWidth, mapHeight);
-                hudPanel.setBounds(0, 0, mapWidth - menuWidth, hudHeight);
-            }
-        });
-
-        setContentPane(mapPanel);
-        setVisible(true);
-    }
-} 
-// ========================================== 
-// File: HUDPanel.java 
-// ========================================== 
- 
-package view.ui;
-
-import controller.GameController;
-import controller.TurnController;
-import model.resources.ResourceType;
-import model.resources.Treasury;
-import view.map.GameMapPanel;
-
-import javax.swing.*;
-import java.awt.*;
-
-public class HUDPanel extends JPanel {
-
-    private JLabel foodLabel;
-    private JLabel woodLabel;
-    private JLabel stoneLabel;
-    private JLabel ironLabel;
-    private JLabel turnLabel;
-    private JLabel unitLabel;
-    private JButton endTurnButton;
-
-    private final GameController gameController;
-    private final TurnController turnController;
-    private final GameMapPanel gameMapPanel;
-
-    public HUDPanel(GameController gameController, TurnController turnController, GameMapPanel gameMapPanel) {
-        this.gameController = gameController;
-        this.turnController = turnController;
-        this.gameMapPanel = gameMapPanel;
-
-        setLayout(new FlowLayout(FlowLayout.CENTER, 30, 10));
-        setBackground(new Color(15, 25, 40, 240));
-        setBorder(BorderFactory.createMatteBorder(0, 0, 3, 0, new Color(212, 175, 55)));
-
-        turnLabel = createLabel("");
-        foodLabel = createLabel("");
-        woodLabel = createLabel("");
-        stoneLabel = createLabel("");
-        ironLabel = createLabel("");
-        unitLabel = createLabel("");
-
-        endTurnButton = new JButton("END TURN");
-        endTurnButton.setBackground(new Color(200, 50, 50));
-        endTurnButton.setForeground(Color.WHITE);
-        endTurnButton.setFont(new Font("Arial", Font.BOLD, 14));
-        endTurnButton.setFocusPainted(false);
-        endTurnButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-        endTurnButton.addActionListener(e -> {
-            turnController.endTurn();
-            updateHUD();
-            gameMapPanel.repaint();
-        });
-
-        add(turnLabel);
-        add(unitLabel);
-        add(foodLabel);
-        add(woodLabel);
-        add(stoneLabel);
-        add(ironLabel);
-        add(Box.createHorizontalStrut(50));
-        add(endTurnButton);
-
-        updateHUD();
-    }
-
-    private JLabel createLabel(String text) {
-        JLabel label = new JLabel(text);
-        label.setForeground(Color.WHITE);
-        label.setFont(new Font("Arial", Font.BOLD, 14));
-        return label;
-    }
-
-    public void updateHUD() {
-        turnLabel.setText("Turn: " + gameController.getCurrentTurn());
-
-        int activeUnitCount = gameController.getActiveUnits().size();
-        int maxUnitCap = gameController.getPlayerTownHall().getBaseUnitCap();
-        unitLabel.setText("Units: " + activeUnitCount + "/" + maxUnitCap);
-
-        Treasury treasury = gameController.getPlayerTownHall().getTreasury();
-
-        int food = treasury.getInventory(ResourceType.FOOD).getAmount();
-        int wood = treasury.getInventory(ResourceType.WOOD).getAmount();
-        int stone = treasury.getInventory(ResourceType.STONE).getAmount();
-        int iron = treasury.getInventory(ResourceType.IRON).getAmount();
-
-        foodLabel.setText("Food: " + food);
-        woodLabel.setText("Wood: " + wood);
-        stoneLabel.setText("Stone: " + stone);
-        ironLabel.setText("Iron: " + iron);
-    }
-} 
-// ========================================== 
-// File: ProductionMenuPanel.java 
-// ========================================== 
- 
-package view.ui;
-
-import controller.action.SelectionManager;
-import view.assets.AssetManager;
-
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import java.awt.*;
-import java.awt.image.BufferedImage;
-
-public class ProductionMenuPanel extends JPanel {
-
-    private final SelectionManager selectionManager;
-
-    public ProductionMenuPanel(SelectionManager selectionManager) {
-        this.selectionManager = selectionManager;
-        setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-
-        setBackground(new Color(15, 25, 40, 240));
-        setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 3, 0, 0, new Color(212, 175, 55)),
-                new EmptyBorder(20, 15, 20, 15)
-        ));
-
-        setVisible(false);
-    }
-
-    public void updateMenu() {
-        if (selectionManager.getSelectedBuilding() != null &&
-                selectionManager.getSelectedBuilding().getClass().getSimpleName().equals("TownHall")) {
-
-            setVisible(true);
-            removeAll();
-
-            JLabel title = new JLabel("CHOOSE PRODUCTION");
-            title.setFont(new Font("SansSerif", Font.BOLD, 16));
-            title.setForeground(new Color(212, 175, 55));
-            title.setAlignmentX(Component.CENTER_ALIGNMENT);
-            add(title);
-
-            add(Box.createRigidArea(new Dimension(0, 20)));
-
-            JButton btnBuilder = createProductionButton(
-                    "Builder",
-                    "Cost: 50 Food | 3 Turns",
-                    "BUTTON_BUILDER"
-            );
-            btnBuilder.addActionListener(e -> System.out.println("ACTION: Added 'Builder' to TownHall Queue."));
-            add(btnBuilder);
-
-            add(Box.createRigidArea(new Dimension(0, 10)));
-
-            JButton btnExplorer = createProductionButton(
-                    "Explorer",
-                    "Cost: 40 Food | 2 Turns",
-                    "BUTTON_EXPLORER"
-            );
-            btnExplorer.addActionListener(e -> System.out.println("ACTION: Added 'Explorer' to TownHall Queue."));
-            add(btnExplorer);
-
-            add(Box.createRigidArea(new Dimension(0, 10)));
-
-            JButton btnWorker = createProductionButton(
-                    "Worker",
-                    "Cost: 30 Food | 2 Turns",
-                    "BUTTON_WORKER"
-            );
-            btnWorker.addActionListener(e -> System.out.println("ACTION: Added 'Worker' to TownHall Queue."));
-            add(btnWorker);
-
-            add(Box.createRigidArea(new Dimension(0, 10)));
-
-            JButton btnBorderExpander = createProductionButton(
-                    "Border Expander",
-                    "Cost: 100 Food | 5 Turns",
-                    "BUTTON_BORDER_EXPANDER"
-            );
-            btnBorderExpander.addActionListener(e -> System.out.println("ACTION: Added 'Border Expander' to TownHall Queue."));
-            add(btnBorderExpander);
-
-            revalidate();
-            repaint();
-        } else {
-            setVisible(false);
-        }
-    }
-
-    private JButton createProductionButton(String name, String details, String imageKey) {
-        String htmlText = "<html><center><b style='font-size:14px; color:#FFFFFF;'>" + name +
-                "</b><br><span style='font-size:10px; color:#A0C0D0;'>" + details + "</span></center></html>";
-
-        JButton btn = new JButton(htmlText);
-        BufferedImage img = AssetManager.getAsset(imageKey);
-
-        int targetWidth = 240;
-        int targetHeight = 65;
-
-        if (img != null) {
-            // ساخت آیکون حالت عادی
-            Image normalImg = img.getScaledInstance(targetWidth, targetHeight, Image.SCALE_SMOOTH);
-            btn.setIcon(new ImageIcon(normalImg));
-
-            // ساخت آیکون حالت کلیک شده (انیمیشن فشرده شدن دکمه با 5 درصد کوچکتر شدن)
-            int pressedWidth = (int) (targetWidth * 0.95);
-            int pressedHeight = (int) (targetHeight * 0.95);
-            Image pressedImg = img.getScaledInstance(pressedWidth, pressedHeight, Image.SCALE_SMOOTH);
-            btn.setPressedIcon(new ImageIcon(pressedImg));
-
-            btn.setHorizontalTextPosition(SwingConstants.CENTER);
-            btn.setVerticalTextPosition(SwingConstants.CENTER);
-
-            // حذف استایل‌های پیش‌فرض جاوا
-            btn.setContentAreaFilled(false);
-            btn.setBorderPainted(false);
-            btn.setFocusPainted(false);
-            btn.setOpaque(false);
-            btn.setMargin(new Insets(0, 0, 0, 0));
-
-            btn.setMaximumSize(new Dimension(targetWidth, targetHeight));
-            btn.setPreferredSize(new Dimension(targetWidth, targetHeight));
-        } else {
-            btn.setMaximumSize(new Dimension(targetWidth, targetHeight));
-            btn.setBackground(new Color(30, 45, 65));
-            btn.setFocusPainted(false);
-            btn.setBorder(BorderFactory.createLineBorder(new Color(100, 150, 200), 1));
-        }
-
-        btn.setAlignmentX(Component.CENTER_ALIGNMENT);
-        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        return btn;
-    }
-} 
-// ========================================== 
-// File: GamePanel.java 
-// ========================================== 
- 
-package view2;
-
-import model.map.GameMap;
-import model.map.Hex;
-import javax.swing.*;
-import java.awt.*;
-
-public class GamePanel extends JPanel {
-
-    private final GameMap gameMap;
-    private final MapRenderer renderer;
-    private double cameraX = 0;
-    private double cameraY = 0;
-    private double zoom = 1.0;
-
-    public GamePanel(GameMap gameMap) {
-        this.gameMap = gameMap;
-        HexGeometry geometry = new HexGeometry(40.0);
-        this.renderer = new MapRenderer(geometry);
-        setBackground(new Color(30, 40, 50));
-
-        // اضافه کردن هندلرِ ورودیِ جدید
-        MapInputHandler inputHandler = new MapInputHandler(this);
-        addMouseListener(inputHandler);
-        addMouseMotionListener(inputHandler);
-        addMouseWheelListener(inputHandler);
-    }
-
-    // متدهایی که MapInputHandler به آن‌ها نیاز دارد:
-    public double getZoom() { return zoom; }
-
-    public void panCamera(double dx, double dy) {
-        this.cameraX += dx;
-        this.cameraY += dy;
-        repaint();
-    }
-
-    public void zoom(double factor) {
-        this.zoom *= factor;
-        this.zoom = Math.max(0.5, Math.min(zoom, 3.0)); // محدود کردن میزان زوم
-        repaint();
-    }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2d = (Graphics2D) g;
-
-        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2d.scale(zoom, zoom);
-        g2d.translate(cameraX, cameraY);
-
-        Hex[][] grid = gameMap.getGrid();
-        for (int row = 0; row < grid.length; row++) {
-            for (int col = 0; col < grid[row].length; col++) {
-                if (grid[row][col] != null) {
-                    renderer.render(g2d, grid[row][col], col, row);
-                }
-            }
-        }
-    }
-} 
-// ========================================== 
-// File: HexGeometry.java 
-// ========================================== 
- 
-package view2;
-
-import java.awt.Polygon;
-
-public class HexGeometry {
-
-    private final double radius;
-    private final double width;
-    private final double height;
-
-    public HexGeometry(double radius) {
-        this.radius = radius;
-        this.width = Math.sqrt(3) * radius;
-        this.height = 2 * radius;
-    }
-
-    public double getWidth() {
-        return width;
-    }
-
-    public double getHeight() {
-        return height;
-    }
-
-    public double getPixelX(int col, int row) {
-        return (col * width) + ((row % 2 == 1) ? (width / 2) : 0);
-    }
-
-    public double getPixelY(int col, int row) {
-        return row * height * 0.75;
     }
 
     public Polygon getHexagonPolygon(int col, int row) {
@@ -3340,192 +2148,559 @@ public class HexGeometry {
         }
         return polygon;
     }
+
+    public double getPixelX(int col, int row) {
+        double x = col * width;
+        if (row % 2 == 1) {
+            x += width / 2.0;
+        }
+        return x;
+    }
+
+    public double getPixelY(int col, int row) {
+        return row * (height * 0.75);
+    }
+
+    public int getWidth() {
+        return (int) width;
+    }
+
+    public int getHeight() {
+        return (int) height;
+    }
 } 
 // ========================================== 
-// File: MainFrame.java 
+// File: CustomButton.java 
 // ========================================== 
  
-package view2;
+package view.ui;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
+
+public class CustomButton extends JButton {
+
+    private final BufferedImage normalImage;
+    private final String text;
+    private float scale = 1.0f;
+    private Timer animTimer;
+
+    public CustomButton(String text, BufferedImage image, int targetWidth, int targetHeight) {
+        this.text = text;
+        this.normalImage = image;
+        setContentAreaFilled(false);
+        setBorderPainted(false);
+        setFocusPainted(false);
+        setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        Dimension size = new Dimension(targetWidth, targetHeight);
+        setPreferredSize(size);
+        setMinimumSize(size);
+        setMaximumSize(size);
+
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent e) { animateToScale(1.08f); }
+            @Override
+            public void mouseExited(MouseEvent e) { animateToScale(1.0f); }
+            @Override
+            public void mousePressed(MouseEvent e) { animateToScale(0.95f); }
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (contains(e.getPoint())) { animateToScale(1.08f); }
+                else { animateToScale(1.0f); }
+            }
+        });
+    }
+
+    private void animateToScale(float targetScale) {
+        if (animTimer != null && animTimer.isRunning()) {
+            animTimer.stop();
+        }
+
+        animTimer = new Timer(15, e -> {
+            if (Math.abs(scale - targetScale) < 0.02f) {
+                scale = targetScale;
+                animTimer.stop();
+            } else {
+                scale += (targetScale - scale) * 0.2f;
+            }
+            repaint();
+        });
+        animTimer.start();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        if (normalImage == null) return;
+
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+
+        double centerX = getWidth() / 2.0;
+        double centerY = getHeight() / 2.0;
+
+        AffineTransform transform = g2d.getTransform();
+        transform.translate(centerX, centerY);
+        transform.scale(scale, scale);
+        transform.translate(-centerX, -centerY);
+        g2d.setTransform(transform);
+
+        g2d.drawImage(normalImage, 0, 0, getWidth(), getHeight(), null);
+
+        if (!text.isEmpty()) {
+            int fontSize = (int) (getHeight() * 0.35);
+            Font font = new Font("Serif", Font.BOLD, fontSize);
+            g2d.setFont(font);
+            FontMetrics fm = g2d.getFontMetrics();
+
+            int textX = (getWidth() - fm.stringWidth(text)) / 2;
+            int textY = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+
+            g2d.setColor(new Color(20, 20, 20, 180));
+            g2d.drawString(text, textX + 3, textY + 3);
+
+            g2d.setColor(new Color(245, 220, 130));
+            g2d.drawString(text, textX, textY);
+        }
+        g2d.dispose();
+    }
+} 
+// ========================================== 
+// File: HUDPanel.java 
+// ========================================== 
+ 
+package view.ui;
 
 import controller.GameController;
-import javax.swing.*;
+import controller.TurnController;
+import model.resources.ResourceType;
+import util.GameSaveManager;
+import view.MainFrame;
+import view.assets.AssetManager;
 
-public class MainFrame extends JFrame {
+import javax.swing.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+
+public class HUDPanel extends JPanel {
 
     private final GameController gameController;
+    private final TurnController turnController;
+    private final MainFrame mainFrame;
+    private final JLabel foodLabel, woodLabel, stoneLabel, ironLabel, turnLabel, unitLabel;
+    private final BufferedImage background;
+    private final Runnable onTurnEnded;
 
-    public MainFrame(GameController gameController) {
+    public HUDPanel(GameController gameController, TurnController turnController, MainFrame mainFrame, Runnable onTurnEnded) {
         this.gameController = gameController;
-        setTitle("Civilization VI");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1200, 800);
-        setLocationRelativeTo(null);
+        this.turnController = turnController;
+        this.mainFrame = mainFrame;
+        this.onTurnEnded = onTurnEnded;
+        this.background = AssetManager.getAsset("HUD_BG");
 
-        showMainMenu();
+        setOpaque(false);
+        setLayout(new BorderLayout());
+        setBorder(BorderFactory.createEmptyBorder(22, 35, 18, 30));
 
-        setVisible(true);
+        JPanel statsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 25, 10));
+        statsPanel.setOpaque(false);
+
+        turnLabel = createTextLabel("Turn: 1");
+        unitLabel = createTextLabel("Units: 0/0");
+        foodLabel = createTextLabel("0");
+        woodLabel = createTextLabel("0");
+        stoneLabel = createTextLabel("0");
+        ironLabel = createTextLabel("0");
+
+        statsPanel.add(turnLabel);
+        statsPanel.add(Box.createRigidArea(new Dimension(10, 0)));
+        statsPanel.add(unitLabel);
+        statsPanel.add(Box.createRigidArea(new Dimension(50, 0)));
+        statsPanel.add(createResourceComponent("ICON_FOOD", foodLabel));
+        statsPanel.add(createResourceComponent("ICON_WOOD", woodLabel));
+        statsPanel.add(createResourceComponent("ICON_STONE", stoneLabel));
+        statsPanel.add(createResourceComponent("ICON_IRON", ironLabel));
+        add(statsPanel, BorderLayout.CENTER);
+
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 5));
+        btnPanel.setOpaque(false);
+
+        CustomButton systemBtn = new CustomButton("MENU", AssetManager.getAsset("BUTTON_BG"), 120, 50);
+        systemBtn.addActionListener(e -> showSystemMenu());
+
+        CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 65);
+        endTurnBtn.addActionListener(e -> {
+            turnController.endTurn();
+            refreshHUD();
+            this.onTurnEnded.run();
+        });
+
+        btnPanel.add(systemBtn);
+        btnPanel.add(endTurnBtn);
+        add(btnPanel, BorderLayout.EAST);
+
+        refreshHUD();
     }
 
-    public void showMainMenu() {
-        MainMenuPanel mainMenu = new MainMenuPanel(() -> showGamePanel());
-        setContentPane(mainMenu);
-        revalidate();
-        repaint();
+    private void showSystemMenu() {
+        String[] options = {"Save Game", "Restart Game", "Main Menu", "Exit to Desktop", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this, "System Menu:", "Pause",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+
+        if (choice == 0) {
+            boolean success = GameSaveManager.saveGame(gameController);
+            JOptionPane.showMessageDialog(this, success ? "Game Saved successfully!" : "Failed to Save!", "Save", JOptionPane.INFORMATION_MESSAGE);
+        } else if (choice == 1) {
+            mainFrame.restartGame();
+        } else if (choice == 2) {
+            mainFrame.startMenu();
+        } else if (choice == 3) {
+            System.exit(0);
+        }
     }
 
-    public void showGamePanel() {
-        GamePanel gamePanel = new GamePanel(gameController.getGameMap());
-        setContentPane(gamePanel);
-        revalidate();
-        repaint();
+    private JLabel createTextLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.setForeground(new Color(245, 235, 200));
+        label.setFont(new Font("Serif", Font.BOLD, 20));
+        return label;
+    }
+
+    private JPanel createResourceComponent(String assetKey, JLabel textLabel) {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        panel.setOpaque(false);
+        BufferedImage iconImg = AssetManager.getAsset(assetKey);
+        if (iconImg != null) {
+            panel.add(new JLabel(new ImageIcon(iconImg.getScaledInstance(40, 40, Image.SCALE_SMOOTH))));
+        }
+        panel.add(textLabel);
+        return panel;
+    }
+
+    public void refreshHUD() {
+        turnLabel.setText("Turn: " + gameController.getCurrentTurn());
+        int currentUnits = gameController.getActiveUnits().size();
+        int maxCap = gameController.getPlayerTownHall().getBaseUnitCap();
+        unitLabel.setText("Units: " + currentUnits + " / " + maxCap);
+        var treasury = gameController.getPlayerTownHall().getTreasury();
+        foodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.FOOD).getAmount()));
+        woodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.WOOD).getAmount()));
+        stoneLabel.setText(String.valueOf(treasury.getInventory(ResourceType.STONE).getAmount()));
+        ironLabel.setText(String.valueOf(treasury.getInventory(ResourceType.IRON).getAmount()));
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        if (background != null) ((Graphics2D)g).drawImage(background, 0, 0, getWidth(), getHeight(), null);
     }
 } 
 // ========================================== 
 // File: MainMenuPanel.java 
 // ========================================== 
  
-package view2;
+package view.ui;
+
+import util.GameSaveManager;
+import view.MainFrame;
+import view.assets.AssetManager;
+import controller.GameInitializer;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 
 public class MainMenuPanel extends JPanel {
 
-    public MainMenuPanel(Runnable onStartGame) {
-        setLayout(new GridBagLayout());
-        setBackground(new Color(20, 30, 40));
+    private final BufferedImage background;
 
-        JPanel buttonPanel = new JPanel();
-        buttonPanel.setLayout(new GridLayout(3, 1, 0, 20));
-        buttonPanel.setOpaque(false);
+    public MainMenuPanel(MainFrame mainFrame) {
+        this.background = AssetManager.getAsset("MENU_BG");
+        setLayout(new BorderLayout());
 
-        JButton startBtn = createButton("Start Game");
-        JButton settingsBtn = createButton("Settings");
-        JButton exitBtn = createButton("Exit");
+        JPanel buttonContainer = new JPanel();
+        buttonContainer.setOpaque(false);
+        buttonContainer.setLayout(new FlowLayout(FlowLayout.CENTER, 40, 0));
+        buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 70, 0));
 
-        exitBtn.addActionListener(e -> {
-            int result = JOptionPane.showConfirmDialog(MainMenuPanel.this,
-                    "Are you sure you want to exit?", "Exit", JOptionPane.YES_NO_OPTION);
-            if (result == JOptionPane.YES_OPTION) {
-                System.exit(0);
-            }
+        BufferedImage buttonBg = AssetManager.getAsset("BUTTON_BG");
+
+        int btnWidth = 300, btnHeight = 75;
+
+        CustomButton newGameBtn = new CustomButton("NEW GAME", buttonBg, btnWidth, btnHeight);
+        newGameBtn.addActionListener(e -> {
+            mainFrame.setGameController(new GameInitializer().setupNewGame());
+            mainFrame.launchGame();
         });
 
-        startBtn.addActionListener(e -> onStartGame.run());
+        if (GameSaveManager.hasSaveFile()) {
+            CustomButton continueBtn = new CustomButton("CONTINUE", buttonBg, btnWidth, btnHeight);
+            continueBtn.addActionListener(e -> {
+                var loaded = GameSaveManager.loadGame();
+                if (loaded != null) {
+                    mainFrame.setGameController(loaded);
+                    mainFrame.launchGame();
+                } else {
+                    JOptionPane.showMessageDialog(this, "Failed to load corrupted Save!", "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            });
+            buttonContainer.add(continueBtn);
+        }
 
-        settingsBtn.addActionListener(e -> {
-            JOptionPane.showMessageDialog(MainMenuPanel.this, "Settings coming soon!");
-        });
+        buttonContainer.add(newGameBtn);
 
-        buttonPanel.add(startBtn);
-        buttonPanel.add(settingsBtn);
-        buttonPanel.add(exitBtn);
+        CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
+        exitBtn.addActionListener(e -> System.exit(0));
+        buttonContainer.add(exitBtn);
 
-        add(buttonPanel);
+        add(buttonContainer, BorderLayout.SOUTH);
     }
 
-    private JButton createButton(String text) {
-        JButton btn = new JButton(text);
-        btn.setFont(new Font("Arial", Font.BOLD, 20));
-        btn.setPreferredSize(new Dimension(250, 50));
-        btn.setFocusPainted(false);
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        if (background != null) {
+            ((Graphics2D)g).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(background, 0, 0, getWidth(), getHeight(), null);
+        } else {
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, getWidth(), getHeight());
+        }
+    }
+} 
+// ========================================== 
+// File: SlidingMenuPanel.java 
+// ========================================== 
+ 
+package view.ui;
+
+import controller.GameController;
+import model.production.TechnologyTask;
+import model.production.UnitTask;
+import model.production.ProductionTask;
+import model.technology.TechnologyType;
+import model.units.UnitType;
+import view.assets.AssetManager;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+
+public class SlidingMenuPanel extends JPanel {
+
+    private boolean isOpened = false;
+    private final int openX, closedX;
+    private Timer slideTimer;
+    private JLabel arrowLabel;
+
+    private final JPanel listP;
+    private final GameController gc;
+    private final Runnable onChange;
+
+    public SlidingMenuPanel(GameController gc, int sW, int sH, int mW, Runnable onChange) {
+        this.gc = gc;
+        this.onChange = onChange;
+        this.openX = sW - mW;
+        this.closedX = sW - 35;
+        setLayout(new BorderLayout());
+        setOpaque(false);
+        setBounds(closedX, 85, mW, sH - 160);
+
+        JPanel toggle = new JPanel(new GridBagLayout());
+        toggle.setPreferredSize(new Dimension(35, 10));
+        toggle.setOpaque(false);
+        toggle.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        arrowLabel = new JLabel(" < ");
+        arrowLabel.setForeground(new Color(245, 220, 130));
+        arrowLabel.setFont(new Font("Monospaced", Font.BOLD, 22));
+        toggle.add(arrowLabel);
+
+        BufferedImage pBg = AssetManager.getAsset("PANEL_BG");
+        JPanel content = new JPanel(new BorderLayout()) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                if (pBg != null) ((Graphics2D) g).drawImage(pBg, 0, 0, getWidth(), getHeight(), null);
+            }
+        };
+        content.setOpaque(false);
+        content.setBorder(BorderFactory.createEmptyBorder(20, 15, 20, 15));
+
+        JLabel title = new JLabel("Town Production", SwingConstants.CENTER);
+        title.setForeground(Color.WHITE);
+        title.setFont(new Font("Serif", Font.BOLD, 24));
+        content.add(title, BorderLayout.NORTH);
+
+        listP = new JPanel();
+        listP.setLayout(new BoxLayout(listP, BoxLayout.Y_AXIS));
+        listP.setOpaque(false);
+
+        JScrollPane scroll = new JScrollPane(listP);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setBorder(null);
+        content.add(scroll, BorderLayout.CENTER);
+
+        toggle.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) { toggleMenu(!isOpened); }
+        });
+
+        add(toggle, BorderLayout.WEST);
+        add(content, BorderLayout.CENTER);
+
+        refreshProductionList();
+    }
+
+    public void refreshProductionList() {
+        listP.removeAll();
+        listP.add(Box.createVerticalStrut(15));
+
+        ProductionTask currentUnit = gc.getPlayerTownHall().getUnitQueue().getCurrentTask();
+        if (currentUnit != null) {
+            listP.add(createInfoRow("UNIT BUILDING:", new Color(240, 200, 100)));
+            listP.add(createInfoRow(currentUnit.getName() + " (" + currentUnit.getTurnsRemaining() + " Turns)", Color.WHITE));
+            listP.add(Box.createVerticalStrut(25));
+        } else {
+            listP.add(createRow("Builder [3 T]", () -> queueUnit(UnitType.BUILDER, 3)));
+            listP.add(Box.createVerticalStrut(5));
+            listP.add(createRow("Worker [2 T]", () -> queueUnit(UnitType.WORKER, 2)));
+            listP.add(Box.createVerticalStrut(5));
+            listP.add(createRow("Explorer [2 T]", () -> queueUnit(UnitType.EXPLORER, 2)));
+            listP.add(Box.createVerticalStrut(5));
+            listP.add(createRow("Brd Expand [5 T]", () -> queueUnit(UnitType.BORDER_EXPANDER, 5)));
+            listP.add(Box.createVerticalStrut(25));
+        }
+
+        ProductionTask currentTech = gc.getPlayerTownHall().getTechnologyQueue().getCurrentTask();
+        if (currentTech != null) {
+            listP.add(createInfoRow("TECH RESEARCH:", new Color(150, 200, 240)));
+            listP.add(createInfoRow(currentTech.getName() + " (" + currentTech.getTurnsRemaining() + " Turns)", Color.WHITE));
+        } else {
+            listP.add(createRow("Tech: Stone [3 T]", () -> queueTech(TechnologyType.STONE_MINE_TECH, 3)));
+            listP.add(Box.createVerticalStrut(5));
+            listP.add(createRow("Tech: Iron [5 T]", () -> queueTech(TechnologyType.IRON_MINE_TECH, 5)));
+        }
+
+        listP.revalidate();
+        listP.repaint();
+    }
+
+    private void queueUnit(UnitType t, int trn) {
+        gc.getPlayerTownHall().getUnitQueue().addTask(new UnitTask(t, trn));
+        onChange.run();
+    }
+
+    private void queueTech(TechnologyType t, int trn) {
+        gc.getPlayerTownHall().getTechnologyQueue().addTask(new TechnologyTask(t, trn));
+        onChange.run();
+    }
+
+    private Component createInfoRow(String text, Color color) {
+        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setFont(new Font("SansSerif", Font.BOLD, 15));
+        label.setForeground(color);
+        label.setAlignmentX(Component.CENTER_ALIGNMENT);
+        return label;
+    }
+
+    private Component createRow(String text, Runnable action) {
+        CustomButton btn = new CustomButton(text, AssetManager.getAsset("PROD_BTN_BG"), 250, 48);
+        btn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        btn.addActionListener(e -> {
+            action.run();
+            refreshProductionList();
+        });
         return btn;
     }
-} 
-// ========================================== 
-// File: MapInputHandler.java 
-// ========================================== 
- 
-package view2;
 
-import java.awt.event.*;
-import java.awt.geom.Point2D;
+    public void toggleMenu(boolean forceOpen) {
+        if (isOpened == forceOpen) return;
+        this.isOpened = forceOpen;
+        arrowLabel.setText(isOpened ? " > " : " < ");
+        refreshProductionList();
 
-public class MapInputHandler extends MouseAdapter {
-    private final GamePanel panel;
-    private Point2D lastMousePos;
-
-    public MapInputHandler(GamePanel panel) {
-        this.panel = panel;
-    }
-
-    @Override
-    public void mousePressed(MouseEvent e) { lastMousePos = e.getPoint(); }
-
-    @Override
-    public void mouseDragged(MouseEvent e) {
-        if (lastMousePos != null) {
-            panel.panCamera((e.getX() - lastMousePos.getX()) / panel.getZoom(),
-                    (e.getY() - lastMousePos.getY()) / panel.getZoom());
-            lastMousePos = e.getPoint();
-        }
-    }
-
-    @Override
-    public void mouseWheelMoved(MouseWheelEvent e) {
-        panel.zoom(e.getPreciseWheelRotation() < 0 ? 1.1 : 0.9);
+        if (slideTimer != null) slideTimer.stop();
+        slideTimer = new Timer(15, e -> {
+            if (Math.abs(getX() - (isOpened ? openX : closedX)) <= 25) {
+                setLocation(isOpened ? openX : closedX, getY());
+                slideTimer.stop();
+            } else {
+                setLocation(getX() + ((isOpened ? openX : closedX) > getX() ? 1 : -1) * 35, getY());
+            }
+            getParent().repaint();
+        });
+        slideTimer.start();
     }
 } 
 // ========================================== 
-// File: MapRenderer.java 
+// File: UnitActionPanel.java 
 // ========================================== 
  
-package view2;
-
+package view.ui;
+import model.buildings.*;
 import model.map.Hex;
-import model.units.Unit;
-
+import model.map.TerrainType;
+import model.resources.ResourceType;
+import model.technology.TechnologyType;
+import model.units.BorderExpander;
+import model.units.Builder;
+import model.units.Worker;
+import controller.GameController;
+import view.assets.AssetManager;
+import javax.swing.*;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 
-public class MapRenderer {
-    private final HexGeometry geometry;
+public class UnitActionPanel extends JPanel {
+    private final BufferedImage background;
+    private final JPanel btnContainer;
+    public interface UnitAction { void execute(Building bld, String mode); }
 
-    public MapRenderer(HexGeometry geometry) {
-        this.geometry = geometry;
+    public UnitActionPanel() {
+        this.background = AssetManager.getAsset("UNIT_PANEL_BG");
+        setLayout(new BorderLayout()); setOpaque(false); setBorder(BorderFactory.createEmptyBorder(30, 25, 25, 25));
+        btnContainer = new JPanel(); btnContainer.setLayout(new FlowLayout(FlowLayout.CENTER, 5, 8)); btnContainer.setOpaque(false);
+        add(btnContainer, BorderLayout.CENTER); setVisible(false);
     }
 
-    public void render(Graphics2D g2d, Hex hex, int col, int row) {
-        Polygon poly = geometry.getHexagonPolygon(col, row);
-        double centerX = geometry.getPixelX(col, row);
-        double centerY = geometry.getPixelY(col, row);
-
-        g2d.setColor(getTerrainColor(hex));
-        g2d.fill(poly);
-        g2d.setColor(new Color(20, 40, 20));
-        g2d.draw(poly);
-
-        if (hex.getBuilding() != null) {
-            g2d.setColor(new Color(255, 215, 0));
-            g2d.fillRect((int)centerX - 10, (int)centerY - 10, 20, 20);
-        }
-
-        // رسم یونیت
-        if (hex.getUnit() != null) {
-            Unit unit = hex.getUnit();
-            g2d.setColor(new Color(50, 150, 255));
-            g2d.fillOval((int)centerX - 12, (int)centerY - 12, 25, 25);
-            g2d.setColor(Color.BLACK);
-            g2d.drawOval((int)centerX - 12, (int)centerY - 12, 25, 25);
-
-            // اضافه کردن حرف اول (Label)
-            g2d.setColor(Color.WHITE);
-            g2d.setFont(new Font("Arial", Font.BOLD, 14));
-            String initial = unit.getClass().getSimpleName().substring(0, 1);
-
-            FontMetrics fm = g2d.getFontMetrics();
-            int textX = (int)centerX - fm.stringWidth(initial) / 2;
-            int textY = (int)centerY + fm.getAscent() / 2 - 2;
-            g2d.drawString(initial, textX, textY);
-        }
+    public void updatePanel(GameController gc, Hex hex, UnitAction callback) {
+        btnContainer.removeAll();
+        if (hex != null && hex.getUnit() != null) {
+            var u = hex.getUnit();
+            JLabel t = new JLabel(u.getClass().getSimpleName().toUpperCase()); t.setFont(new Font("Serif", Font.BOLD, 18)); t.setForeground(new Color(250, 220, 100)); btnContainer.add(t);
+            if (u instanceof Builder b) {
+                JLabel chg = new JLabel("Charges: " + b.getCharges()); chg.setFont(new Font("SansSerif", Font.BOLD, 12)); chg.setForeground(Color.WHITE); btnContainer.add(chg);
+                if (hex.getBuilding() == null) {
+                    if (hex.isInsideBorder()) {
+                        if ((hex.getTerrainType() == TerrainType.GRASSLAND || hex.getTerrainType() == TerrainType.PLAINS) && hex.getResourceType() == ResourceType.FOOD) btnContainer.add(c("Farm", () -> callback.execute(new Farm(hex), "BLD")));
+                        if (hex.getTerrainType() == TerrainType.FOREST) btnContainer.add(c("Lumber Mill", () -> callback.execute(new LumberMill(hex), "BLD")));
+                        if (hex.getTerrainType() == TerrainType.MOUNTAIN) {
+                            if (gc.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.STONE_MINE_TECH)) btnContainer.add(c("Stone Mine", () -> callback.execute(new StoneMine(hex), "BLD")));
+                            if (hex.getResourceType() == ResourceType.IRON && gc.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.IRON_MINE_TECH)) btnContainer.add(c("Iron Mine", () -> callback.execute(new IronMine(hex), "BLD")));
+                        }
+                    } else {
+                        JLabel lbl = new JLabel("Outside Territory!"); lbl.setFont(new Font("SansSerif", Font.BOLD, 12)); lbl.setForeground(new Color(250, 100, 100)); btnContainer.add(lbl);
+                    }
+                }
+            } else if (u instanceof Worker w && hex.getBuilding() != null && !(hex.getBuilding() instanceof TownHall)) {
+                if (w.isWorking()) btnContainer.add(c("Leave Facility", () -> callback.execute(null, "WRK_LEAVE")));
+                else if (w.getActionPoints() > 0 && hex.getBuilding().getStationedWorkers().size() < hex.getBuilding().getWorkerCapacity()) btnContainer.add(c("Station", () -> callback.execute(null, "WRK_STAT")));
+            } else if (u instanceof BorderExpander && hex.getBuilding() == null) {
+                btnContainer.add(c("Expand Borders", () -> callback.execute(null, "EXPAND")));
+            }
+            setVisible(true);
+        } else setVisible(false);
+        revalidate(); repaint();
     }
-
-    private Color getTerrainColor(Hex hex) {
-        String type = hex.getTerrainType() != null ? hex.getTerrainType().name() : "GRASSLAND";
-        return switch (type) {
-            case "FOREST" -> new Color(39, 78, 19);
-            case "MOUNTAIN" -> new Color(100, 100, 100);
-            case "PLAIN" -> new Color(200, 180, 100);
-            default -> new Color(106, 168, 79);
-        };
-    }
+    private CustomButton c(String title, Runnable a) { CustomButton b = new CustomButton(title, AssetManager.getAsset("BUTTON_BG"), 160, 40); b.addActionListener(e -> a.run()); return b; }
+    @Override protected void paintComponent(Graphics g) { if (background != null && isVisible()) g.drawImage(background, 0, 0, getWidth(), getHeight(), null); }
 }

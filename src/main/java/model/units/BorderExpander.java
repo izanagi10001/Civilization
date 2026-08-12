@@ -9,7 +9,7 @@ public class BorderExpander extends Unit {
     }
 
     public boolean canExpand(int apCost) {
-        return isAlive && this.actionPoints >= apCost;
+        return apCost > 0 && isAlive && this.actionPoints >= apCost;
     }
 
     public void expand() {

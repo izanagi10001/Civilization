@@ -1,8 +1,10 @@
 package view.ui;
 
-import controller.GameController;
 import controller.TurnController;
+import model.game.GameState;
 import model.resources.ResourceType;
+import util.GameSaveManager;
+import view.MainFrame;
 import view.assets.AssetManager;
 
 import javax.swing.*;
@@ -11,19 +13,18 @@ import java.awt.image.BufferedImage;
 
 public class HUDPanel extends JPanel {
 
-    private final GameController gameController;
+    private final GameState gameState;
     private final TurnController turnController;
-    private final JLabel foodLabel;
-    private final JLabel woodLabel;
-    private final JLabel stoneLabel;
-    private final JLabel ironLabel;
-    private final JLabel turnLabel;
-    private final JLabel unitLabel;
+    private final MainFrame mainFrame;
+    private final JLabel foodLabel, woodLabel, stoneLabel, ironLabel, turnLabel, unitLabel;
     private final BufferedImage background;
+    private final Runnable onTurnEnded;
 
-    public HUDPanel(GameController gameController, TurnController turnController) {
-        this.gameController = gameController;
+    public HUDPanel(GameState gameState, TurnController turnController, MainFrame mainFrame, Runnable onTurnEnded) {
+        this.gameState = gameState;
         this.turnController = turnController;
+        this.mainFrame = mainFrame;
+        this.onTurnEnded = onTurnEnded;
         this.background = AssetManager.getAsset("HUD_BG");
 
         setOpaque(false);
@@ -48,22 +49,43 @@ public class HUDPanel extends JPanel {
         statsPanel.add(createResourceComponent("ICON_WOOD", woodLabel));
         statsPanel.add(createResourceComponent("ICON_STONE", stoneLabel));
         statsPanel.add(createResourceComponent("ICON_IRON", ironLabel));
-
         add(statsPanel, BorderLayout.CENTER);
 
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 5));
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 5));
         btnPanel.setOpaque(false);
+
+        CustomButton systemBtn = new CustomButton("MENU", AssetManager.getAsset("BUTTON_BG"), 120, 50);
+        systemBtn.addActionListener(e -> showSystemMenu());
 
         CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 65);
         endTurnBtn.addActionListener(e -> {
             turnController.endTurn();
             refreshHUD();
+            this.onTurnEnded.run();
         });
 
+        btnPanel.add(systemBtn);
         btnPanel.add(endTurnBtn);
         add(btnPanel, BorderLayout.EAST);
 
         refreshHUD();
+    }
+
+    private void showSystemMenu() {
+        String[] options = {"Save Game", "Restart Game", "Main Menu", "Exit to Desktop", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this, "System Menu:", "Pause",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+
+        if (choice == 0) {
+            boolean success = mainFrame.getSaveManager().save(gameState);
+            JOptionPane.showMessageDialog(this, success ? "Game Saved successfully!" : "Failed to Save!", "Save", JOptionPane.INFORMATION_MESSAGE);
+        } else if (choice == 1) {
+            mainFrame.restartGame();
+        } else if (choice == 2) {
+            mainFrame.startMenu();
+        } else if (choice == 3) {
+            System.exit(0);
+        }
     }
 
     private JLabel createTextLabel(String text) {
@@ -78,21 +100,18 @@ public class HUDPanel extends JPanel {
         panel.setOpaque(false);
         BufferedImage iconImg = AssetManager.getAsset(assetKey);
         if (iconImg != null) {
-            Image scaledImg = iconImg.getScaledInstance(40, 40, Image.SCALE_SMOOTH);
-            JLabel iconLabel = new JLabel(new ImageIcon(scaledImg));
-            panel.add(iconLabel);
+            panel.add(new JLabel(new ImageIcon(iconImg.getScaledInstance(40, 40, Image.SCALE_SMOOTH))));
         }
         panel.add(textLabel);
         return panel;
     }
 
     public void refreshHUD() {
-        turnLabel.setText("Turn: " + gameController.getCurrentTurn());
-        int currentUnits = gameController.getActiveUnits().size();
-        int maxCap = gameController.getPlayerTownHall().getBaseUnitCap();
+        turnLabel.setText("Turn: " + gameState.getCurrentTurn());
+        int currentUnits = gameState.getActiveUnits().size();
+        int maxCap = gameState.getPlayerTownHall().getBaseUnitCap();
         unitLabel.setText("Units: " + currentUnits + " / " + maxCap);
-
-        var treasury = gameController.getPlayerTownHall().getTreasury();
+        var treasury = gameState.getPlayerTownHall().getTreasury();
         foodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.FOOD).getAmount()));
         woodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.WOOD).getAmount()));
         stoneLabel.setText(String.valueOf(treasury.getInventory(ResourceType.STONE).getAmount()));
@@ -102,11 +121,6 @@ public class HUDPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        if (background != null) {
-            Graphics2D g2d = (Graphics2D) g.create();
-            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2d.drawImage(background, 0, 0, getWidth(), getHeight(), null);
-            g2d.dispose();
-        }
+        if (background != null) ((Graphics2D)g).drawImage(background, 0, 0, getWidth(), getHeight(), null);
     }
 }

@@ -1,69 +1,58 @@
 package controller;
-
+import model.buildings.Building;
 import model.buildings.TownHall;
-import model.map.GameMap;
+import model.game.GameState;
+import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.units.Unit;
 import java.util.List;
 
 public class TurnController {
+    private final GameState state;
 
-    private final GameController gameController;
-
-    public TurnController(GameController gameController) {
-        this.gameController = gameController;
+    public TurnController(GameState state) {
+        this.state = state;
     }
 
     public void endTurn() {
-        gameController.purgeDeadUnits();
-
-        List<Unit> units = gameController.getActiveUnits();
-        TownHall townHall = gameController.getPlayerTownHall();
+        state.purgeDeadUnits();
+        List<Unit> units = state.getActiveUnits();
+        TownHall townHall = state.getPlayerTownHall();
         Treasury treasury = townHall.getTreasury();
-        GameMap gameMap = gameController.getGameMap();
 
-        renewActionPoints(units);
-        processProduction(townHall, gameMap, units);
-        deductUpkeep(units, treasury);
-        checkStarvation(units, treasury);
+        for (Unit u : units) u.resetActionPoints();
 
-        gameController.purgeDeadUnits();
-        gameController.incrementTurn();
-    }
-
-    private void renewActionPoints(List<Unit> units) {
-        for (Unit unit : units) {
-            unit.resetActionPoints();
-        }
-    }
-
-    private void processProduction(TownHall townHall, GameMap gameMap, List<Unit> units) {
-        townHall.produceResources();
-        townHall.progressProduction(gameMap, units);
-    }
-
-    private void deductUpkeep(List<Unit> units, Treasury treasury) {
-        int totalFoodNeeded = 0;
-
-        for (Unit unit : units) {
-            totalFoodNeeded += unit.getFoodUpkeep();
+        for (Hex hex : state.getGameMap().getAllHexes()) {
+            processBuilding(hex.getBuilding(), treasury);
         }
 
-        int currentFood = treasury.getInventory(ResourceType.FOOD).getAmount();
+        townHall.progressProduction(state);
 
-        if (currentFood >= totalFoodNeeded) {
-            treasury.consumeResource(ResourceType.FOOD, totalFoodNeeded);
-        } else {
-            treasury.consumeResource(ResourceType.FOOD, currentFood);
+        int requiredFood = state.getActiveUnits().stream().mapToInt(Unit::getFoodUpkeep).sum();
+        int availableFood = treasury.getAmount(ResourceType.FOOD);
+        treasury.consumeResource(ResourceType.FOOD, Math.min(availableFood, requiredFood));
+        if (availableFood < requiredFood) {
+            for (Unit u : units) u.applyStarvationPenalty();
         }
+
+        state.purgeDeadUnits();
+        state.advanceTurn();
     }
 
-    private void checkStarvation(List<Unit> units, Treasury treasury) {
-        if (treasury.getInventory(ResourceType.FOOD).getAmount() <= 0) {
-            for (Unit unit : units) {
-                unit.applyStarvationPenalty();
-            }
+    private void processBuilding(Building building, Treasury treasury) {
+        if (building == null || !building.isActive()) return;
+
+        if (building.getUpkeepCost() > 0
+                && !treasury.consumeResource(building.getUpkeepResourceType(), building.getUpkeepCost())) {
+            building.handleMissedUpkeep();
+            return;
+        }
+
+        building.resetMissedUpkeep();
+        int produced = building.produceResources();
+        if (produced > 0 && building.getProducedResourceType() != null) {
+            treasury.addResource(building.getProducedResourceType(), produced);
         }
     }
 }

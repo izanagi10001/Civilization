@@ -1,20 +1,19 @@
 package model.technology;
 
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-public class TechnologyManager {
+public final class TechnologyManager implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    private Set<TechnologyType> unlockedTechnologies;
-
-    public TechnologyManager() {
-        this.unlockedTechnologies = new HashSet<>();
-    }
+    private final Set<TechnologyType> unlockedTechnologies = new HashSet<>();
 
     public void unlockTechnology(TechnologyType type) {
-        if (type != null) {
-            unlockedTechnologies.add(type);
-        }
+        if (type != null) unlockedTechnologies.add(type);
     }
 
     public boolean isUnlocked(TechnologyType type) {
@@ -22,20 +21,11 @@ public class TechnologyManager {
     }
 
     public boolean canResearch(TechnologyType type) {
-        if (isUnlocked(type)) {
-            return false;
-        }
-
-        for (TechnologyType prerequisite : type.getPrerequisites()) {
-            if (!isUnlocked(prerequisite)) {
-                return false;
-            }
-        }
-
-        return true;
+        if (type == null || isUnlocked(type)) return false;
+        return type.getPrerequisites().stream().allMatch(this::isUnlocked);
     }
 
     public Set<TechnologyType> getUnlockedTechnologies() {
-        return unlockedTechnologies;
+        return Collections.unmodifiableSet(unlockedTechnologies);
     }
 }

@@ -1,40 +1,25 @@
 package controller.movement;
-
 import model.map.GameMap;
 import model.map.Hex;
 import model.units.Unit;
+import model.units.Worker;
+
+import java.util.Map;
+import java.util.Objects;
 
 public class MovementController {
-
     private final GameMap gameMap;
-
     public MovementController(GameMap gameMap) {
-        this.gameMap = gameMap;
+        this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
     }
 
-    public boolean moveUnit(Unit unit, Hex targetHex) {
-        if (unit == null || targetHex == null || !unit.isAlive()) {
+    public boolean moveUnit(Unit unit, Hex target) {
+        if (unit == null || target == null || !unit.isAlive() || unit.getCurrentHex() == null
+                || unit.getCurrentHex() == target || (unit instanceof Worker worker && worker.isWorking())) {
             return false;
         }
-
-        int movementCost = calculateTerrainCost(targetHex);
-        return unit.move(targetHex, movementCost, gameMap.getGrid());
-    }
-
-    private int calculateTerrainCost(Hex targetHex) {
-        if (targetHex.getTerrainType() == null) {
-            return 1;
-        }
-
-        switch (targetHex.getTerrainType().name()) {
-            case "MOUNTAIN":
-                return 4;
-            case "FOREST":
-                return 2;
-            case "PLAINS":
-            case "GRASSLAND":
-            default:
-                return 1;
-        }
+        Map<Hex, Integer> reachable = PathFinder.getReachableHexes(gameMap, unit.getCurrentHex(), unit.getActionPoints());
+        Integer totalCost = reachable.get(target);
+        return totalCost != null && totalCost > 0 && unit.move(target, totalCost, gameMap.getGrid());
     }
 }

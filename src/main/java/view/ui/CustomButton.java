@@ -61,8 +61,6 @@ public class CustomButton extends JButton {
 
     @Override
     protected void paintComponent(Graphics g) {
-        if (normalImage == null) return;
-
         Graphics2D g2d = (Graphics2D) g.create();
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -77,7 +75,12 @@ public class CustomButton extends JButton {
         transform.translate(-centerX, -centerY);
         g2d.setTransform(transform);
 
-        g2d.drawImage(normalImage, 0, 0, getWidth(), getHeight(), null);
+        if (normalImage != null) {
+            g2d.drawImage(normalImage, 0, 0, getWidth(), getHeight(), null);
+        } else {
+            g2d.setColor(new Color(65, 75, 90));
+            g2d.fillRoundRect(2, 2, getWidth() - 4, getHeight() - 4, 14, 14);
+        }
 
         if (!text.isEmpty()) {
             int fontSize = (int) (getHeight() * 0.35);

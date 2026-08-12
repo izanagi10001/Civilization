@@ -8,19 +8,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-import static model.generator.MapGenerator.MAP_HEIGHT;
-import static model.generator.MapGenerator.MAP_WIDTH;
+public class MountainGenerator implements TerrainPopulator {
 
-public class MountainGenerator {
-
+    @Override
     public void populate(Hex[][] map) {
         spawnGuaranteedMountainRange(map);
         spawnWildMountainRanges(map);
     }
 
     private void spawnGuaranteedMountainRange(Hex[][] map) {
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
+        int centerRow = map.length / 2;
+        int centerCol = map[0].length / 2;
         int targetSize = 5;
 
         List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 5, map);
@@ -41,15 +39,16 @@ public class MountainGenerator {
         Random random = new Random();
         int numberOfRanges = 3;
         int targetSize = 6;
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
+        int centerRow = map.length / 2;
+        int centerCol = map[0].length / 2;
 
         for (int c = 0; c < numberOfRanges; c++) {
             Hex seedHex = null;
 
-            while (true) {
-                int randRow = random.nextInt(MAP_HEIGHT);
-                int randCol = random.nextInt(MAP_WIDTH);
+            int attempts = map.length * map[0].length * 2;
+            while (attempts-- > 0) {
+                int randRow = random.nextInt(map.length);
+                int randCol = random.nextInt(map[0].length);
                 Hex tempHex = map[randRow][randCol];
 
                 if ((randRow != centerRow || randCol != centerCol) &&
@@ -59,6 +58,8 @@ public class MountainGenerator {
                     break;
                 }
             }
+
+            if (seedHex == null) break;
 
             growMountainRange(seedHex, targetSize, map);
         }

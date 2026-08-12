@@ -1,22 +1,15 @@
 package main;
 
-import controller.GameController;
-import controller.GameInitializer;
 import view.MainFrame;
 import view.assets.AssetManager;
-
 import javax.swing.SwingUtilities;
 
 public class Main {
-
     public static void main(String[] args) {
         AssetManager.loadMenuAssets();
-
+        AssetManager.loadGameAssets();
         SwingUtilities.invokeLater(() -> {
-            GameInitializer initializer = new GameInitializer();
-            GameController controller = initializer.setupNewGame();
-
-            MainFrame mainFrame = new MainFrame(controller);
+            MainFrame mainFrame = new MainFrame();
             mainFrame.startMenu();
         });
     }

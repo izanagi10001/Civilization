@@ -1,37 +1,28 @@
 package model.production;
 
-import model.buildings.TownHall;
-import model.map.GameMap;
-import model.units.Unit;
+import model.game.GameState;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.LinkedList;
-import java.util.List;
 import java.util.Queue;
 
-public class ProductionQueue {
+public final class ProductionQueue implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    private Queue<ProductionTask> tasks;
+    private final Queue<ProductionTask> tasks = new LinkedList<>();
 
-    public ProductionQueue() {
-        this.tasks = new LinkedList<>();
+    public boolean addTask(ProductionTask task) {
+        return task != null && tasks.isEmpty() && tasks.add(task);
     }
 
-    public void addTask(ProductionTask task) {
-        if (task != null) {
-            tasks.add(task);
-        }
-    }
-
-    public void progressTurn(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
+    public void progressTurn(GameState state) {
         ProductionTask currentTask = tasks.peek();
-
-        if (currentTask != null) {
-            currentTask.progress();
-
-            if (currentTask.isFinished()) {
-                currentTask.onCompletion(townHall, gameMap, activeUnits);
-                tasks.poll();
-            }
+        if (currentTask == null) return;
+        currentTask.progress();
+        if (currentTask.isFinished() && currentTask.onCompletion(state)) {
+            tasks.poll();
         }
     }
 

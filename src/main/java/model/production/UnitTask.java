@@ -1,6 +1,6 @@
 package model.production;
 
-import model.buildings.TownHall;
+import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
@@ -16,43 +16,28 @@ public class UnitTask extends ProductionTask {
         this.unitType = unitType;
     }
 
+    public UnitTask(UnitType unitType) {
+        this(unitType, unitType.getRequiredTurns());
+    }
+
     @Override
-    public void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
-        Hex spawnHex = findAvailableSpawnHex(townHall.getCurrentHex(), gameMap);
+    public boolean onCompletion(GameState state) {
+        if (state.getActiveUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) return false;
+        Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap());
 
         if (spawnHex != null) {
-            Unit newUnit = null;
-
-            switch (unitType) {
-                case WORKER:
-                    newUnit = new Worker(spawnHex);
-                    break;
-                case BUILDER:
-                    newUnit = new Builder(spawnHex);
-                    break;
-                case EXPLORER:
-                    newUnit = new Explorer(spawnHex);
-                    break;
-                case BORDER_EXPANDER:
-                    newUnit = new BorderExpander(spawnHex);
-                    break;
-            }
-
-            if (newUnit != null) {
-                activeUnits.add(newUnit);
-            }
+            Unit newUnit = unitType.create(spawnHex);
+            return state.addUnit(newUnit);
         }
+        return false;
     }
 
     private Hex findAvailableSpawnHex(Hex centerHex, GameMap gameMap) {
-        if (centerHex != null && centerHex.getUnit() == null) {
-            return centerHex;
-        }
-
         if (centerHex != null) {
             List<Hex> possibleHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
             for (Hex hex : possibleHexes) {
-                if (hex.getUnit() == null && hex.getTerrainType() != null && !hex.getTerrainType().name().equals("MOUNTAIN")) {
+                if (hex != centerHex && hex.getUnit() == null
+                        && hex.getTerrainType() != model.map.TerrainType.MOUNTAIN) {
                     return hex;
                 }
             }

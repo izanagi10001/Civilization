@@ -1,18 +1,22 @@
 package model.production;
 
-import model.buildings.TownHall;
-import model.map.GameMap;
-import model.units.Unit;
-import java.util.List;
+import model.game.GameState;
 
-public abstract class ProductionTask {
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Objects;
 
-    protected String name;
-    protected int totalTurns;
+public abstract class ProductionTask implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    protected final String name;
+    protected final int totalTurns;
     protected int turnsRemaining;
 
     public ProductionTask(String name, int totalTurns) {
-        this.name = name;
+        if (totalTurns <= 0) throw new IllegalArgumentException("totalTurns must be positive");
+        this.name = Objects.requireNonNull(name, "name");
         this.totalTurns = totalTurns;
         this.turnsRemaining = totalTurns;
     }
@@ -35,5 +39,6 @@ public abstract class ProductionTask {
         return turnsRemaining;
     }
 
-    public abstract void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits);
+    /** @return true when the task completed and may be removed from its queue. */
+    public abstract boolean onCompletion(GameState state);
 }

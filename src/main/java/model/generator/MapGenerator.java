@@ -32,6 +32,8 @@ public class MapGenerator {
         int centerRow = MAP_HEIGHT / 2;
         int centerCol = MAP_WIDTH / 2;
         map[centerRow][centerCol].setTerrainType(TerrainType.PLAINS);
+        map[centerRow][centerCol].setResourceType(null);
+        map[centerRow][centerCol].setResourceCapacity(0);
 
         return map;
     }

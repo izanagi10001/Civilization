@@ -1,22 +1,17 @@
 package controller.unit;
 
+import model.buildings.Building;
 import model.units.Worker;
 
 public class WorkerController {
 
     public boolean stationWorker(Worker worker, int apCost) {
-        if (worker != null && worker.canStation(apCost) && worker.getCurrentHex().getBuilding() != null) {
-            worker.station(apCost);
-            return true;
-        }
-        return false;
+        if (worker == null || worker.getCurrentHex() == null || apCost <= 0) return false;
+        Building building = worker.getCurrentHex().getBuilding();
+        return building != null && building.stationWorker(worker, apCost);
     }
 
     public boolean leaveFacility(Worker worker) {
-        if (worker != null && worker.isWorking()) {
-            worker.leave();
-            return true;
-        }
-        return false;
+        return worker != null && worker.isWorking() && worker.getWorkplace().removeWorker(worker);
     }
 }

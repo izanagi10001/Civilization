@@ -1,5 +1,7 @@
 package model.units;
 
+import model.map.Hex;
+
 public enum UnitType {
     WORKER(2),
     BUILDER(3),
@@ -14,5 +16,14 @@ public enum UnitType {
 
     public int getRequiredTurns() {
         return requiredTurns;
+    }
+
+    public Unit create(Hex startHex) {
+        return switch (this) {
+            case WORKER -> new Worker(startHex);
+            case BUILDER -> new Builder(startHex);
+            case EXPLORER -> new Explorer(startHex);
+            case BORDER_EXPANDER -> new BorderExpander(startHex);
+        };
     }
 }

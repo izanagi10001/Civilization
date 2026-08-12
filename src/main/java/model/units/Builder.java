@@ -12,7 +12,7 @@ public class Builder extends Unit {
     }
 
     public boolean canBuild(int apCost) {
-        return isAlive && this.actionPoints >= apCost && this.charges > 0;
+        return apCost > 0 && isAlive && this.actionPoints >= apCost && this.charges > 0;
     }
 
     public void build(int apCost) {

@@ -1,54 +1,54 @@
 package model.buildings;
 
-import model.map.GameMap;
-import model.map.Hex;
+import model.game.GameState;
+import model.production.ProductionQueue;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
-import model.production.ProductionQueue;
-import model.units.Unit;
 
-import java.util.List;
+import java.io.Serial;
 
-public class TownHall extends Building {
+public final class TownHall extends Building {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    private Treasury treasury;
+    private final Treasury treasury;
     private int baseUnitCap;
-    private TechnologyManager technologyManager;
+    private final TechnologyManager technologyManager;
+    private final ProductionQueue unitQueue;
+    private final ProductionQueue technologyQueue;
 
-    private ProductionQueue unitQueue;
-    private ProductionQueue technologyQueue;
-
-    public TownHall(Hex currentHex, int initialStorageCapacity, int initialUnitCap) {
-        super(currentHex, 0, 2, null, 0, null);
-        this.treasury = new Treasury(initialStorageCapacity);
-        this.baseUnitCap = initialUnitCap;
-        this.technologyManager = new TechnologyManager();
-
-        this.unitQueue = new ProductionQueue();
-        this.technologyQueue = new ProductionQueue();
+    public TownHall(int initialStorageCapacity, int initialUnitCap) {
+        super(0, 2, null, 0, null);
+        if (initialUnitCap <= 0) throw new IllegalArgumentException("initialUnitCap");
+        treasury = new Treasury(initialStorageCapacity);
+        baseUnitCap = initialUnitCap;
+        technologyManager = new TechnologyManager();
+        unitQueue = new ProductionQueue();
+        technologyQueue = new ProductionQueue();
     }
 
     @Override
-    public void produceResources() {
-        if (isActive) {
+    public int produceResources() {
+        if (isActive()) {
             treasury.addResource(ResourceType.WOOD, 1);
             treasury.addResource(ResourceType.FOOD, 1);
         }
+        return 0;
     }
 
-    @Override
-    public void handleMissedUpkeep() {
+    public void progressProduction(GameState state) {
+        unitQueue.progressTurn(state);
+        technologyQueue.progressTurn(state);
     }
 
-    public void progressProduction(GameMap gameMap, List<Unit> activeUnits) {
-        unitQueue.progressTurn(this, gameMap, activeUnits);
-        technologyQueue.progressTurn(this, gameMap, activeUnits);
+    public void setBaseUnitCap(int baseUnitCap) {
+        if (baseUnitCap <= 0) throw new IllegalArgumentException("baseUnitCap");
+        this.baseUnitCap = baseUnitCap;
     }
 
     public Treasury getTreasury() { return treasury; }
     public int getBaseUnitCap() { return baseUnitCap; }
-    public void setBaseUnitCap(int baseUnitCap) { this.baseUnitCap = baseUnitCap; }
     public TechnologyManager getTechnologyManager() { return technologyManager; }
     public ProductionQueue getUnitQueue() { return unitQueue; }
     public ProductionQueue getTechnologyQueue() { return technologyQueue; }

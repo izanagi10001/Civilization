@@ -1,11 +1,10 @@
 package view.ui;
 
-import controller.GameController;
-import model.buildings.*;
+import model.buildings.BuildingType;
+import model.buildings.TownHall;
+import model.game.GameState;
 import model.map.Hex;
-import model.map.TerrainType;
-import model.resources.ResourceType;
-import model.technology.TechnologyType;
+import model.units.BorderExpander;
 import model.units.Builder;
 import model.units.Worker;
 import view.assets.AssetManager;
@@ -13,88 +12,100 @@ import view.assets.AssetManager;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.function.Consumer;
 
-public class UnitActionPanel extends JPanel {
-
+public final class UnitActionPanel extends JPanel {
     private final BufferedImage background;
-    private final GameController gameController;
-    private final JPanel btnContainer;
+    private final JPanel buttonContainer;
 
-    public interface UnitAction {
-        void execute(Building bld);
-    }
-
-    public UnitActionPanel(GameController gameController) {
-        this.gameController = gameController;
-        this.background = AssetManager.getAsset("UNIT_PANEL_BG");
+    public UnitActionPanel() {
+        background = AssetManager.getAsset("UNIT_PANEL_BG");
         setLayout(new BorderLayout());
         setOpaque(false);
         setBorder(BorderFactory.createEmptyBorder(30, 25, 25, 25));
-
-        btnContainer = new JPanel();
-        btnContainer.setLayout(new FlowLayout(FlowLayout.CENTER, 5, 8));
-        btnContainer.setOpaque(false);
-        add(btnContainer, BorderLayout.CENTER);
+        buttonContainer = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 8));
+        buttonContainer.setOpaque(false);
+        add(buttonContainer, BorderLayout.CENTER);
         setVisible(false);
     }
 
-    public void updatePanel(Hex hex, UnitAction callback) {
-        btnContainer.removeAll();
-        if (hex != null && hex.getUnit() != null) {
-            var u = hex.getUnit();
-            JLabel title = new JLabel(u.getClass().getSimpleName().toUpperCase());
-            title.setFont(new Font("Serif", Font.BOLD, 18));
-            title.setForeground(new Color(250, 220, 100));
-            btnContainer.add(title);
-
-            if (u instanceof Builder builder) {
-                JLabel chg = new JLabel("Charges: " + builder.getCharges());
-                chg.setFont(new Font("SansSerif", Font.BOLD, 12));
-                chg.setForeground(Color.WHITE);
-                btnContainer.add(chg);
-
-                if (hex.getBuilding() == null) {
-                    if ((hex.getTerrainType() == TerrainType.GRASSLAND || hex.getTerrainType() == TerrainType.PLAINS)
-                            && hex.getResourceType() == ResourceType.FOOD) {
-                        btnContainer.add(createBtn("Build Farm", () -> callback.execute(new Farm(hex))));
-                    }
-                    if (hex.getTerrainType() == TerrainType.FOREST) {
-                        btnContainer.add(createBtn("Build Mill", () -> callback.execute(new LumberMill(hex))));
-                    }
-                    if (hex.getTerrainType() == TerrainType.MOUNTAIN) {
-                        if (gameController.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.STONE_MINE_TECH)) {
-                            btnContainer.add(createBtn("Stone Mine", () -> callback.execute(new StoneMine(hex))));
-                        }
-                        if (hex.getResourceType() == ResourceType.IRON && gameController.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.IRON_MINE_TECH)) {
-                            btnContainer.add(createBtn("Iron Mine", () -> callback.execute(new IronMine(hex))));
-                        }
-                    }
-                }
-            } else if (u instanceof Worker worker) {
-                if (hex.getBuilding() != null && !(hex.getBuilding() instanceof TownHall)) {
-                    if (worker.isWorking()) {
-                        btnContainer.add(createBtn("Leave Facility", () -> callback.execute(null)));
-                    } else if (worker.getActionPoints() > 0 && hex.getBuilding().getStationedWorkers().size() < hex.getBuilding().getWorkerCapacity()) {
-                        btnContainer.add(createBtn("Station", () -> callback.execute(null)));
-                    }
-                }
-            }
-            setVisible(true);
-        } else {
+    public void updatePanel(GameState state, Hex hex, Consumer<UnitActionCommand> callback) {
+        buttonContainer.removeAll();
+        if (hex == null || hex.getUnit() == null) {
             setVisible(false);
+            refreshLayout();
+            return;
         }
+
+        addUnitTitle(hex);
+        if (hex.getUnit() instanceof Builder builder) {
+            addBuilderActions(state, hex, builder, callback);
+        } else if (hex.getUnit() instanceof Worker worker) {
+            addWorkerActions(hex, worker, callback);
+        } else if (hex.getUnit() instanceof BorderExpander && hex.getBuilding() == null) {
+            buttonContainer.add(actionButton("Expand Borders",
+                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER))));
+        }
+        setVisible(true);
+        refreshLayout();
+    }
+
+    private void addUnitTitle(Hex hex) {
+        JLabel title = new JLabel(hex.getUnit().getClass().getSimpleName().toUpperCase());
+        title.setFont(new Font("Serif", Font.BOLD, 18));
+        title.setForeground(new Color(250, 220, 100));
+        buttonContainer.add(title);
+    }
+
+    private void addBuilderActions(GameState state, Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
+        JLabel charges = new JLabel("Charges: " + builder.getCharges());
+        charges.setFont(new Font("SansSerif", Font.BOLD, 12));
+        charges.setForeground(Color.WHITE);
+        buttonContainer.add(charges);
+        if (hex.getBuilding() != null) return;
+        if (!hex.isInsideBorder()) {
+            JLabel warning = new JLabel("Outside Territory!");
+            warning.setFont(new Font("SansSerif", Font.BOLD, 12));
+            warning.setForeground(new Color(250, 100, 100));
+            buttonContainer.add(warning);
+            return;
+        }
+        for (BuildingType type : BuildingType.values()) {
+            if (type.canBuildOn(hex, state.getPlayerTownHall().getTechnologyManager())) {
+                buttonContainer.add(actionButton(type.getDisplayName(),
+                        () -> callback.accept(UnitActionCommand.build(type))));
+            }
+        }
+    }
+
+    private void addWorkerActions(Hex hex, Worker worker, Consumer<UnitActionCommand> callback) {
+        if (hex.getBuilding() == null || hex.getBuilding() instanceof TownHall) return;
+        if (worker.isWorking()) {
+            buttonContainer.add(actionButton("Leave Facility",
+                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.RELEASE_WORKER))));
+        } else if (worker.getActionPoints() > 0
+                && hex.getBuilding().getStationedWorkers().size() < hex.getBuilding().getWorkerCapacity()) {
+            buttonContainer.add(actionButton("Station",
+                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.STATION_WORKER))));
+        }
+    }
+
+    private CustomButton actionButton(String title, Runnable action) {
+        CustomButton button = new CustomButton(title, AssetManager.getAsset("BUTTON_BG"), 160, 40);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private void refreshLayout() {
         revalidate();
         repaint();
     }
 
-    private CustomButton createBtn(String title, Runnable action) {
-        CustomButton b = new CustomButton(title, AssetManager.getAsset("BUTTON_BG"), 160, 40);
-        b.addActionListener(e -> action.run());
-        return b;
-    }
-
     @Override
-    protected void paintComponent(Graphics g) {
-        if (background != null && isVisible()) g.drawImage(background, 0, 0, getWidth(), getHeight(), null);
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        if (background != null && isVisible()) {
+            graphics.drawImage(background, 0, 0, getWidth(), getHeight(), null);
+        }
     }
 }

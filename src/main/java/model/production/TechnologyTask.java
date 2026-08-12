@@ -1,10 +1,7 @@
 package model.production;
 
-import model.buildings.TownHall;
-import model.map.GameMap;
+import model.game.GameState;
 import model.technology.TechnologyType;
-import model.units.Unit;
-import java.util.List;
 
 public class TechnologyTask extends ProductionTask {
 
@@ -15,8 +12,13 @@ public class TechnologyTask extends ProductionTask {
         this.technologyType = technologyType;
     }
 
+    public TechnologyTask(TechnologyType technologyType) {
+        this(technologyType, technologyType.getRequiredTurns());
+    }
+
     @Override
-    public void onCompletion(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
-        townHall.getTechnologyManager().unlockTechnology(technologyType);
+    public boolean onCompletion(GameState state) {
+        state.getPlayerTownHall().getTechnologyManager().unlockTechnology(technologyType);
+        return true;
     }
 }
