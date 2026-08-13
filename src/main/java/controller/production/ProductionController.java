@@ -1,34 +1,72 @@
 package controller.production;
 
 import model.buildings.TownHall;
+import model.buildings.TownHallLevel;
 import model.game.GameState;
-import model.production.TechnologyTask;
-import model.production.UnitTask;
+import model.production.ProductionCommand;
+import model.production.ProductionCommandFactory;
 import model.technology.TechnologyType;
 import model.units.UnitType;
 
 import java.util.Objects;
 
-/** Validates production requests before they enter a domain queue. */
 public final class ProductionController {
     private final GameState state;
+    private final ProductionCommandFactory commandFactory;
 
     public ProductionController(GameState state) {
+        this(state, new ProductionCommandFactory());
+    }
+
+    public ProductionController(GameState state, ProductionCommandFactory commandFactory) {
         this.state = Objects.requireNonNull(state, "state");
+        this.commandFactory = Objects.requireNonNull(commandFactory, "commandFactory");
     }
 
     public boolean queueUnit(UnitType unitType) {
-        if (unitType == null || state.getActiveUnits().size() >= townHall().getBaseUnitCap()) {
-            return false;
-        }
-        return townHall().getUnitQueue().addTask(new UnitTask(unitType));
+        return unitType != null && submit(commandFactory.createUnitCommand(unitType));
     }
 
     public boolean queueTechnology(TechnologyType technologyType) {
-        if (technologyType == null || !townHall().getTechnologyManager().canResearch(technologyType)) {
-            return false;
+        return technologyType != null && submit(commandFactory.createTechnologyCommand(technologyType));
+    }
+
+    public boolean queueTownHallUpgrade(TownHallLevel targetLevel) {
+        return targetLevel != null && submit(commandFactory.createUpgradeCommand(targetLevel));
+    }
+
+    public boolean cancelActiveCommand() {
+        return townHall().getProductionQueue().cancelActiveCommand();
+    }
+
+    public ProductionAvailability getUnitAvailability(UnitType unitType) {
+        if (unitType == null) return ProductionAvailability.denied("Unknown unit type");
+        return availability(commandFactory.createUnitCommand(unitType));
+    }
+
+    public ProductionAvailability getTechnologyAvailability(TechnologyType technologyType) {
+        if (technologyType == null) return ProductionAvailability.denied("Unknown technology");
+        return availability(commandFactory.createTechnologyCommand(technologyType));
+    }
+
+    public ProductionAvailability getUpgradeAvailability(TownHallLevel targetLevel) {
+        if (targetLevel == null || targetLevel == TownHallLevel.BASE_CAMP) {
+            return ProductionAvailability.denied("No Town Hall upgrade is available");
         }
-        return townHall().getTechnologyQueue().addTask(new TechnologyTask(technologyType));
+        return availability(commandFactory.createUpgradeCommand(targetLevel));
+    }
+
+    private boolean submit(ProductionCommand command) {
+        return townHall().getProductionQueue().submit(command, state);
+    }
+
+    private ProductionAvailability availability(ProductionCommand command) {
+        if (!townHall().getProductionQueue().canAcceptCommand()) {
+            return ProductionAvailability.denied("Town Hall is already processing another command");
+        }
+        return command.getStartFailure(state)
+                .map(ProductionAvailability::denied)
+                .orElseGet(ProductionAvailability::allowed);
     }
 
     private TownHall townHall() {

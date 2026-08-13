@@ -13,7 +13,9 @@ import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Farm;
+import model.buildings.StoneMine;
 import model.buildings.TownHall;
+import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.GameMap;
@@ -26,7 +28,10 @@ import model.resources.Inventory;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.random.DeterministicRandom;
+import model.production.ProductionCommandStatus;
+import model.production.ProductionCommandType;
 import model.technology.TechnologyManager;
+import model.technology.TechnologyType;
 import model.units.Builder;
 import model.units.Explorer;
 import model.units.UnitType;
@@ -55,6 +60,14 @@ public final class BaselineRegressionHarness {
         failedTurnPhaseStopsLaterPhasesAndPreventsAdvanceAndAutosave();
         playerTurnSystemsDoNotConsumeOrProduceForForeignEntities();
         movementUsesWholePathCost();
+        insufficientResourcesRejectCommandWithoutMutation();
+        oneTownHallQueueRejectsConcurrentCommandTypes();
+        cancellationDoesNotRefundResourcesAndReleasesTheQueue();
+        technologyResearchCompletesAfterItsExactTurnCost();
+        steelToolsAppliesFlooredMineEfficiency();
+        townHallUpgradeAppliesLevelBenefitsAfterCompletion();
+        defensiveArchitectureAppliesItsPermanentTownHallBenefits();
+        blockedUnitCompletionRemainsActiveForRetry();
         identityIsUniqueAndOwnershipPropagates();
         producedUnitInheritsTheTownHallOwner();
         buildingRejectsAWorkerOwnedByAnotherFaction();
@@ -67,8 +80,8 @@ public final class BaselineRegressionHarness {
         wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed();
         savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
-        savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 23 scenarios passed");
+        savePreservesAnActiveProductionCommand();
+        System.out.println("BASELINE_REGRESSION_OK: 31 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -249,7 +262,140 @@ public final class BaselineRegressionHarness {
         require(last.containsUnit(builder));
     }
 
-    private static void savePreservesAnActiveProductionTask() throws Exception {
+    private static void insufficientResourcesRejectCommandWithoutMutation() {
+        GameState state = new GameInitializer().setupNewGame(29L);
+        TownHall townHall = state.getPlayerTownHall();
+
+        require(!new ProductionController(state).queueTownHallUpgrade(TownHallLevel.SETTLEMENT));
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 50);
+        require(townHall.getTreasury().getAmount(ResourceType.STONE) == 20);
+        require(townHall.getProductionQueue().canAcceptCommand());
+    }
+
+    private static void oneTownHallQueueRejectsConcurrentCommandTypes() {
+        GameState state = new GameInitializer().setupNewGame(30L);
+        ProductionController controller = new ProductionController(state);
+
+        require(controller.queueUnit(UnitType.WORKER));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 40);
+        require(!controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 50);
+        require(!controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
+        require(state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType()
+                == ProductionCommandType.UNIT);
+    }
+
+    private static void cancellationDoesNotRefundResourcesAndReleasesTheQueue() {
+        GameState state = new GameInitializer().setupNewGame(31L);
+        ProductionController controller = new ProductionController(state);
+
+        require(controller.queueUnit(UnitType.WORKER));
+        var cancelledCommand = state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow();
+        require(controller.cancelActiveCommand());
+        require(cancelledCommand.getStatus() == ProductionCommandStatus.CANCELLED);
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 40);
+        require(state.getPlayerTownHall().getProductionQueue().canAcceptCommand());
+        require(controller.queueUnit(UnitType.BUILDER));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 35);
+    }
+
+    private static void technologyResearchCompletesAfterItsExactTurnCost() {
+        GameState state = new GameInitializer().setupNewGame(32L);
+        ProductionController controller = new ProductionController(state);
+
+        require(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 30);
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+        require(!state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.STONE_MINE_TECH));
+        new TurnController(state).endTurn();
+        require(state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.STONE_MINE_TECH));
+        require(state.getPlayerTownHall().getProductionQueue().canAcceptCommand());
+    }
+
+    private static void townHallUpgradeAppliesLevelBenefitsAfterCompletion() {
+        GameState state = new GameInitializer().setupNewGame(33L);
+        TownHall townHall = state.getPlayerTownHall();
+        ProductionController controller = new ProductionController(state);
+        townHall.getTreasury().addResource(ResourceType.STONE, 30);
+        require(townHall.applyDamage(60) == 50);
+
+        require(controller.queueTownHallUpgrade(TownHallLevel.SETTLEMENT));
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 0);
+        require(townHall.getTreasury().getAmount(ResourceType.STONE) == 0);
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+        require(townHall.getLevel() == TownHallLevel.BASE_CAMP);
+        new TurnController(state).endTurn();
+
+        require(townHall.getLevel() == TownHallLevel.SETTLEMENT);
+        require(townHall.getTreasury().getInventory(ResourceType.FOOD).getMaxCapacity() == 200);
+        require(townHall.getBaseUnitCap() == 15);
+        require(townHall.getHealth() == 200);
+    }
+
+    private static void steelToolsAppliesFlooredMineEfficiency() {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex mineHex = hex(0, 1, TerrainType.PLAINS, ResourceType.STONE);
+        GameMap map = new GameMap(new Hex[][]{{townHex, mineHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(townHex));
+        townHall.getTechnologyManager().unlockTechnology(TechnologyType.STEEL_TOOLS);
+        townHall.getTreasury().addResource(ResourceType.WOOD, 10);
+        StoneMine mine = new StoneMine(ownerId);
+        require(mine.placeOn(mineHex));
+        Worker worker = new Worker(ownerId, mineHex);
+        require(mine.stationWorker(worker, 1));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(36L), townHall, List.of(worker));
+
+        new TurnController(state).endTurn();
+
+        require(mine.getLastTurnYield() == 3);
+        require(townHall.getTreasury().getAmount(ResourceType.STONE) == 3);
+        require(mineHex.getResourceCapacity() == 497);
+    }
+
+    private static void blockedUnitCompletionRemainsActiveForRetry() {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(townHex));
+        townHall.getTreasury().addResource(ResourceType.FOOD, 20);
+        GameState state = new GameState(new GameMap(new Hex[][]{{townHex}}), ownerId,
+                new DeterministicRandom(34L), townHall, List.of());
+
+        require(new ProductionController(state).queueUnit(UnitType.WORKER));
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+
+        var command = townHall.getProductionQueue().getActiveCommand().orElseThrow();
+        require(command.getTurnsRemaining() == 0);
+        require(command.getStatus() == ProductionCommandStatus.ACTIVE);
+    }
+
+    private static void defensiveArchitectureAppliesItsPermanentTownHallBenefits() {
+        GameState state = new GameInitializer().setupNewGame(35L);
+        TownHall townHall = state.getPlayerTownHall();
+        require(townHall.upgradeTo(TownHallLevel.SETTLEMENT));
+        require(townHall.upgradeTo(TownHallLevel.CAPITAL));
+        townHall.getTreasury().addResource(ResourceType.STONE, 100);
+
+        require(new ProductionController(state).queueTechnology(TechnologyType.DEFENSIVE_ARCHITECTURE));
+        for (int turn = 0; turn < TechnologyType.DEFENSIVE_ARCHITECTURE.getRequiredTurns(); turn++) {
+            new TurnController(state).endTurn();
+        }
+
+        require(townHall.getTechnologyManager().isUnlocked(TechnologyType.DEFENSIVE_ARCHITECTURE));
+        require(townHall.getMaxHealth() == 350);
+        require(townHall.getDefense() == 30);
+        require(state.getGameMap().getEdges().stream()
+                .filter(edge -> edge.contains(townHall.getCurrentHex()))
+                .allMatch(edge -> edge.getWall().filter(wall -> wall.protects(
+                        townHall.getCurrentHex(), townHall.getOwnerId())).isPresent()));
+    }
+
+    private static void savePreservesAnActiveProductionCommand() throws Exception {
         GameState state = new GameInitializer().setupNewGame();
         var playerId = state.getPlayerId();
         var townHallId = state.getPlayerTownHall().getId();
@@ -260,9 +406,12 @@ public final class BaselineRegressionHarness {
             GameSaveManager saveManager = new GameSaveManager(saveFile);
             require(saveManager.save(state));
             GameState loaded = saveManager.load().orElseThrow();
-            require(loaded.getPlayerTownHall().getUnitQueue().getCurrentTask() != null);
-            require(UnitType.WORKER.name().equals(
-                    loaded.getPlayerTownHall().getUnitQueue().getCurrentTask().getName()));
+            require(loaded.getPlayerTownHall().getProductionQueue().getActiveCommand().isPresent());
+            var loadedCommand = loaded.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow();
+            require(UnitType.WORKER.getDisplayName().equals(loadedCommand.getName()));
+            require(loadedCommand.getType() == ProductionCommandType.UNIT);
+            require(loadedCommand.getStatus() == ProductionCommandStatus.ACTIVE);
+            require(loadedCommand.getTurnsRemaining() == UnitType.WORKER.getRequiredTurns());
             require(playerId.equals(loaded.getPlayerId()));
             require(townHallId.equals(loaded.getPlayerTownHall().getId()));
             require(unitIds.equals(loaded.getActiveUnits().stream().map(unit -> unit.getId()).toList()));

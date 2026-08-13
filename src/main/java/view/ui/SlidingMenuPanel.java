@@ -1,8 +1,12 @@
 package view.ui;
 
+import controller.production.ProductionAvailability;
 import controller.production.ProductionController;
+import model.buildings.TownHallLevel;
 import model.game.GameState;
-import model.production.ProductionTask;
+import model.production.ProductionCommand;
+import model.production.ProductionCommandType;
+import model.resources.ResourceType;
 import model.technology.TechnologyType;
 import model.units.UnitType;
 import view.assets.AssetManager;
@@ -12,6 +16,9 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 public final class SlidingMenuPanel extends JPanel {
     private boolean opened;
@@ -26,10 +33,10 @@ public final class SlidingMenuPanel extends JPanel {
 
     public SlidingMenuPanel(GameState state, int screenWidth, int screenHeight, int menuWidth, Runnable onChange) {
         this.state = state;
-        this.productionController = new ProductionController(state);
+        productionController = new ProductionController(state);
         this.onChange = onChange;
-        this.openX = screenWidth - menuWidth;
-        this.closedX = screenWidth - 35;
+        openX = screenWidth - menuWidth;
+        closedX = screenWidth - 35;
         setLayout(new BorderLayout());
         setOpaque(false);
         setBounds(closedX, 85, menuWidth, screenHeight - 160);
@@ -43,13 +50,19 @@ public final class SlidingMenuPanel extends JPanel {
         arrowLabel.setFont(new Font("Monospaced", Font.BOLD, 22));
         toggle.add(arrowLabel);
         toggle.addMouseListener(new MouseAdapter() {
-            @Override public void mouseClicked(MouseEvent event) { toggleMenu(!opened); }
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                toggleMenu(!opened);
+            }
         });
 
         BufferedImage panelBackground = AssetManager.getAsset("PANEL_BG");
         JPanel content = new JPanel(new BorderLayout()) {
-            @Override protected void paintComponent(Graphics graphics) {
-                if (panelBackground != null) graphics.drawImage(panelBackground, 0, 0, getWidth(), getHeight(), null);
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                if (panelBackground != null) {
+                    graphics.drawImage(panelBackground, 0, 0, getWidth(), getHeight(), null);
+                }
             }
         };
         content.setOpaque(false);
@@ -75,43 +88,103 @@ public final class SlidingMenuPanel extends JPanel {
     public void refreshProductionList() {
         listPanel.removeAll();
         listPanel.add(Box.createVerticalStrut(15));
-        ProductionTask currentUnit = state.getPlayerTownHall().getUnitQueue().getCurrentTask();
-        if (currentUnit != null) {
-            addCurrentTask("UNIT BUILDING:", currentUnit, new Color(240, 200, 100));
-        } else {
-            for (UnitType type : UnitType.values()) addUnitOption(type);
-            listPanel.add(Box.createVerticalStrut(20));
-        }
-
-        ProductionTask currentTechnology = state.getPlayerTownHall().getTechnologyQueue().getCurrentTask();
-        if (currentTechnology != null) {
-            addCurrentTask("TECH RESEARCH:", currentTechnology, new Color(150, 200, 240));
-        } else {
-            for (TechnologyType type : TechnologyType.values()) addTechnologyOption(type);
-        }
+        state.getPlayerTownHall().getProductionQueue().getActiveCommand().ifPresentOrElse(
+                this::addCurrentCommand,
+                this::addProductionOptions);
         listPanel.revalidate();
         listPanel.repaint();
     }
 
-    private void addCurrentTask(String heading, ProductionTask task, Color color) {
-        listPanel.add(createInfoRow(heading, color));
-        listPanel.add(createInfoRow(task.getName() + " (" + task.getTurnsRemaining() + " Turns)", Color.WHITE));
+    private void addCurrentCommand(ProductionCommand command) {
+        Color color = switch (command.getType()) {
+            case UNIT -> new Color(240, 200, 100);
+            case TECHNOLOGY -> new Color(150, 200, 240);
+            case TOWN_HALL_UPGRADE -> new Color(180, 230, 170);
+        };
+        listPanel.add(createInfoRow(commandHeading(command.getType()), color));
+        listPanel.add(createInfoRow(command.getName(), Color.WHITE));
+        listPanel.add(createInfoRow(
+                command.getTurnsRemaining() + " / " + command.getTotalTurns() + " Turns", Color.LIGHT_GRAY));
+        listPanel.add(Box.createVerticalStrut(15));
+        listPanel.add(createRow("Cancel (No Refund)", ProductionAvailability.allowed(), this::confirmCancellation));
+    }
+
+    private void addProductionOptions() {
+        addSection("TOWN HALL - " + state.getPlayerTownHall().getLevel().getDisplayName().toUpperCase(),
+                new Color(180, 230, 170));
+        state.getPlayerTownHall().getLevel().next().ifPresentOrElse(
+                this::addUpgradeOption,
+                () -> listPanel.add(createInfoRow("Maximum level reached", Color.LIGHT_GRAY)));
         listPanel.add(Box.createVerticalStrut(20));
+
+        addSection("UNITS", new Color(240, 200, 100));
+        for (UnitType type : UnitType.values()) addUnitOption(type);
+        listPanel.add(Box.createVerticalStrut(20));
+
+        addSection("TECHNOLOGIES", new Color(150, 200, 240));
+        for (TechnologyType type : TechnologyType.values()) addTechnologyOption(type);
+    }
+
+    private void addSection(String heading, Color color) {
+        listPanel.add(createInfoRow(heading, color));
+        listPanel.add(Box.createVerticalStrut(8));
+    }
+
+    private String commandHeading(ProductionCommandType type) {
+        return switch (type) {
+            case UNIT -> "UNIT PRODUCTION";
+            case TECHNOLOGY -> "TECHNOLOGY RESEARCH";
+            case TOWN_HALL_UPGRADE -> "TOWN HALL UPGRADE";
+        };
+    }
+
+    private void addUpgradeOption(TownHallLevel targetLevel) {
+        String label = "Upgrade: " + targetLevel.getDisplayName()
+                + optionDetails(targetLevel.getRequiredTurns(), targetLevel.getUpgradeCost());
+        listPanel.add(createRow(label, productionController.getUpgradeAvailability(targetLevel), () -> {
+            if (productionController.queueTownHallUpgrade(targetLevel)) onChange.run();
+        }));
+        listPanel.add(Box.createVerticalStrut(5));
     }
 
     private void addUnitOption(UnitType type) {
-        listPanel.add(createRow(type.name() + " [" + type.getRequiredTurns() + " T]", () -> {
+        String label = type.getDisplayName() + optionDetails(type.getRequiredTurns(), type.getCost());
+        listPanel.add(createRow(label, productionController.getUnitAvailability(type), () -> {
             if (productionController.queueUnit(type)) onChange.run();
         }));
         listPanel.add(Box.createVerticalStrut(5));
     }
 
     private void addTechnologyOption(TechnologyType type) {
-        if (!state.getPlayerTownHall().getTechnologyManager().canResearch(type)) return;
-        listPanel.add(createRow(type.name() + " [" + type.getRequiredTurns() + " T]", () -> {
+        String label = type.getDisplayName() + optionDetails(type.getRequiredTurns(), type.getCost());
+        listPanel.add(createRow(label, productionController.getTechnologyAvailability(type), () -> {
             if (productionController.queueTechnology(type)) onChange.run();
         }));
         listPanel.add(Box.createVerticalStrut(5));
+    }
+
+    private String optionDetails(int turns, Map<ResourceType, Integer> cost) {
+        return " [" + turns + " T | " + formatCost(cost) + "]";
+    }
+
+    private String formatCost(Map<ResourceType, Integer> cost) {
+        if (cost.isEmpty()) return "Free";
+        return cost.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparingInt(Enum::ordinal)))
+                .map(entry -> entry.getValue() + " " + entry.getKey().name())
+                .collect(Collectors.joining(", "));
+    }
+
+    private void confirmCancellation() {
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Spent resources will not be refunded. Cancel this command?",
+                "Cancel Production",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (choice == JOptionPane.YES_OPTION && productionController.cancelActiveCommand()) {
+            onChange.run();
+        }
     }
 
     private Component createInfoRow(String text, Color color) {
@@ -122,9 +195,11 @@ public final class SlidingMenuPanel extends JPanel {
         return label;
     }
 
-    private Component createRow(String text, Runnable action) {
+    private Component createRow(String text, ProductionAvailability availability, Runnable action) {
         CustomButton button = new CustomButton(text, AssetManager.getAsset("PROD_BTN_BG"), 250, 48);
         button.setAlignmentX(Component.CENTER_ALIGNMENT);
+        button.setEnabled(availability.available());
+        if (!availability.available()) button.setToolTipText(availability.reason());
         button.addActionListener(event -> {
             action.run();
             refreshProductionList();

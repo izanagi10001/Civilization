@@ -4,33 +4,39 @@ import model.game.GameState;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.LinkedList;
-import java.util.Queue;
+import java.util.Objects;
+import java.util.Optional;
 
 public final class ProductionQueue implements Serializable {
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
-    private final Queue<ProductionTask> tasks = new LinkedList<>();
+    private ProductionCommand activeCommand;
 
-    public boolean addTask(ProductionTask task) {
-        return task != null && tasks.isEmpty() && tasks.add(task);
+    public boolean submit(ProductionCommand command, GameState state) {
+        Objects.requireNonNull(state, "state");
+        if (activeCommand != null || command == null || !command.start(state)) return false;
+        activeCommand = command;
+        return true;
     }
 
     public void progressTurn(GameState state) {
-        ProductionTask currentTask = tasks.peek();
-        if (currentTask == null) return;
-        currentTask.progress();
-        if (currentTask.isFinished() && currentTask.onCompletion(state)) {
-            tasks.poll();
-        }
+        if (activeCommand == null) return;
+        activeCommand.progress(state);
+        if (activeCommand.getStatus() == ProductionCommandStatus.COMPLETED) activeCommand = null;
     }
 
-    public ProductionTask getCurrentTask() {
-        return tasks.peek();
+    public boolean cancelActiveCommand() {
+        if (activeCommand == null || !activeCommand.cancel()) return false;
+        activeCommand = null;
+        return true;
     }
 
-    public boolean isEmpty() {
-        return tasks.isEmpty();
+    public Optional<ProductionCommand> getActiveCommand() {
+        return Optional.ofNullable(activeCommand);
+    }
+
+    public boolean canAcceptCommand() {
+        return activeCommand == null;
     }
 }

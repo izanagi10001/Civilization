@@ -1,22 +1,47 @@
 package model.units;
 
 import model.entity.OwnerId;
+import model.buildings.TownHallLevel;
 import model.map.Hex;
+import model.resources.ResourceType;
+
+import java.util.Map;
 
 public enum UnitType {
-    WORKER(2),
-    BUILDER(3),
-    EXPLORER(4),
-    BORDER_EXPANDER(5);
+    WORKER("Worker", 2, TownHallLevel.BASE_CAMP, Map.of(ResourceType.FOOD, 10)),
+    BUILDER("Builder", 3, TownHallLevel.BASE_CAMP, Map.of(ResourceType.WOOD, 15)),
+    EXPLORER("Explorer", 4, TownHallLevel.BASE_CAMP,
+            Map.of(ResourceType.FOOD, 10, ResourceType.WOOD, 5)),
+    BORDER_EXPANDER("Border Expander", 5, TownHallLevel.BASE_CAMP,
+            Map.of(ResourceType.FOOD, 15, ResourceType.WOOD, 20));
 
+    private final String displayName;
     private final int requiredTurns;
+    private final TownHallLevel requiredTownHallLevel;
+    private final Map<ResourceType, Integer> cost;
 
-    UnitType(int requiredTurns) {
+    UnitType(String displayName, int requiredTurns, TownHallLevel requiredTownHallLevel,
+             Map<ResourceType, Integer> cost) {
+        this.displayName = displayName;
         this.requiredTurns = requiredTurns;
+        this.requiredTownHallLevel = requiredTownHallLevel;
+        this.cost = Map.copyOf(cost);
+    }
+
+    public String getDisplayName() {
+        return displayName;
     }
 
     public int getRequiredTurns() {
         return requiredTurns;
+    }
+
+    public TownHallLevel getRequiredTownHallLevel() {
+        return requiredTownHallLevel;
+    }
+
+    public Map<ResourceType, Integer> getCost() {
+        return cost;
     }
 
     public Unit create(OwnerId ownerId, Hex startHex) {

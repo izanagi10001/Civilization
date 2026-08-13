@@ -11,7 +11,9 @@ import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Farm;
+import model.buildings.StoneMine;
 import model.buildings.TownHall;
+import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.GameMap;
@@ -23,7 +25,10 @@ import model.map.Wall;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.random.DeterministicRandom;
+import model.production.ProductionCommandStatus;
+import model.production.ProductionCommandType;
 import model.technology.TechnologyManager;
+import model.technology.TechnologyType;
 import model.units.Builder;
 import model.units.Explorer;
 import model.units.UnitType;
@@ -227,8 +232,9 @@ class CoreGameRegressionTest {
         assertTrue(saveManager.save(state));
         GameState loaded = saveManager.load().orElseThrow();
 
-        assertNotNull(loaded.getPlayerTownHall().getUnitQueue().getCurrentTask());
-        assertEquals(UnitType.WORKER.name(), loaded.getPlayerTownHall().getUnitQueue().getCurrentTask().getName());
+        assertTrue(loaded.getPlayerTownHall().getProductionQueue().getActiveCommand().isPresent());
+        assertEquals(UnitType.WORKER.getDisplayName(),
+                loaded.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getName());
         assertEquals(state.getPlayerId(), loaded.getPlayerId());
         assertEquals(townHallId, loaded.getPlayerTownHall().getId());
         assertEquals(unitIds, loaded.getActiveUnits().stream().map(unit -> unit.getId()).toList());
@@ -236,6 +242,152 @@ class CoreGameRegressionTest {
         for (int index = 0; index < 32; index++) {
             assertEquals(state.getRandomSource().nextInt(10_000), loaded.getRandomSource().nextInt(10_000));
         }
+    }
+
+    @Test
+    void oneTownHallQueueRejectsConcurrentCommandTypes() {
+        GameState state = new GameInitializer().setupNewGame(30L);
+        ProductionController controller = new ProductionController(state);
+
+        assertTrue(controller.queueUnit(UnitType.WORKER));
+        assertEquals(40, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
+        assertFalse(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        assertEquals(50, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertFalse(controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
+        assertEquals(ProductionCommandType.UNIT,
+                state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType());
+    }
+
+    @Test
+    void insufficientResourcesRejectCommandWithoutMutation() {
+        GameState state = new GameInitializer().setupNewGame(29L);
+        TownHall townHall = state.getPlayerTownHall();
+
+        assertFalse(new ProductionController(state).queueTownHallUpgrade(TownHallLevel.SETTLEMENT));
+        assertEquals(50, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(20, townHall.getTreasury().getAmount(ResourceType.STONE));
+        assertTrue(townHall.getProductionQueue().canAcceptCommand());
+    }
+
+    @Test
+    void cancellationDoesNotRefundResourcesAndReleasesTheQueue() {
+        GameState state = new GameInitializer().setupNewGame(31L);
+        ProductionController controller = new ProductionController(state);
+
+        assertTrue(controller.queueUnit(UnitType.WORKER));
+        var cancelledCommand = state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow();
+        assertTrue(controller.cancelActiveCommand());
+
+        assertEquals(ProductionCommandStatus.CANCELLED, cancelledCommand.getStatus());
+        assertEquals(40, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
+        assertTrue(state.getPlayerTownHall().getProductionQueue().canAcceptCommand());
+        assertTrue(controller.queueUnit(UnitType.BUILDER));
+        assertEquals(35, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+    }
+
+    @Test
+    void technologyResearchCompletesAfterItsExactTurnCost() {
+        GameState state = new GameInitializer().setupNewGame(32L);
+        ProductionController controller = new ProductionController(state);
+
+        assertTrue(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        assertEquals(30, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+        assertFalse(state.getPlayerTownHall().getTechnologyManager()
+                .isUnlocked(TechnologyType.STONE_MINE_TECH));
+        new TurnController(state).endTurn();
+
+        assertTrue(state.getPlayerTownHall().getTechnologyManager()
+                .isUnlocked(TechnologyType.STONE_MINE_TECH));
+        assertTrue(state.getPlayerTownHall().getProductionQueue().canAcceptCommand());
+    }
+
+    @Test
+    void townHallUpgradeAppliesLevelBenefitsAfterCompletion() {
+        GameState state = new GameInitializer().setupNewGame(33L);
+        TownHall townHall = state.getPlayerTownHall();
+        ProductionController controller = new ProductionController(state);
+        townHall.getTreasury().addResource(ResourceType.STONE, 30);
+        assertEquals(50, townHall.applyDamage(60));
+
+        assertTrue(controller.queueTownHallUpgrade(TownHallLevel.SETTLEMENT));
+        assertEquals(0, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(0, townHall.getTreasury().getAmount(ResourceType.STONE));
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+        assertEquals(TownHallLevel.BASE_CAMP, townHall.getLevel());
+        new TurnController(state).endTurn();
+
+        assertEquals(TownHallLevel.SETTLEMENT, townHall.getLevel());
+        assertEquals(200, townHall.getTreasury().getInventory(ResourceType.FOOD).getMaxCapacity());
+        assertEquals(15, townHall.getBaseUnitCap());
+        assertEquals(200, townHall.getHealth());
+    }
+
+    @Test
+    void steelToolsAppliesFlooredMineEfficiency() {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex mineHex = hex(0, 1, TerrainType.PLAINS, ResourceType.STONE);
+        GameMap map = new GameMap(new Hex[][]{{townHex, mineHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        townHall.getTechnologyManager().unlockTechnology(TechnologyType.STEEL_TOOLS);
+        townHall.getTreasury().addResource(ResourceType.WOOD, 10);
+        StoneMine mine = new StoneMine(ownerId);
+        assertTrue(mine.placeOn(mineHex));
+        Worker worker = new Worker(ownerId, mineHex);
+        assertTrue(mine.stationWorker(worker, 1));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(36L), townHall, List.of(worker));
+
+        new TurnController(state).endTurn();
+
+        assertEquals(3, mine.getLastTurnYield());
+        assertEquals(3, townHall.getTreasury().getAmount(ResourceType.STONE));
+        assertEquals(497, mineHex.getResourceCapacity());
+    }
+
+    @Test
+    void blockedUnitCompletionRemainsActiveForRetry() {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        townHall.getTreasury().addResource(ResourceType.FOOD, 20);
+        GameState state = new GameState(new GameMap(new Hex[][]{{townHex}}), ownerId,
+                new DeterministicRandom(34L), townHall, List.of());
+
+        assertTrue(new ProductionController(state).queueUnit(UnitType.WORKER));
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+
+        var command = townHall.getProductionQueue().getActiveCommand().orElseThrow();
+        assertEquals(0, command.getTurnsRemaining());
+        assertEquals(ProductionCommandStatus.ACTIVE, command.getStatus());
+    }
+
+    @Test
+    void defensiveArchitectureAppliesItsPermanentTownHallBenefits() {
+        GameState state = new GameInitializer().setupNewGame(35L);
+        TownHall townHall = state.getPlayerTownHall();
+        assertTrue(townHall.upgradeTo(TownHallLevel.SETTLEMENT));
+        assertTrue(townHall.upgradeTo(TownHallLevel.CAPITAL));
+        townHall.getTreasury().addResource(ResourceType.STONE, 100);
+
+        assertTrue(new ProductionController(state)
+                .queueTechnology(TechnologyType.DEFENSIVE_ARCHITECTURE));
+        for (int turn = 0; turn < TechnologyType.DEFENSIVE_ARCHITECTURE.getRequiredTurns(); turn++) {
+            new TurnController(state).endTurn();
+        }
+
+        assertTrue(townHall.getTechnologyManager().isUnlocked(TechnologyType.DEFENSIVE_ARCHITECTURE));
+        assertEquals(350, townHall.getMaxHealth());
+        assertEquals(30, townHall.getDefense());
+        assertTrue(state.getGameMap().getEdges().stream()
+                .filter(edge -> edge.contains(townHall.getCurrentHex()))
+                .allMatch(edge -> edge.getWall().filter(wall -> wall.protects(
+                        townHall.getCurrentHex(), townHall.getOwnerId())).isPresent()));
     }
 
     @Test

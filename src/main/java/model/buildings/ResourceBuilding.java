@@ -29,11 +29,19 @@ public abstract class ResourceBuilding extends Building {
 
     @Override
     public final int produceResources() {
+        return produceResources(1.0);
+    }
+
+    public final int produceResources(double efficiencyMultiplier) {
+        if (!Double.isFinite(efficiencyMultiplier) || efficiencyMultiplier < 0) {
+            throw new IllegalArgumentException("efficiencyMultiplier");
+        }
         if (!isActive() || getCurrentHex() == null) {
             lastTurnYield = 0;
             return 0;
         }
-        int potentialYield = getStationedWorkers().size() * baseProductionRate;
+        int potentialYield = (int) Math.floor(
+                getStationedWorkers().size() * baseProductionRate * efficiencyMultiplier);
         lastTurnYield = (int) Math.min(getCurrentHex().getResourceCapacity(), potentialYield);
         getCurrentHex().decreaseResource(lastTurnYield);
         return lastTurnYield;

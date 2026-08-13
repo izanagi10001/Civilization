@@ -29,13 +29,20 @@ public class CustomButton extends JButton {
 
         addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseEntered(MouseEvent e) { animateToScale(1.08f); }
+            public void mouseEntered(MouseEvent e) {
+                if (isEnabled()) animateToScale(1.08f);
+            }
             @Override
-            public void mouseExited(MouseEvent e) { animateToScale(1.0f); }
+            public void mouseExited(MouseEvent e) {
+                if (isEnabled()) animateToScale(1.0f);
+            }
             @Override
-            public void mousePressed(MouseEvent e) { animateToScale(0.95f); }
+            public void mousePressed(MouseEvent e) {
+                if (isEnabled()) animateToScale(0.95f);
+            }
             @Override
             public void mouseReleased(MouseEvent e) {
+                if (!isEnabled()) return;
                 if (contains(e.getPoint())) { animateToScale(1.08f); }
                 else { animateToScale(1.0f); }
             }
@@ -62,6 +69,9 @@ public class CustomButton extends JButton {
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2d = (Graphics2D) g.create();
+        if (!isEnabled()) {
+            g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.45f));
+        }
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
@@ -87,6 +97,12 @@ public class CustomButton extends JButton {
             Font font = new Font("Serif", Font.BOLD, fontSize);
             g2d.setFont(font);
             FontMetrics fm = g2d.getFontMetrics();
+            while (fontSize > 10 && fm.stringWidth(text) > getWidth() - 20) {
+                fontSize--;
+                font = font.deriveFont((float) fontSize);
+                g2d.setFont(font);
+                fm = g2d.getFontMetrics();
+            }
 
             int textX = (getWidth() - fm.stringWidth(text)) / 2;
             int textY = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
