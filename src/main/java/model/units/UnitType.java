@@ -1,5 +1,6 @@
 package model.units;
 
+import model.entity.OwnerId;
 import model.map.Hex;
 
 public enum UnitType {
@@ -18,12 +19,12 @@ public enum UnitType {
         return requiredTurns;
     }
 
-    public Unit create(Hex startHex) {
+    public Unit create(OwnerId ownerId, Hex startHex) {
         return switch (this) {
-            case WORKER -> new Worker(startHex);
-            case BUILDER -> new Builder(startHex);
-            case EXPLORER -> new Explorer(startHex);
-            case BORDER_EXPANDER -> new BorderExpander(startHex);
+            case WORKER -> new Worker(ownerId, startHex);
+            case BUILDER -> new Builder(ownerId, startHex);
+            case EXPLORER -> new Explorer(ownerId, startHex);
+            case BORDER_EXPANDER -> new BorderExpander(ownerId, startHex);
         };
     }
 }

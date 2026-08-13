@@ -1,5 +1,6 @@
 package model.buildings;
 
+import model.entity.OwnerId;
 import model.resources.ResourceType;
 
 import java.io.Serial;
@@ -13,6 +14,7 @@ public abstract class ResourceBuilding extends Building {
     private int lastTurnYield;
 
     protected ResourceBuilding(
+            OwnerId ownerId,
             int workerCapacity,
             int visionRadius,
             ResourceType upkeepType,
@@ -20,7 +22,7 @@ public abstract class ResourceBuilding extends Building {
             ResourceType producedType,
             int baseProductionRate
     ) {
-        super(workerCapacity, visionRadius, upkeepType, upkeepCost, producedType);
+        super(ownerId, workerCapacity, visionRadius, upkeepType, upkeepCost, producedType);
         if (baseProductionRate < 0) throw new IllegalArgumentException("baseProductionRate");
         this.baseProductionRate = baseProductionRate;
     }

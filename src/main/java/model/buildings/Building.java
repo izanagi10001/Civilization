@@ -1,5 +1,8 @@
 package model.buildings;
 
+import model.entity.EntityId;
+import model.entity.OwnedEntity;
+import model.entity.OwnerId;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Worker;
@@ -9,11 +12,14 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-public abstract class Building implements Serializable {
+public abstract class Building implements OwnedEntity, Serializable {
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
+    private final EntityId id;
+    private final OwnerId ownerId;
     private Hex currentHex;
     private boolean active;
     private int missedUpkeepTurns;
@@ -25,10 +31,13 @@ public abstract class Building implements Serializable {
     private final int upkeepCost;
     private final ResourceType producedResourceType;
 
-    protected Building(int workerCapacity, int visionRadius, ResourceType upkeepResourceType, int upkeepCost, ResourceType producedResourceType) {
+    protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
+                       int upkeepCost, ResourceType producedResourceType) {
         if (workerCapacity < 0 || visionRadius < 0 || upkeepCost < 0) {
             throw new IllegalArgumentException("Building values cannot be negative");
         }
+        this.id = EntityId.create();
+        this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.workerCapacity = workerCapacity;
         this.visionRadius = visionRadius;
         this.upkeepResourceType = upkeepResourceType;
@@ -48,7 +57,8 @@ public abstract class Building implements Serializable {
     }
 
     public final boolean stationWorker(Worker worker, int actionPointCost) {
-        if (!active || worker == null || currentHex == null || worker.getCurrentHex() != currentHex
+        if (!active || worker == null || !worker.isOwnedBy(ownerId) || currentHex == null
+                || worker.getCurrentHex() != currentHex
                 || stationedWorkers.size() >= workerCapacity || stationedWorkers.contains(worker)) {
             return false;
         }
@@ -88,6 +98,10 @@ public abstract class Building implements Serializable {
 
     public abstract int produceResources();
 
+    @Override
+    public EntityId getId() { return id; }
+    @Override
+    public OwnerId getOwnerId() { return ownerId; }
     public boolean isActive() { return active; }
     public Hex getCurrentHex() { return currentHex; }
     public int getWorkerCapacity() { return workerCapacity; }

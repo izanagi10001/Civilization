@@ -1,15 +1,21 @@
 package model.units;
 
+import model.entity.EntityId;
+import model.entity.OwnedEntity;
+import model.entity.OwnerId;
 import model.map.Hex;
 import model.map.HexUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Objects;
 
-public abstract class Unit implements Serializable {
+public abstract class Unit implements OwnedEntity, Serializable {
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
+    private final EntityId id;
+    private final OwnerId ownerId;
     protected int actionPoints;
     protected final int maxActionPoints;
     protected final int foodUpkeep;
@@ -17,10 +23,12 @@ public abstract class Unit implements Serializable {
     protected boolean isAlive;
     protected final int visionRadius;
 
-    protected Unit(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
+    protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
         if (maxActionPoints <= 0 || visionRadius < 0 || foodUpkeep < 0) {
             throw new IllegalArgumentException("Invalid unit values");
         }
+        this.id = EntityId.create();
+        this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.maxActionPoints = maxActionPoints;
         this.actionPoints = maxActionPoints;
         this.visionRadius = visionRadius;
@@ -67,6 +75,10 @@ public abstract class Unit implements Serializable {
         currentHex = null;
     }
 
+    @Override
+    public EntityId getId() { return id; }
+    @Override
+    public OwnerId getOwnerId() { return ownerId; }
     public boolean isAlive() { return isAlive; }
     public Hex getCurrentHex() { return currentHex; }
     public int getFoodUpkeep() { return foodUpkeep; }

@@ -1,5 +1,6 @@
 package model.buildings;
 
+import model.entity.OwnerId;
 import model.map.Hex;
 import model.map.TerrainType;
 import model.resources.ResourceType;
@@ -7,8 +8,8 @@ import model.technology.TechnologyManager;
 import model.technology.TechnologyType;
 
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /** Building definitions and rules. UI code only selects a type; it never constructs a building. */
 public enum BuildingType {
@@ -30,14 +31,14 @@ public enum BuildingType {
     private final Map<ResourceType, Integer> cost;
     private final TechnologyType requiredTechnology;
     private final Predicate<Hex> terrainRule;
-    private final Supplier<Building> factory;
+    private final Function<OwnerId, Building> factory;
 
     BuildingType(
             String displayName,
             Map<ResourceType, Integer> cost,
             TechnologyType requiredTechnology,
             Predicate<Hex> terrainRule,
-            Supplier<Building> factory
+            Function<OwnerId, Building> factory
     ) {
         this.displayName = displayName;
         this.cost = cost;
@@ -53,8 +54,8 @@ public enum BuildingType {
         return requiredTechnology == null || technologies.isUnlocked(requiredTechnology);
     }
 
-    public Building create() {
-        return factory.get();
+    public Building create(OwnerId ownerId) {
+        return factory.apply(ownerId);
     }
 
     public String getDisplayName() {

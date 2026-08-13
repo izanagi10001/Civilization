@@ -26,7 +26,7 @@ public class UnitTask extends ProductionTask {
         Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap());
 
         if (spawnHex != null) {
-            Unit newUnit = unitType.create(spawnHex);
+            Unit newUnit = unitType.create(state.getPlayerTownHall().getOwnerId(), spawnHex);
             return state.addUnit(newUnit);
         }
         return false;

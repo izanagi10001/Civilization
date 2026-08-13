@@ -9,6 +9,7 @@ import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Farm;
 import model.buildings.TownHall;
+import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
@@ -39,8 +40,11 @@ public final class BaselineRegressionHarness {
         endTurnCollectsYieldAndPaysUpkeep();
         exactFoodPaymentAvoidsStarvation();
         movementUsesWholePathCost();
+        identityIsUniqueAndOwnershipPropagates();
+        producedUnitInheritsTheTownHallOwner();
+        buildingRejectsAWorkerOwnedByAnotherFaction();
         savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 7 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 10 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -61,9 +65,10 @@ public final class BaselineRegressionHarness {
     }
 
     private static void constructingBuildingChargesResources() {
+        OwnerId ownerId = OwnerId.create();
         Hex hex = hex(0, 0, TerrainType.GRASSLAND, ResourceType.FOOD);
         hex.setInsideBorder(true);
-        Builder builder = new Builder(hex);
+        Builder builder = new Builder(ownerId, hex);
         Treasury treasury = new Treasury(100);
         treasury.addResource(ResourceType.WOOD, 20);
 
@@ -73,20 +78,22 @@ public final class BaselineRegressionHarness {
         require(treasury.getAmount(ResourceType.WOOD) == 10);
         require(builder.getCharges() == 2);
         require(builder.getActionPoints() == 1);
+        require(hex.getBuilding().isOwnedBy(ownerId));
     }
 
     private static void endTurnCollectsYieldAndPaysUpkeep() {
+        OwnerId ownerId = OwnerId.create();
         Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
         Hex farmHex = hex(0, 1, TerrainType.GRASSLAND, ResourceType.FOOD);
         GameMap map = new GameMap(new Hex[][]{{townHex, farmHex}});
-        TownHall townHall = new TownHall(100, 10);
+        TownHall townHall = new TownHall(ownerId, 100, 10);
         require(townHall.placeOn(townHex));
-        Farm farm = new Farm();
+        Farm farm = new Farm(ownerId);
         require(farm.placeOn(farmHex));
-        Worker worker = new Worker(farmHex);
+        Worker worker = new Worker(ownerId, farmHex);
         require(new WorkerController().stationWorker(worker, 1));
         townHall.getTreasury().addResource(ResourceType.WOOD, 50);
-        GameState state = new GameState(map, townHall, List.of(worker));
+        GameState state = new GameState(map, ownerId, townHall, List.of(worker));
 
         new TurnController(state).endTurn();
 
@@ -97,13 +104,14 @@ public final class BaselineRegressionHarness {
     }
 
     private static void exactFoodPaymentAvoidsStarvation() {
+        OwnerId ownerId = OwnerId.create();
         Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
         Hex unitHex = hex(0, 1, TerrainType.PLAINS, null);
         GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
-        TownHall townHall = new TownHall(100, 10);
+        TownHall townHall = new TownHall(ownerId, 100, 10);
         require(townHall.placeOn(townHex));
-        Explorer explorer = new Explorer(unitHex);
-        GameState state = new GameState(map, townHall, List.of(explorer));
+        Explorer explorer = new Explorer(ownerId, unitHex);
+        GameState state = new GameState(map, ownerId, townHall, List.of(explorer));
 
         new TurnController(state).endTurn();
 
@@ -112,6 +120,7 @@ public final class BaselineRegressionHarness {
     }
 
     private static void movementUsesWholePathCost() {
+        OwnerId ownerId = OwnerId.create();
         Hex first = hex(0, 0, TerrainType.PLAINS, null);
         Hex middle = hex(0, 1, TerrainType.PLAINS, null);
         Hex last = hex(0, 2, TerrainType.PLAINS, null);
@@ -119,7 +128,7 @@ public final class BaselineRegressionHarness {
         middle.setDiscovered(true);
         last.setDiscovered(true);
         GameMap map = new GameMap(new Hex[][]{{first, middle, last}});
-        Builder builder = new Builder(first);
+        Builder builder = new Builder(ownerId, first);
 
         require(new MovementController(map).moveUnit(builder, last));
         require(builder.getActionPoints() == 0);
@@ -129,6 +138,9 @@ public final class BaselineRegressionHarness {
 
     private static void savePreservesAnActiveProductionTask() throws Exception {
         GameState state = new GameInitializer().setupNewGame();
+        var playerId = state.getPlayerId();
+        var townHallId = state.getPlayerTownHall().getId();
+        var unitIds = state.getActiveUnits().stream().map(unit -> unit.getId()).toList();
         require(new ProductionController(state).queueUnit(UnitType.WORKER));
         Path saveFile = Files.createTempFile("civilization6-baseline-", ".dat");
         try {
@@ -138,9 +150,45 @@ public final class BaselineRegressionHarness {
             require(loaded.getPlayerTownHall().getUnitQueue().getCurrentTask() != null);
             require(UnitType.WORKER.name().equals(
                     loaded.getPlayerTownHall().getUnitQueue().getCurrentTask().getName()));
+            require(playerId.equals(loaded.getPlayerId()));
+            require(townHallId.equals(loaded.getPlayerTownHall().getId()));
+            require(unitIds.equals(loaded.getActiveUnits().stream().map(unit -> unit.getId()).toList()));
+            require(loaded.findUnit(unitIds.get(0)).isPresent());
         } finally {
             Files.deleteIfExists(saveFile);
         }
+    }
+
+    private static void identityIsUniqueAndOwnershipPropagates() {
+        OwnerId ownerId = OwnerId.create();
+        Builder first = new Builder(ownerId, null);
+        Builder second = new Builder(ownerId, null);
+
+        require(!first.getId().equals(second.getId()));
+        require(first.isOwnedBy(ownerId));
+        require(second.isOwnedBy(ownerId));
+    }
+
+    private static void producedUnitInheritsTheTownHallOwner() {
+        GameState state = new GameInitializer().setupNewGame();
+        int initialUnitCount = state.getActiveUnits().size();
+
+        require(new ProductionController(state).queueUnit(UnitType.WORKER));
+        new TurnController(state).endTurn();
+        new TurnController(state).endTurn();
+
+        require(state.getActiveUnits().size() == initialUnitCount + 1);
+        require(state.getActiveUnits().stream().allMatch(state::isPlayerOwned));
+    }
+
+    private static void buildingRejectsAWorkerOwnedByAnotherFaction() {
+        OwnerId buildingOwner = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.GRASSLAND, ResourceType.FOOD);
+        Farm farm = new Farm(buildingOwner);
+        Worker foreignWorker = new Worker(OwnerId.create(), hex);
+
+        require(farm.placeOn(hex));
+        require(!farm.stationWorker(foreignWorker, 1));
     }
 
     private static Hex hex(int row, int column, TerrainType terrain, ResourceType resource) {

@@ -1,6 +1,9 @@
 package model.game;
 
 import model.buildings.TownHall;
+import model.entity.EntityId;
+import model.entity.OwnedEntity;
+import model.entity.OwnerId;
 import model.map.GameMap;
 import model.units.Unit;
 
@@ -10,26 +13,36 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Serializable aggregate root for every mutable piece of game state. */
 public final class GameState implements Serializable {
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
+    private final OwnerId playerId;
     private final GameMap gameMap;
     private final TownHall playerTownHall;
     private final List<Unit> activeUnits;
     private int currentTurn;
 
-    public GameState(GameMap gameMap, TownHall playerTownHall, List<Unit> activeUnits) {
+    public GameState(GameMap gameMap, OwnerId playerId, TownHall playerTownHall, List<Unit> activeUnits) {
+        this.playerId = Objects.requireNonNull(playerId, "playerId");
         this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
         this.playerTownHall = Objects.requireNonNull(playerTownHall, "playerTownHall");
+        if (!playerTownHall.isOwnedBy(playerId)) {
+            throw new IllegalArgumentException("The player must own the town hall");
+        }
         this.activeUnits = new ArrayList<>(Objects.requireNonNull(activeUnits, "activeUnits"));
         this.currentTurn = 1;
     }
 
     public GameMap getGameMap() {
         return gameMap;
+    }
+
+    public OwnerId getPlayerId() {
+        return playerId;
     }
 
     public TownHall getPlayerTownHall() {
@@ -45,11 +58,24 @@ public final class GameState implements Serializable {
     }
 
     public boolean addUnit(Unit unit) {
-        return unit != null && unit.isAlive() && !activeUnits.contains(unit) && activeUnits.add(unit);
+        return unit != null && unit.isAlive() && findUnit(unit.getId()).isEmpty() && activeUnits.add(unit);
     }
 
     public boolean removeUnit(Unit unit) {
-        return activeUnits.remove(unit);
+        return unit != null && removeUnit(unit.getId());
+    }
+
+    public boolean removeUnit(EntityId unitId) {
+        return unitId != null && activeUnits.removeIf(unit -> unit.getId().equals(unitId));
+    }
+
+    public Optional<Unit> findUnit(EntityId unitId) {
+        if (unitId == null) return Optional.empty();
+        return activeUnits.stream().filter(unit -> unit.getId().equals(unitId)).findFirst();
+    }
+
+    public boolean isPlayerOwned(OwnedEntity entity) {
+        return entity != null && entity.isOwnedBy(playerId);
     }
 
     public void purgeDeadUnits() {

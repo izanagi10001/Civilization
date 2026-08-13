@@ -13,7 +13,7 @@ public class BuilderController {
         Hex target = builder.getCurrentHex();
         if (target == null || !target.isInsideBorder() || target.getBuilding() != null
                 || !type.canBuildOn(target, technologies) || !treasury.spend(type.getCost())) return false;
-        Building building = type.create();
+        Building building = type.create(builder.getOwnerId());
         if (!building.placeOn(target)) {
             treasury.refund(type.getCost());
             return false;

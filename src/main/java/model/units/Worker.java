@@ -1,16 +1,20 @@
 package model.units;
 
-import model.map.Hex;
 import model.buildings.Building;
+import model.entity.OwnerId;
+import model.map.Hex;
+
+import java.io.Serial;
 
 public class Worker extends Unit {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private boolean isWorking;
     private Building workplace;
 
-    public Worker(Hex startHex) {
-        // اختصاص مقادیر: maxAP=2, visionRadius=1, startHex, foodUpkeep=1
-        super(2, 1, startHex, 1);
+    public Worker(OwnerId ownerId, Hex startHex) {
+        super(ownerId, 2, 1, startHex, 1);
         this.isWorking = false;
         this.workplace = null;
     }

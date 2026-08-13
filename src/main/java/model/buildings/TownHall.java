@@ -1,5 +1,6 @@
 package model.buildings;
 
+import model.entity.OwnerId;
 import model.game.GameState;
 import model.production.ProductionQueue;
 import model.resources.ResourceType;
@@ -18,8 +19,8 @@ public final class TownHall extends Building {
     private final ProductionQueue unitQueue;
     private final ProductionQueue technologyQueue;
 
-    public TownHall(int initialStorageCapacity, int initialUnitCap) {
-        super(0, 2, null, 0, null);
+    public TownHall(OwnerId ownerId, int initialStorageCapacity, int initialUnitCap) {
+        super(ownerId, 0, 2, null, 0, null);
         if (initialUnitCap <= 0) throw new IllegalArgumentException("initialUnitCap");
         treasury = new Treasury(initialStorageCapacity);
         baseUnitCap = initialUnitCap;
