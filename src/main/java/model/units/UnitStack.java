@@ -13,12 +13,26 @@ public final class UnitStack implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private final List<Unit> units = new ArrayList<>();
+    private static final int MAX_MILITARY_UNITS = 3;
 
     public boolean canAdd(Unit candidate) {
         if (candidate == null || !candidate.isAlive() || contains(candidate.getId())) {
             return false;
         }
-        return units.isEmpty() || units.stream().allMatch(unit -> unit.isOwnedBy(candidate.getOwnerId()));
+        if (!units.isEmpty() && units.stream().anyMatch(unit -> !unit.isOwnedBy(candidate.getOwnerId()))) {
+            return false;
+        }
+        if (candidate instanceof MilitaryUnit militaryUnit) {
+            long militaryCount = units.stream().filter(MilitaryUnit.class::isInstance).count();
+            if (militaryCount >= MAX_MILITARY_UNITS) return false;
+            long sameKindCount = units.stream()
+                    .filter(MilitaryUnit.class::isInstance)
+                    .map(MilitaryUnit.class::cast)
+                    .filter(unit -> unit.getKind() == militaryUnit.getKind())
+                    .count();
+            return sameKindCount < militaryUnit.getKind().getStackLimit();
+        }
+        return true;
     }
 
     public boolean add(Unit candidate) {

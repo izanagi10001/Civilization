@@ -117,9 +117,9 @@ public class HUDPanel extends JPanel {
 
     public void refreshHUD() {
         turnLabel.setText("Turn: " + gameState.getCurrentTurn());
-        int currentUnits = gameState.getPlayerUnits().size();
-        int maxCap = gameState.getPlayerTownHall().getBaseUnitCap();
-        unitLabel.setText("Units: " + currentUnits + " / " + maxCap);
+        int currentMilitaryUnits = gameState.getPlayerMilitaryUnits().size();
+        int militaryCap = gameState.getPlayerTownHall().getMilitaryUnitCap();
+        unitLabel.setText("Military: " + currentMilitaryUnits + " / " + militaryCap);
         var treasury = gameState.getPlayerTownHall().getTreasury();
         foodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.FOOD).getAmount()));
         woodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.WOOD).getAmount()));

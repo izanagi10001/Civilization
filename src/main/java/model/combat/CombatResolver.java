@@ -1,0 +1,33 @@
+package model.combat;
+
+import model.combat.damage.MilitaryDamageChain;
+import model.game.GameState;
+import model.map.Hex;
+
+import java.util.Objects;
+
+public final class CombatResolver {
+    private final UnitBattleResolver unitBattleResolver;
+    private final StructureAttackResolver structureAttackResolver;
+
+    public CombatResolver(GameState state) {
+        this(state, new RandomCombatDiceRoller(state.getRandomSource()), new MilitaryDamageChain());
+    }
+
+    public CombatResolver(GameState state, CombatDiceRoller diceRoller, MilitaryDamageChain damageChain) {
+        Objects.requireNonNull(state, "state");
+        CombatRangeCalculator rangeCalculator = new HexCombatRangeCalculator();
+        CombatForceSelector forceSelector = new CombatForceSelector();
+        unitBattleResolver = new UnitBattleResolver(state, rangeCalculator, forceSelector,
+                new CombatDiceService(diceRoller), damageChain);
+        structureAttackResolver = new StructureAttackResolver(state, rangeCalculator, forceSelector);
+    }
+
+    public CombatResult attackUnits(Hex attackerHex, Hex defenderHex) {
+        return unitBattleResolver.resolve(attackerHex, defenderHex);
+    }
+
+    public CombatResult attackStructure(Hex attackerHex, Hex defenderHex, CombatTargetType targetType) {
+        return structureAttackResolver.resolve(attackerHex, defenderHex, targetType);
+    }
+}

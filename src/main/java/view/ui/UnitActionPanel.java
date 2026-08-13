@@ -7,6 +7,7 @@ import model.map.Hex;
 import model.units.BorderExpander;
 import model.units.Builder;
 import model.units.Unit;
+import model.units.MilitaryUnit;
 import model.units.Worker;
 import view.assets.AssetManager;
 
@@ -41,6 +42,14 @@ public final class UnitActionPanel extends JPanel {
         }
 
         addUnitTitle(hex, selectedUnit, unitSelectionCallback);
+        if (!state.isPlayerOwned(selectedUnit)) {
+            setVisible(true);
+            refreshLayout();
+            return;
+        }
+        if (selectedUnit instanceof MilitaryUnit militaryUnit) {
+            addMilitaryActions(militaryUnit, actionCallback);
+        }
         if (selectedUnit instanceof Builder builder) {
             addBuilderActions(state, hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
@@ -51,6 +60,19 @@ public final class UnitActionPanel extends JPanel {
         }
         setVisible(true);
         refreshLayout();
+    }
+
+    private void addMilitaryActions(MilitaryUnit unit, Consumer<UnitActionCommand> callback) {
+        JLabel health = new JLabel("HP: " + unit.getHitPoints() + "/" + unit.getMaxHitPoints()
+                + "  AP: " + unit.getActionPoints());
+        health.setFont(new Font("SansSerif", Font.BOLD, 12));
+        health.setForeground(Color.WHITE);
+        buttonContainer.add(health);
+        CustomButton attack = actionButton("Attack", () -> callback.accept(
+                UnitActionCommand.of(UnitActionCommand.Type.ATTACK)));
+        attack.setEnabled(unit.getActionPoints() >= MilitaryUnit.ATTACK_ACTION_POINT_COST);
+        if (!attack.isEnabled()) attack.setToolTipText("This unit has no Attack Point remaining");
+        buttonContainer.add(attack);
     }
 
     private void addUnitTitle(Hex hex, Unit selectedUnit, Consumer<Unit> selectionCallback) {
@@ -85,7 +107,8 @@ public final class UnitActionPanel extends JPanel {
             return;
         }
         for (BuildingType type : BuildingType.values()) {
-            if (type.canBuildOn(hex, state.getPlayerTownHall().getTechnologyManager())) {
+            if (type.canBuildOn(hex, state.getPlayerTownHall().getTechnologyManager(),
+                    state.getPlayerTownHall().getLevel())) {
                 buttonContainer.add(actionButton(type.getDisplayName(),
                         () -> callback.accept(UnitActionCommand.build(type))));
             }

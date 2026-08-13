@@ -3,12 +3,13 @@ package model.map;
 import model.entity.EntityId;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
+import model.combat.CombatStructure;
 
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Objects;
 
-public final class Wall implements OwnedEntity, Serializable {
+public final class Wall implements OwnedEntity, CombatStructure, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -46,11 +47,19 @@ public final class Wall implements OwnedEntity, Serializable {
         return true;
     }
 
-    public void applyDamage(int damage) {
+    @Override
+    public int applyDamage(int damage) {
         if (damage < 0) throw new IllegalArgumentException("damage");
-        if (!active || damage == 0) return;
+        if (!active || damage == 0) return 0;
+        int previousHitPoints = hitPoints;
         hitPoints = Math.max(0, hitPoints - damage);
         if (hitPoints == 0) destroy();
+        return previousHitPoints - hitPoints;
+    }
+
+    @Override
+    public int applySiegeDamage(int damage) {
+        return applyDamage(damage);
     }
 
     public void destroy() {

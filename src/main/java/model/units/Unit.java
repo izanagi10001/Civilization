@@ -12,7 +12,8 @@ import java.util.Objects;
 
 public abstract class Unit implements OwnedEntity, Serializable {
     @Serial
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
+    private static final int DEFAULT_MAX_HIT_POINTS = 100;
 
     private final EntityId id;
     private final OwnerId ownerId;
@@ -22,11 +23,19 @@ public abstract class Unit implements OwnedEntity, Serializable {
     protected Hex currentHex;
     protected boolean isAlive;
     protected final int visionRadius;
+    private final int maxHitPoints;
+    private int hitPoints;
 
     protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
+        this(ownerId, maxActionPoints, visionRadius, startHex, foodUpkeep, DEFAULT_MAX_HIT_POINTS);
+    }
+
+    protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep,
+                   int maxHitPoints) {
         if (maxActionPoints <= 0 || visionRadius < 0 || foodUpkeep < 0) {
             throw new IllegalArgumentException("Invalid unit values");
         }
+        if (maxHitPoints <= 0) throw new IllegalArgumentException("maxHitPoints");
         this.id = EntityId.create();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.maxActionPoints = maxActionPoints;
@@ -34,6 +43,8 @@ public abstract class Unit implements OwnedEntity, Serializable {
         this.visionRadius = visionRadius;
         this.foodUpkeep = foodUpkeep;
         this.isAlive = true;
+        this.maxHitPoints = maxHitPoints;
+        this.hitPoints = maxHitPoints;
         if (startHex != null && !placeAt(startHex)) {
             throw new IllegalArgumentException("Start hex cannot accept this unit");
         }
@@ -74,8 +85,26 @@ public abstract class Unit implements OwnedEntity, Serializable {
 
     public void consume() {
         isAlive = false;
+        hitPoints = 0;
         if (currentHex != null) currentHex.removeUnit(this);
         currentHex = null;
+    }
+
+    public int applyDamage(int damage) {
+        if (damage < 0) throw new IllegalArgumentException("damage");
+        if (!isAlive || damage == 0) return 0;
+        int appliedDamage = Math.min(hitPoints, damage);
+        hitPoints -= appliedDamage;
+        if (hitPoints == 0) consume();
+        return appliedDamage;
+    }
+
+    public int heal(int amount) {
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        if (!isAlive) return 0;
+        int previousHitPoints = hitPoints;
+        hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+        return hitPoints - previousHitPoints;
     }
 
     @Override
@@ -88,6 +117,8 @@ public abstract class Unit implements OwnedEntity, Serializable {
     public int getMaxActionPoints() { return maxActionPoints; }
     public int getActionPoints() { return actionPoints; }
     public int getVisionRadius() { return visionRadius; }
+    public int getHitPoints() { return hitPoints; }
+    public int getMaxHitPoints() { return maxHitPoints; }
 
     private boolean canMoveTo(Hex target, int actionPointCost) {
         return isAlive

@@ -1,6 +1,7 @@
 package view;
 
 import controller.TurnController;
+import controller.combat.CombatController;
 import controller.movement.MovementController;
 import controller.movement.PathFinder;
 import controller.unit.BorderExpanderController;
@@ -8,6 +9,8 @@ import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.TownHall;
+import model.combat.CombatResult;
+import model.combat.CombatTargetType;
 import model.game.GameState;
 import model.map.Hex;
 import model.units.BorderExpander;
@@ -36,10 +39,13 @@ public final class GameScreen extends JLayeredPane {
     private final BuilderController builderController;
     private final WorkerController workerController;
     private final BorderExpanderController borderExpanderController;
+    private final CombatController combatController;
 
     private Hex selectedHex;
     private Unit selectedUnit;
     private Unit draggingUnit;
+    private Hex attackingHex;
+    private Unit attackingUnit;
 
     public GameScreen(GameState state, MainFrame mainFrame) {
         this.state = state;
@@ -47,6 +53,7 @@ public final class GameScreen extends JLayeredPane {
         builderController = new BuilderController();
         workerController = new WorkerController();
         borderExpanderController = new BorderExpanderController(state);
+        combatController = new CombatController(state);
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         setPreferredSize(screenSize);
@@ -92,6 +99,16 @@ public final class GameScreen extends JLayeredPane {
         if (!SwingUtilities.isLeftMouseButton(event) || mapPanel.isAnimating()) return;
         Hex hex = mapPanel.getHexAtScreen(event.getX(), event.getY());
         if (hex == null) return;
+        if (attackingHex != null) {
+            if (attackingUnit == null || !attackingUnit.isAlive()
+                    || attackingUnit.getCurrentHex() != attackingHex
+                    || !state.isPlayerOwned(attackingUnit)) {
+                cancelAttackSelection();
+                return;
+            }
+            resolveAttack(attackingHex, hex);
+            return;
+        }
         selectHex(hex);
         if (selectedUnit == null || !selectedUnit.isAlive()
                 || selectedUnit instanceof Worker worker && worker.isWorking()) {
@@ -171,10 +188,104 @@ public final class GameScreen extends JLayeredPane {
                 if (selectedUnit instanceof Worker worker) workerController.leaveFacility(worker);
             }
             case EXPAND_BORDER -> expandBorder(hex);
+            case ATTACK -> beginAttack(hex);
         }
         mapPanel.repaint();
         hudPanel.refreshHUD();
         selectHex(hex);
+    }
+
+    private void beginAttack(Hex hex) {
+        if (!(selectedUnit instanceof model.units.MilitaryUnit) || !state.isPlayerOwned(selectedUnit)) return;
+        attackingHex = hex;
+        attackingUnit = selectedUnit;
+        JOptionPane.showMessageDialog(this,
+                "Select a target hex within attack range.",
+                "Military Attack",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void resolveAttack(Hex attackerHex, Hex defenderHex) {
+        cancelAttackSelection();
+        CombatResult result;
+        boolean hasMilitaryDefenders = defenderHex.getUnits().stream()
+                .anyMatch(model.units.MilitaryUnit.class::isInstance);
+        boolean hasProtectingWall = state.getGameMap().getEdge(attackerHex, defenderHex)
+                .flatMap(model.map.HexEdge::getWall)
+                .filter(wall -> wall.getProtectedHex() == defenderHex)
+                .isPresent();
+        if (hasMilitaryDefenders && hasProtectingWall) {
+            Object[] options = {"Attack Units", "Attack Wall", "Cancel"};
+            int choice = JOptionPane.showOptionDialog(this,
+                    "The defenders are protected by a wall. Choose your target.",
+                    "Select Combat Target",
+                    JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.QUESTION_MESSAGE,
+                    null,
+                    options,
+                    options[0]);
+            if (choice == 0) result = combatController.attackUnits(attackerHex, defenderHex);
+            else if (choice == 1) result = combatController.attackWall(attackerHex, defenderHex);
+            else return;
+        } else if (hasMilitaryDefenders) {
+            result = combatController.attackUnits(attackerHex, defenderHex);
+        } else if (hasProtectingWall) {
+            result = combatController.attackWall(attackerHex, defenderHex);
+        } else if (defenderHex.getBuilding() != null) {
+            result = combatController.attackBuilding(attackerHex, defenderHex);
+        } else {
+            result = CombatResult.rejected("The selected hex has no valid combat target");
+        }
+        showCombatResult(result);
+        selectedUnit = attackerHex.getFirstUnit().orElse(null);
+        selectHex(attackerHex);
+        mapPanel.repaint();
+        hudPanel.refreshHUD();
+    }
+
+    private void cancelAttackSelection() {
+        attackingHex = null;
+        attackingUnit = null;
+    }
+
+    private void showCombatResult(CombatResult result) {
+        if (!result.successful()) {
+            JOptionPane.showMessageDialog(this, result.message(), "Attack Unavailable",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        StringBuilder message = new StringBuilder(result.message());
+        if (result.targetType() == CombatTargetType.UNIT_STACK) {
+            message.append("\nAttacker dice: ").append(formatRolls(result.attackerRolls()));
+            message.append("\nDefender dice: ").append(formatRolls(result.defenderRolls()));
+            if (!result.comparisons().isEmpty()) {
+                message.append("\nComparisons:");
+                for (int index = 0; index < result.comparisons().size(); index++) {
+                    model.combat.CombatDiceComparison comparison = result.comparisons().get(index);
+                    message.append("\n  ").append(index + 1).append(") ")
+                            .append(comparison.attackerRoll().value())
+                            .append(" vs ").append(comparison.defenderRoll().value())
+                            .append(" -> ").append(comparison.winner().name());
+                }
+            }
+            message.append("\nHits on attacker: ").append(result.attackerHitsTaken());
+            message.append("\nHits on defender: ").append(result.defenderHitsTaken());
+            message.append("\nDefeated units: ").append(result.defeatedUnitIds().size());
+        } else {
+            message.append("\nStructure damage: ").append(result.structureDamage());
+            message.append("\nDestroyed: ").append(result.structureDestroyed() ? "Yes" : "No");
+        }
+        JOptionPane.showMessageDialog(this, message.toString(), "Combat Result",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private String formatRolls(java.util.List<model.combat.CombatDieRoll> rolls) {
+        if (rolls.isEmpty()) return "None";
+        return rolls.stream()
+                .map(roll -> roll.unitKind().name() + "=" + roll.naturalValue()
+                        + (roll.modifier() == 0 ? "" : "+" + roll.modifier())
+                        + "->" + roll.value())
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     private void buildOn(Hex hex, BuildingType buildingType) {
@@ -184,6 +295,7 @@ public final class GameScreen extends JLayeredPane {
                 buildingType,
                 state.getPlayerTownHall().getTreasury(),
                 state.getPlayerTownHall().getTechnologyManager(),
+                state.getPlayerTownHall().getLevel(),
                 1
         );
         if (!built) JOptionPane.showMessageDialog(this, "Building requirements are not met.");

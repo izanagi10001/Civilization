@@ -7,6 +7,8 @@ import model.map.HexUtils;
 import model.map.TerrainType;
 import model.units.Unit;
 import model.units.UnitType;
+import model.units.UnitCategory;
+import model.buildings.Stable;
 
 import java.io.Serial;
 import java.util.List;
@@ -36,15 +38,22 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
         if (!state.getPlayerTownHall().getLevel().meets(unitType.getRequiredTownHallLevel())) {
             return Optional.of(unitType.getRequiredTownHallLevel().getDisplayName() + " is required");
         }
-        if (state.getPlayerUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) {
+        if (hasReachedUnitCap(state)) {
             return Optional.of("Unit capacity has been reached");
+        }
+        if (unitType == UnitType.CAVALRY && state.getGameMap().getAllHexes().stream()
+                .map(Hex::getBuilding)
+                .filter(Stable.class::isInstance)
+                .map(Stable.class::cast)
+                .noneMatch(stable -> stable.isActive() && state.isPlayerOwned(stable))) {
+            return Optional.of("An active Stable is required");
         }
         return Optional.empty();
     }
 
     @Override
     protected boolean completeCommand(GameState state) {
-        if (state.getPlayerUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) return false;
+        if (hasReachedUnitCap(state)) return false;
         Unit unit = unitType.create(state.getPlayerId(), null);
         Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap(), unit);
         if (spawnHex == null || !unit.placeAt(spawnHex)) return false;
@@ -67,5 +76,12 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
 
     public UnitType getUnitType() {
         return unitType;
+    }
+
+    private boolean hasReachedUnitCap(GameState state) {
+        if (unitType.getCategory() == UnitCategory.MILITARY) {
+            return state.getPlayerMilitaryUnits().size() >= state.getPlayerTownHall().getMilitaryUnitCap();
+        }
+        return state.getPlayerUnits().size() >= state.getPlayerTownHall().getBaseUnitCap();
     }
 }

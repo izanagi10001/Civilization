@@ -3,6 +3,7 @@ import model.map.GameMap;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Unit;
+import model.units.MilitaryUnit;
 import view.assets.AssetManager;
 import view.math.HexGeometry;
 import javax.swing.*;
@@ -174,6 +175,15 @@ public class GameMapPanel extends JPanel {
             String initial = unit.getClass().getSimpleName().substring(0, 1);
             graphics.drawString(initial, x - graphics.getFontMetrics().stringWidth(initial) / 2,
                     y + graphics.getFontMetrics().getAscent() / 2 - 2);
+            if (unit instanceof MilitaryUnit militaryUnit) {
+                int barWidth = 28;
+                int filledWidth = (int) Math.round(barWidth
+                        * ((double) militaryUnit.getHitPoints() / militaryUnit.getMaxHitPoints()));
+                graphics.setColor(new Color(35, 35, 35, 220));
+                graphics.fillRect(x - 14, y + 17, barWidth, 4);
+                graphics.setColor(new Color(90, 220, 100));
+                graphics.fillRect(x - 14, y + 17, filledWidth, 4);
+            }
         }
         if (visibleUnits.size() > renderedCount) {
             String remaining = "+" + (visibleUnits.size() - renderedCount);

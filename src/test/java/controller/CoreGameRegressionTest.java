@@ -1,6 +1,7 @@
 package controller;
 
 import controller.movement.MovementController;
+import controller.combat.CombatController;
 import controller.production.ProductionController;
 import controller.turn.TurnContext;
 import controller.turn.TurnEventBus;
@@ -12,9 +13,14 @@ import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Farm;
 import model.buildings.StoneMine;
+import model.buildings.Stable;
 import model.buildings.TownHall;
 import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
+import model.combat.CombatResolver;
+import model.combat.CombatSide;
+import model.combat.CombatTargetType;
+import model.combat.damage.MilitaryDamageChain;
 import model.game.GameState;
 import model.generator.MapGenerationSettings;
 import model.map.GameMap;
@@ -31,7 +37,12 @@ import model.production.ProductionCommandType;
 import model.technology.TechnologyManager;
 import model.technology.TechnologyType;
 import model.units.Builder;
+import model.units.Archer;
+import model.units.Catapult;
+import model.units.Cavalry;
 import model.units.Explorer;
+import model.units.MilitaryUnitKind;
+import model.units.Swordsman;
 import model.units.UnitType;
 import model.units.Worker;
 import org.junit.jupiter.api.Test;
@@ -40,6 +51,7 @@ import util.GameSaveManager;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -577,6 +589,250 @@ class CoreGameRegressionTest {
         assertFalse(wall.isActive());
         assertNull(wall.getCurrentEdge());
         assertTrue(edge.getWall().isEmpty());
+    }
+
+    @Test
+    void militaryStacksEnforceKindAndTotalLimits() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+
+        assertSame(hex, new Swordsman(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Swordsman(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Archer(ownerId, hex).getCurrentHex());
+        assertThrows(IllegalArgumentException.class, () -> new Swordsman(ownerId, hex));
+        assertThrows(IllegalArgumentException.class, () -> new Cavalry(ownerId, hex));
+        assertEquals(3, hex.getUnitCount());
+    }
+
+    @Test
+    void combatSortsDiceAndAppliesPriorityDamageImmediately() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(attackerHex));
+        Swordsman attackerSwordsman = new Swordsman(playerId, attackerHex);
+        Archer attackerArcher = new Archer(playerId, attackerHex);
+        Swordsman defenderSwordsman = new Swordsman(enemyId, defenderHex);
+        Archer defenderArcher = new Archer(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(40L), townHall,
+                List.of(attackerSwordsman, attackerArcher, defenderSwordsman, defenderArcher));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(1, 6, 5, 4));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        assertTrue(result.successful());
+        assertEquals(List.of(6, 1), result.attackerRolls().stream().map(roll -> roll.value()).toList());
+        assertEquals(List.of(5, 4), result.defenderRolls().stream().map(roll -> roll.value()).toList());
+        assertEquals(CombatSide.ATTACKER, result.comparisons().get(0).winner());
+        assertEquals(CombatSide.DEFENDER, result.comparisons().get(1).winner());
+        assertFalse(attackerSwordsman.isAlive());
+        assertFalse(defenderSwordsman.isAlive());
+        assertTrue(attackerArcher.isAlive());
+        assertTrue(defenderArcher.isAlive());
+        assertEquals(List.of(attackerArcher, defenderArcher), state.getActiveUnits());
+    }
+
+    @Test
+    void rangedCombatUsesOnlyArchersAtDistanceTwo() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex middleHex = hex(0, 1, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 2, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, middleHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(middleHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Archer archer = new Archer(playerId, attackerHex);
+        Cavalry defender = new Cavalry(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(41L), townHall,
+                List.of(swordsman, archer, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 1));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        assertTrue(result.successful());
+        assertEquals(1, result.attackerRolls().size());
+        assertEquals(MilitaryUnitKind.ARCHER, result.attackerRolls().get(0).unitKind());
+        assertEquals(1, archer.getActionPoints());
+        assertEquals(2, swordsman.getActionPoints());
+        assertEquals(1, defender.getHitPoints());
+    }
+
+    @Test
+    void protectingWallAddsCappedDefenseDiceBonus() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Swordsman defender = new Swordsman(enemyId, defenderHex);
+        assertTrue(map.getEdge(attackerHex, defenderHex).orElseThrow()
+                .placeWall(new Wall(enemyId), defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(42L), townHall,
+                List.of(attacker, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 5));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        assertEquals(5, result.defenderRolls().get(0).naturalValue());
+        assertEquals(2, result.defenderRolls().get(0).modifier());
+        assertEquals(6, result.defenderRolls().get(0).value());
+        assertEquals(CombatSide.DEFENDER, result.comparisons().get(0).winner());
+        assertFalse(attacker.isAlive());
+    }
+
+    @Test
+    void structureCombatUsesFixedDamageAndCatapultSiegeDamage() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall playerTownHall = new TownHall(playerId, 100, 10);
+        assertTrue(playerTownHall.placeOn(attackerHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Catapult catapult = new Catapult(playerId, attackerHex);
+        Stable enemyStable = new Stable(enemyId);
+        assertTrue(enemyStable.placeOn(defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(43L), playerTownHall,
+                List.of(swordsman, catapult));
+
+        var result = new CombatController(state).attackBuilding(attackerHex, defenderHex);
+
+        assertTrue(result.successful());
+        assertEquals(CombatTargetType.BUILDING, result.targetType());
+        assertTrue(result.attackerRolls().isEmpty());
+        assertEquals(25, result.structureDamage());
+        assertEquals(95, enemyStable.getHitPoints());
+        assertEquals(1, swordsman.getActionPoints());
+        assertEquals(1, catapult.getActionPoints());
+    }
+
+    @Test
+    void tiesFavorDefendersAndUnmatchedDiceAreIgnored() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Archer unmatchedArcher = new Archer(playerId, attackerHex);
+        Swordsman defender = new Swordsman(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(46L), townHall,
+                List.of(attacker, unmatchedArcher, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(4, 2, 4));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        assertEquals(1, result.comparisons().size());
+        assertEquals(CombatSide.DEFENDER, result.comparisons().get(0).winner());
+        assertEquals(1, result.attackerHitsTaken());
+        assertEquals(0, result.defenderHitsTaken());
+        assertFalse(attacker.isAlive());
+        assertTrue(unmatchedArcher.isAlive());
+        assertTrue(defender.isAlive());
+    }
+
+    @Test
+    void rejectedCombatDoesNotConsumeActionPoints() {
+        OwnerId playerId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex friendlyHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, friendlyHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Swordsman friendly = new Swordsman(playerId, friendlyHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(47L), townHall,
+                List.of(attacker, friendly));
+
+        var result = new CombatController(state).attackUnits(attackerHex, friendlyHex);
+
+        assertFalse(result.successful());
+        assertEquals(attacker.getMaxActionPoints(), attacker.getActionPoints());
+        assertEquals(friendly.getMaxActionPoints(), friendly.getActionPoints());
+        assertTrue(attacker.isAlive());
+        assertTrue(friendly.isAlive());
+    }
+
+    @Test
+    void protectingWallMustBeDestroyedBeforeItsBuilding() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(attackerHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Stable enemyStable = new Stable(enemyId);
+        assertTrue(enemyStable.placeOn(defenderHex));
+        assertTrue(map.getEdge(attackerHex, defenderHex).orElseThrow()
+                .placeWall(new Wall(enemyId), defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(48L), townHall,
+                List.of(swordsman));
+
+        var result = new CombatController(state).attackBuilding(attackerHex, defenderHex);
+
+        assertFalse(result.successful());
+        assertEquals(swordsman.getMaxActionPoints(), swordsman.getActionPoints());
+        assertEquals(enemyStable.getMaxHitPoints(), enemyStable.getHitPoints());
+    }
+
+    @Test
+    void cavalryProductionRequiresAnActiveStable() {
+        GameState state = new GameInitializer().setupNewGame(44L);
+        TownHall townHall = state.getPlayerTownHall();
+        assertTrue(townHall.upgradeTo(TownHallLevel.SETTLEMENT));
+        townHall.getTreasury().addResource(ResourceType.IRON, 10);
+        assertFalse(new ProductionController(state).queueUnit(UnitType.CAVALRY));
+
+        Hex stableHex = state.getGameMap().getAllHexes().stream()
+                .filter(hex -> hex.getBuilding() == null && hex.getTerrainType() == TerrainType.PLAINS)
+                .findFirst().orElseThrow();
+        Stable stable = new Stable(state.getPlayerId());
+        assertTrue(stable.placeOn(stableHex));
+        assertTrue(new ProductionController(state).queueUnit(UnitType.CAVALRY));
+    }
+
+    @Test
+    void savePreservesMilitaryHealthActionPointsAndHexLinks(@TempDir Path tempDirectory) {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex unitHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        Cavalry cavalry = new Cavalry(ownerId, unitHex);
+        assertEquals(1, cavalry.applyDamage(1));
+        cavalry.decreaseActionPoints(2);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(45L), townHall, List.of(cavalry));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("combat-save.dat"));
+
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+        Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
+
+        assertEquals(1, loadedCavalry.getHitPoints());
+        assertEquals(2, loadedCavalry.getMaxHitPoints());
+        assertEquals(2, loadedCavalry.getActionPoints());
+        assertSame(loaded.getGameMap().getHex(0, 1), loadedCavalry.getCurrentHex());
+        assertTrue(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));
+        assertTrue(loadedCavalry.isOwnedBy(ownerId));
+        assertEquals(state.getRandomSource().nextInt(10_000), loaded.getRandomSource().nextInt(10_000));
     }
 
     @Test

@@ -3,6 +3,7 @@ package model.buildings;
 import model.entity.EntityId;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
+import model.combat.CombatStructure;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Worker;
@@ -14,9 +15,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-public abstract class Building implements OwnedEntity, Serializable {
+public abstract class Building implements OwnedEntity, CombatStructure, Serializable {
     @Serial
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
+    private static final int DEFAULT_MAX_HIT_POINTS = 100;
 
     private final EntityId id;
     private final OwnerId ownerId;
@@ -30,12 +32,22 @@ public abstract class Building implements OwnedEntity, Serializable {
     private final ResourceType upkeepResourceType;
     private final int upkeepCost;
     private final ResourceType producedResourceType;
+    private int hitPoints;
+    private int maxHitPoints;
+    private int defense;
 
     protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
                        int upkeepCost, ResourceType producedResourceType) {
+        this(ownerId, workerCapacity, visionRadius, upkeepResourceType, upkeepCost, producedResourceType,
+                DEFAULT_MAX_HIT_POINTS, 0);
+    }
+
+    protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
+                       int upkeepCost, ResourceType producedResourceType, int maxHitPoints, int defense) {
         if (workerCapacity < 0 || visionRadius < 0 || upkeepCost < 0) {
             throw new IllegalArgumentException("Building values cannot be negative");
         }
+        if (maxHitPoints <= 0 || defense < 0) throw new IllegalArgumentException("Invalid combat values");
         this.id = EntityId.create();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.workerCapacity = workerCapacity;
@@ -43,6 +55,9 @@ public abstract class Building implements OwnedEntity, Serializable {
         this.upkeepResourceType = upkeepResourceType;
         this.upkeepCost = upkeepCost;
         this.producedResourceType = producedResourceType;
+        this.maxHitPoints = maxHitPoints;
+        this.hitPoints = maxHitPoints;
+        this.defense = defense;
         active = true;
         stationedWorkers = new ArrayList<>();
     }
@@ -89,11 +104,49 @@ public abstract class Building implements OwnedEntity, Serializable {
     public final void destroy() {
         if (!active) return;
         active = false;
+        hitPoints = 0;
         for (Worker worker : List.copyOf(stationedWorkers)) removeWorker(worker);
         if (currentHex != null) {
             currentHex.setBuilding(null);
             currentHex = null;
         }
+    }
+
+    @Override
+    public int applyDamage(int incomingDamage) {
+        if (incomingDamage < 0) throw new IllegalArgumentException("incomingDamage");
+        return applyRawDamage(Math.max(0, incomingDamage - defense));
+    }
+
+    @Override
+    public int applySiegeDamage(int incomingDamage) {
+        if (incomingDamage < 0) throw new IllegalArgumentException("incomingDamage");
+        return applyRawDamage(incomingDamage);
+    }
+
+    public int heal(int amount) {
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        if (!active) return 0;
+        int previousHitPoints = hitPoints;
+        hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+        return hitPoints - previousHitPoints;
+    }
+
+    protected final void improveDefenses(int improvedMaxHitPoints, int improvedDefense, int healing) {
+        if (improvedMaxHitPoints < maxHitPoints || improvedDefense < defense || healing < 0) {
+            throw new IllegalArgumentException("Defensive improvements cannot reduce existing values");
+        }
+        maxHitPoints = improvedMaxHitPoints;
+        defense = improvedDefense;
+        heal(healing);
+    }
+
+    private int applyRawDamage(int damage) {
+        if (!active || damage == 0) return 0;
+        int appliedDamage = Math.min(hitPoints, damage);
+        hitPoints -= appliedDamage;
+        if (hitPoints == 0) destroy();
+        return appliedDamage;
     }
 
     public abstract int produceResources();
@@ -110,4 +163,9 @@ public abstract class Building implements OwnedEntity, Serializable {
     public int getUpkeepCost() { return upkeepCost; }
     public int getVisionRadius() { return visionRadius; }
     public ResourceType getProducedResourceType() { return producedResourceType; }
+    @Override
+    public int getHitPoints() { return hitPoints; }
+    @Override
+    public int getMaxHitPoints() { return maxHitPoints; }
+    public int getDefense() { return defense; }
 }

@@ -2,6 +2,7 @@ package support;
 
 import controller.GameInitializer;
 import controller.TurnController;
+import controller.combat.CombatController;
 import controller.movement.MovementController;
 import controller.production.ProductionController;
 import controller.turn.TurnContext;
@@ -14,9 +15,14 @@ import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Farm;
 import model.buildings.StoneMine;
+import model.buildings.Stable;
 import model.buildings.TownHall;
 import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
+import model.combat.CombatResolver;
+import model.combat.CombatSide;
+import model.combat.CombatTargetType;
+import model.combat.damage.MilitaryDamageChain;
 import model.game.GameState;
 import model.generator.MapGenerationSettings;
 import model.map.GameMap;
@@ -34,7 +40,12 @@ import model.production.ProductionCommandType;
 import model.technology.TechnologyManager;
 import model.technology.TechnologyType;
 import model.units.Builder;
+import model.units.Archer;
+import model.units.Catapult;
+import model.units.Cavalry;
 import model.units.Explorer;
+import model.units.MilitaryUnitKind;
+import model.units.Swordsman;
 import model.units.UnitType;
 import model.units.Worker;
 import util.GameSaveManager;
@@ -42,6 +53,7 @@ import util.GameSaveManager;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,10 +93,20 @@ public final class BaselineRegressionHarness {
         mapCreatesOneSymmetricEdgeForEachAdjacentPair();
         riverAndRoadConnectionChangeMovementCost();
         wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed();
+        militaryStacksEnforceKindAndTotalLimits();
+        combatSortsDiceAndAppliesPriorityDamageImmediately();
+        rangedCombatUsesOnlyArchersAtDistanceTwo();
+        protectingWallAddsCappedDefenseDiceBonus();
+        tiesFavorDefendersAndUnmatchedDiceAreIgnored();
+        rejectedCombatDoesNotConsumeActionPoints();
+        structureCombatUsesFixedDamageAndCatapultSiegeDamage();
+        protectingWallMustBeDestroyedBeforeItsBuilding();
+        cavalryProductionRequiresAnActiveStable();
+        savePreservesMilitaryHealthActionPointsAndHexLinks();
         savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionCommand();
-        System.out.println("BASELINE_REGRESSION_OK: 33 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 43 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -593,6 +615,246 @@ public final class BaselineRegressionHarness {
         require(!wall.isActive());
         require(wall.getCurrentEdge() == null);
         require(edge.getWall().isEmpty());
+    }
+
+    private static void militaryStacksEnforceKindAndTotalLimits() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+
+        require(new Swordsman(ownerId, hex).getCurrentHex() == hex);
+        require(new Swordsman(ownerId, hex).getCurrentHex() == hex);
+        require(new Archer(ownerId, hex).getCurrentHex() == hex);
+        requireThrows(() -> new Swordsman(ownerId, hex));
+        requireThrows(() -> new Cavalry(ownerId, hex));
+        require(hex.getUnitCount() == 3);
+    }
+
+    private static void combatSortsDiceAndAppliesPriorityDamageImmediately() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(attackerHex));
+        Swordsman attackerSwordsman = new Swordsman(playerId, attackerHex);
+        Archer attackerArcher = new Archer(playerId, attackerHex);
+        Swordsman defenderSwordsman = new Swordsman(enemyId, defenderHex);
+        Archer defenderArcher = new Archer(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(40L), townHall,
+                List.of(attackerSwordsman, attackerArcher, defenderSwordsman, defenderArcher));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(1, 6, 5, 4));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        require(result.successful());
+        require(result.attackerRolls().stream().mapToInt(roll -> roll.value()).boxed().toList()
+                .equals(List.of(6, 1)));
+        require(result.defenderRolls().stream().mapToInt(roll -> roll.value()).boxed().toList()
+                .equals(List.of(5, 4)));
+        require(result.comparisons().get(0).winner() == CombatSide.ATTACKER);
+        require(result.comparisons().get(1).winner() == CombatSide.DEFENDER);
+        require(!attackerSwordsman.isAlive());
+        require(!defenderSwordsman.isAlive());
+        require(attackerArcher.isAlive());
+        require(defenderArcher.isAlive());
+        require(state.getActiveUnits().equals(List.of(attackerArcher, defenderArcher)));
+    }
+
+    private static void rangedCombatUsesOnlyArchersAtDistanceTwo() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex middleHex = hex(0, 1, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 2, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, middleHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(middleHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Archer archer = new Archer(playerId, attackerHex);
+        Cavalry defender = new Cavalry(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(41L), townHall,
+                List.of(swordsman, archer, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 1));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        require(result.successful());
+        require(result.attackerRolls().size() == 1);
+        require(result.attackerRolls().get(0).unitKind() == MilitaryUnitKind.ARCHER);
+        require(archer.getActionPoints() == 1);
+        require(swordsman.getActionPoints() == 2);
+        require(defender.getHitPoints() == 1);
+    }
+
+    private static void protectingWallAddsCappedDefenseDiceBonus() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Swordsman defender = new Swordsman(enemyId, defenderHex);
+        require(map.getEdge(attackerHex, defenderHex).orElseThrow()
+                .placeWall(new Wall(enemyId), defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(42L), townHall,
+                List.of(attacker, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 5));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        require(result.defenderRolls().get(0).naturalValue() == 5);
+        require(result.defenderRolls().get(0).modifier() == 2);
+        require(result.defenderRolls().get(0).value() == 6);
+        require(result.comparisons().get(0).winner() == CombatSide.DEFENDER);
+        require(!attacker.isAlive());
+    }
+
+    private static void structureCombatUsesFixedDamageAndCatapultSiegeDamage() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall playerTownHall = new TownHall(playerId, 100, 10);
+        require(playerTownHall.placeOn(attackerHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Catapult catapult = new Catapult(playerId, attackerHex);
+        Stable enemyStable = new Stable(enemyId);
+        require(enemyStable.placeOn(defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(43L), playerTownHall,
+                List.of(swordsman, catapult));
+
+        var result = new CombatController(state).attackBuilding(attackerHex, defenderHex);
+
+        require(result.successful());
+        require(result.targetType() == CombatTargetType.BUILDING);
+        require(result.attackerRolls().isEmpty());
+        require(result.structureDamage() == 25);
+        require(enemyStable.getHitPoints() == 95);
+        require(swordsman.getActionPoints() == 1);
+        require(catapult.getActionPoints() == 1);
+    }
+
+    private static void tiesFavorDefendersAndUnmatchedDiceAreIgnored() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Archer unmatchedArcher = new Archer(playerId, attackerHex);
+        Swordsman defender = new Swordsman(enemyId, defenderHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(46L), townHall,
+                List.of(attacker, unmatchedArcher, defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(4, 2, 4));
+        CombatResolver resolver = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain());
+
+        var result = resolver.attackUnits(attackerHex, defenderHex);
+
+        require(result.comparisons().size() == 1);
+        require(result.comparisons().get(0).winner() == CombatSide.DEFENDER);
+        require(result.attackerHitsTaken() == 1);
+        require(result.defenderHitsTaken() == 0);
+        require(!attacker.isAlive());
+        require(unmatchedArcher.isAlive());
+        require(defender.isAlive());
+    }
+
+    private static void rejectedCombatDoesNotConsumeActionPoints() {
+        OwnerId playerId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex friendlyHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, friendlyHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(attackerHex));
+        Swordsman attacker = new Swordsman(playerId, attackerHex);
+        Swordsman friendly = new Swordsman(playerId, friendlyHex);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(47L), townHall,
+                List.of(attacker, friendly));
+
+        var result = new CombatController(state).attackUnits(attackerHex, friendlyHex);
+
+        require(!result.successful());
+        require(attacker.getActionPoints() == attacker.getMaxActionPoints());
+        require(friendly.getActionPoints() == friendly.getMaxActionPoints());
+        require(attacker.isAlive());
+        require(friendly.isAlive());
+    }
+
+    private static void protectingWallMustBeDestroyedBeforeItsBuilding() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId enemyId = OwnerId.create();
+        Hex attackerHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defenderHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{attackerHex, defenderHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(attackerHex));
+        Swordsman swordsman = new Swordsman(playerId, attackerHex);
+        Stable enemyStable = new Stable(enemyId);
+        require(enemyStable.placeOn(defenderHex));
+        require(map.getEdge(attackerHex, defenderHex).orElseThrow()
+                .placeWall(new Wall(enemyId), defenderHex));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(48L), townHall,
+                List.of(swordsman));
+
+        var result = new CombatController(state).attackBuilding(attackerHex, defenderHex);
+
+        require(!result.successful());
+        require(swordsman.getActionPoints() == swordsman.getMaxActionPoints());
+        require(enemyStable.getHitPoints() == enemyStable.getMaxHitPoints());
+    }
+
+    private static void cavalryProductionRequiresAnActiveStable() {
+        GameState state = new GameInitializer().setupNewGame(44L);
+        TownHall townHall = state.getPlayerTownHall();
+        require(townHall.upgradeTo(TownHallLevel.SETTLEMENT));
+        townHall.getTreasury().addResource(ResourceType.IRON, 10);
+        require(!new ProductionController(state).queueUnit(UnitType.CAVALRY));
+
+        Hex stableHex = state.getGameMap().getAllHexes().stream()
+                .filter(hex -> hex.getBuilding() == null && hex.getTerrainType() == TerrainType.PLAINS)
+                .findFirst().orElseThrow();
+        Stable stable = new Stable(state.getPlayerId());
+        require(stable.placeOn(stableHex));
+        require(new ProductionController(state).queueUnit(UnitType.CAVALRY));
+    }
+
+    private static void savePreservesMilitaryHealthActionPointsAndHexLinks() throws Exception {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex unitHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(townHex));
+        Cavalry cavalry = new Cavalry(ownerId, unitHex);
+        require(cavalry.applyDamage(1) == 1);
+        cavalry.decreaseActionPoints(2);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(45L), townHall, List.of(cavalry));
+        Path saveFile = Files.createTempFile("civilization6-combat-", ".dat");
+        try {
+            GameSaveManager saveManager = new GameSaveManager(saveFile);
+            require(saveManager.save(state));
+            GameState loaded = saveManager.load().orElseThrow();
+            Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
+
+            require(loadedCavalry.getHitPoints() == 1);
+            require(loadedCavalry.getMaxHitPoints() == 2);
+            require(loadedCavalry.getActionPoints() == 2);
+            require(loadedCavalry.getCurrentHex() == loaded.getGameMap().getHex(0, 1));
+            require(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));
+            require(loadedCavalry.isOwnedBy(ownerId));
+            require(state.getRandomSource().nextInt(10_000) == loaded.getRandomSource().nextInt(10_000));
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
     }
 
     private static void savePreservesRoadRiverWallAndMapObjectLinks() throws Exception {

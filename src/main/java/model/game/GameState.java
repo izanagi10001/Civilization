@@ -7,6 +7,7 @@ import model.entity.OwnerId;
 import model.map.GameMap;
 import model.random.RandomSource;
 import model.units.Unit;
+import model.units.MilitaryUnit;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -75,6 +76,13 @@ public final class GameState implements Serializable {
 
     public List<Unit> getPlayerUnits() {
         return getUnitsOwnedBy(playerId);
+    }
+
+    public List<MilitaryUnit> getPlayerMilitaryUnits() {
+        return getPlayerUnits().stream()
+                .filter(MilitaryUnit.class::isInstance)
+                .map(MilitaryUnit.class::cast)
+                .toList();
     }
 
     public int getCurrentTurn() {

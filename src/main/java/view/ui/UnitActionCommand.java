@@ -9,7 +9,8 @@ public record UnitActionCommand(Type type, BuildingType buildingType) {
         BUILD,
         STATION_WORKER,
         RELEASE_WORKER,
-        EXPAND_BORDER
+        EXPAND_BORDER,
+        ATTACK
     }
 
     public UnitActionCommand {

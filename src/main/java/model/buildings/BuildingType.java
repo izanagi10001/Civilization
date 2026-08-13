@@ -13,22 +13,28 @@ import java.util.function.Predicate;
 
 /** Building definitions and rules. UI code only selects a type; it never constructs a building. */
 public enum BuildingType {
-    FARM("Farm", Map.of(ResourceType.WOOD, 10), null,
+    FARM("Farm", Map.of(ResourceType.WOOD, 10), TownHallLevel.BASE_CAMP, null,
             hex -> (hex.getTerrainType() == TerrainType.GRASSLAND || hex.getTerrainType() == TerrainType.PLAINS)
                     && hex.getResourceType() == ResourceType.FOOD,
             Farm::new),
-    LUMBER_MILL("Lumber Mill", Map.of(ResourceType.STONE, 5), null,
+    LUMBER_MILL("Lumber Mill", Map.of(ResourceType.STONE, 5), TownHallLevel.BASE_CAMP, null,
             hex -> hex.getTerrainType() == TerrainType.FOREST,
             LumberMill::new),
-    STONE_MINE("Stone Mine", Map.of(ResourceType.WOOD, 15), TechnologyType.STONE_MINE_TECH,
+    STONE_MINE("Stone Mine", Map.of(ResourceType.WOOD, 15), TownHallLevel.BASE_CAMP,
+            TechnologyType.STONE_MINE_TECH,
             hex -> hex.getTerrainType() == TerrainType.MOUNTAIN,
             StoneMine::new),
-    IRON_MINE("Iron Mine", Map.of(ResourceType.WOOD, 20, ResourceType.STONE, 10), TechnologyType.IRON_MINE_TECH,
+    IRON_MINE("Iron Mine", Map.of(ResourceType.WOOD, 20, ResourceType.STONE, 10), TownHallLevel.BASE_CAMP,
+            TechnologyType.IRON_MINE_TECH,
             hex -> hex.getTerrainType() == TerrainType.MOUNTAIN && hex.getResourceType() == ResourceType.IRON,
-            IronMine::new);
+            IronMine::new),
+    STABLE("Stable", Map.of(ResourceType.WOOD, 30, ResourceType.STONE, 20), TownHallLevel.SETTLEMENT, null,
+            hex -> hex.getTerrainType() == TerrainType.PLAINS,
+            Stable::new);
 
     private final String displayName;
     private final Map<ResourceType, Integer> cost;
+    private final TownHallLevel requiredTownHallLevel;
     private final TechnologyType requiredTechnology;
     private final Predicate<Hex> terrainRule;
     private final Function<OwnerId, Building> factory;
@@ -36,21 +42,28 @@ public enum BuildingType {
     BuildingType(
             String displayName,
             Map<ResourceType, Integer> cost,
+            TownHallLevel requiredTownHallLevel,
             TechnologyType requiredTechnology,
             Predicate<Hex> terrainRule,
             Function<OwnerId, Building> factory
     ) {
         this.displayName = displayName;
         this.cost = cost;
+        this.requiredTownHallLevel = requiredTownHallLevel;
         this.requiredTechnology = requiredTechnology;
         this.terrainRule = terrainRule;
         this.factory = factory;
     }
 
     public boolean canBuildOn(Hex hex, TechnologyManager technologies) {
+        return canBuildOn(hex, technologies, TownHallLevel.BASE_CAMP);
+    }
+
+    public boolean canBuildOn(Hex hex, TechnologyManager technologies, TownHallLevel townHallLevel) {
         if (hex == null || technologies == null || !terrainRule.test(hex)) {
             return false;
         }
+        if (townHallLevel == null || !townHallLevel.meets(requiredTownHallLevel)) return false;
         return requiredTechnology == null || technologies.isUnlocked(requiredTechnology);
     }
 
@@ -64,5 +77,9 @@ public enum BuildingType {
 
     public Map<ResourceType, Integer> getCost() {
         return cost;
+    }
+
+    public TownHallLevel getRequiredTownHallLevel() {
+        return requiredTownHallLevel;
     }
 }
