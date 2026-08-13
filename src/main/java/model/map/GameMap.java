@@ -1,7 +1,5 @@
 package model.map;
 
-import model.generator.MapGenerator;
-
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -14,10 +12,6 @@ public final class GameMap implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private final Hex[][] grid;
-
-    public GameMap() {
-        this(new MapGenerator().generateMap());
-    }
 
     public GameMap(Hex[][] grid) {
         this.grid = Objects.requireNonNull(grid, "grid");

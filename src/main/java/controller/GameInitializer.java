@@ -1,19 +1,40 @@
 package controller;
 import model.buildings.TownHall;
 import model.entity.OwnerId;
+import model.generator.MapGenerator;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.resources.ResourceType;
+import model.random.DeterministicRandom;
+import model.random.RandomSource;
 import model.units.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongSupplier;
 
-public class GameInitializer {
+public final class GameInitializer {
+    private final LongSupplier seedSupplier;
+
+    public GameInitializer() {
+        this(() -> ThreadLocalRandom.current().nextLong());
+    }
+
+    public GameInitializer(LongSupplier seedSupplier) {
+        this.seedSupplier = Objects.requireNonNull(seedSupplier, "seedSupplier");
+    }
+
     public GameState setupNewGame() {
+        return setupNewGame(seedSupplier.getAsLong());
+    }
+
+    public GameState setupNewGame(long seed) {
         OwnerId playerId = OwnerId.create();
-        GameMap gameMap = new GameMap();
+        RandomSource randomSource = new DeterministicRandom(seed);
+        GameMap gameMap = new GameMap(new MapGenerator(randomSource).generateMap());
         Hex centerHex = gameMap.getHex(gameMap.getHeight() / 2, gameMap.getWidth() / 2);
         TownHall townHall = new TownHall(playerId, 100, 10);
         if (!townHall.placeOn(centerHex)) {
@@ -26,7 +47,7 @@ public class GameInitializer {
         List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex, playerId);
         for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
         HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());
-        return new GameState(gameMap, playerId, townHall, startingUnits);
+        return new GameState(gameMap, playerId, randomSource, townHall, startingUnits);
     }
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();

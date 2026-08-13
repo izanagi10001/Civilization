@@ -14,6 +14,7 @@ import model.map.Hex;
 import model.map.TerrainType;
 import model.resources.ResourceType;
 import model.resources.Treasury;
+import model.random.DeterministicRandom;
 import model.technology.TechnologyManager;
 import model.units.Builder;
 import model.units.Explorer;
@@ -67,7 +68,7 @@ class CoreGameRegressionTest {
         Worker worker = new Worker(ownerId, farmHex);
         assertTrue(new WorkerController().stationWorker(worker, 1));
         townHall.getTreasury().addResource(ResourceType.WOOD, 50);
-        GameState state = new GameState(map, ownerId, townHall, List.of(worker));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(1L), townHall, List.of(worker));
 
         new TurnController(state).endTurn();
 
@@ -86,7 +87,7 @@ class CoreGameRegressionTest {
         TownHall townHall = new TownHall(ownerId, 100, 10);
         assertTrue(townHall.placeOn(townHex));
         Explorer explorer = new Explorer(ownerId, unitHex);
-        GameState state = new GameState(map, ownerId, townHall, List.of(explorer));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(1L), townHall, List.of(explorer));
 
         new TurnController(state).endTurn();
 
@@ -129,6 +130,9 @@ class CoreGameRegressionTest {
         assertEquals(townHallId, loaded.getPlayerTownHall().getId());
         assertEquals(unitIds, loaded.getActiveUnits().stream().map(unit -> unit.getId()).toList());
         assertEquals(unitIds.get(0), loaded.findUnit(unitIds.get(0)).orElseThrow().getId());
+        for (int index = 0; index < 32; index++) {
+            assertEquals(state.getRandomSource().nextInt(10_000), loaded.getRandomSource().nextInt(10_000));
+        }
     }
 
     @Test
@@ -165,6 +169,31 @@ class CoreGameRegressionTest {
 
         assertTrue(farm.placeOn(hex));
         org.junit.jupiter.api.Assertions.assertFalse(farm.stationWorker(foreignWorker, 1));
+    }
+
+    @Test
+    void identicalSeedsGenerateIdenticalMapsAndRandomStates() {
+        long seed = 2026_08_13L;
+
+        GameState first = new GameInitializer().setupNewGame(seed);
+        GameState second = new GameInitializer().setupNewGame(seed);
+
+        assertEquals(seed, first.getSeed());
+        assertEquals(mapFingerprint(first.getGameMap()), mapFingerprint(second.getGameMap()));
+        assertEquals(first.getRandomSource().getState(), second.getRandomSource().getState());
+    }
+
+    private static String mapFingerprint(GameMap gameMap) {
+        StringBuilder fingerprint = new StringBuilder();
+        for (Hex hex : gameMap.getAllHexes()) {
+            fingerprint.append(hex.getTerrainType())
+                    .append(':')
+                    .append(hex.getResourceType())
+                    .append(':')
+                    .append(hex.getResourceCapacity())
+                    .append('|');
+        }
+        return fingerprint.toString();
     }
 
     private static Hex hex(int row, int column, TerrainType terrain, ResourceType resource) {

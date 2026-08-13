@@ -5,6 +5,7 @@ import model.entity.EntityId;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.map.GameMap;
+import model.random.RandomSource;
 import model.units.Unit;
 
 import java.io.Serial;
@@ -18,16 +19,19 @@ import java.util.Optional;
 /** Serializable aggregate root for every mutable piece of game state. */
 public final class GameState implements Serializable {
     @Serial
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
 
     private final OwnerId playerId;
+    private final RandomSource randomSource;
     private final GameMap gameMap;
     private final TownHall playerTownHall;
     private final List<Unit> activeUnits;
     private int currentTurn;
 
-    public GameState(GameMap gameMap, OwnerId playerId, TownHall playerTownHall, List<Unit> activeUnits) {
+    public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
+                     TownHall playerTownHall, List<Unit> activeUnits) {
         this.playerId = Objects.requireNonNull(playerId, "playerId");
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
         this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
         this.playerTownHall = Objects.requireNonNull(playerTownHall, "playerTownHall");
         if (!playerTownHall.isOwnedBy(playerId)) {
@@ -43,6 +47,14 @@ public final class GameState implements Serializable {
 
     public OwnerId getPlayerId() {
         return playerId;
+    }
+
+    public RandomSource getRandomSource() {
+        return randomSource;
+    }
+
+    public long getSeed() {
+        return randomSource.getInitialSeed();
     }
 
     public TownHall getPlayerTownHall() {

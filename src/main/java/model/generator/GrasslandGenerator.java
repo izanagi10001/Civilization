@@ -3,12 +3,18 @@ package model.generator;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.map.TerrainType;
+import model.random.RandomSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
+import java.util.Objects;
 
-public class GrasslandGenerator implements TerrainPopulator {
+public final class GrasslandGenerator implements TerrainPopulator {
+    private final RandomSource randomSource;
+
+    public GrasslandGenerator(RandomSource randomSource) {
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+    }
 
     @Override
     public void populate(Hex[][] map) {
@@ -27,15 +33,12 @@ public class GrasslandGenerator implements TerrainPopulator {
                 (hex.getRow() == centerRow && hex.getCol() == centerCol));
 
         if (!candidates.isEmpty()) {
-            Random random = new Random();
-            Hex seed = candidates.get(random.nextInt(candidates.size()));
+            Hex seed = candidates.get(randomSource.nextInt(candidates.size()));
             growGrassland(seed, targetSize, map);
         }
     }
 
     private void spawnWildGrasslands(Hex[][] map) {
-        Random random = new Random();
-
         int totalHexes = map.length * map[0].length;
         int numberOfClusters = totalHexes / 25;
 
@@ -47,8 +50,8 @@ public class GrasslandGenerator implements TerrainPopulator {
 
             int attempts = map.length * map[0].length * 2;
             while (attempts-- > 0) {
-                int randRow = random.nextInt(map.length);
-                int randCol = random.nextInt(map[0].length);
+                int randRow = randomSource.nextInt(map.length);
+                int randCol = randomSource.nextInt(map[0].length);
                 Hex tempHex = map[randRow][randCol];
 
                 if (tempHex.getTerrainType() == TerrainType.PLAINS &&
@@ -60,14 +63,13 @@ public class GrasslandGenerator implements TerrainPopulator {
 
             if (seedHex == null) break;
 
-            int targetSize = random.nextInt(2) + 1;
+            int targetSize = randomSource.nextInt(2) + 1;
 
             growGrassland(seedHex, targetSize, map);
         }
     }
 
     private void growGrassland(Hex seedHex, int targetSize, Hex[][] map) {
-        Random random = new Random();
         seedHex.setTerrainType(TerrainType.GRASSLAND);
 
         List<Hex> frontiers = new ArrayList<>(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
@@ -77,7 +79,7 @@ public class GrasslandGenerator implements TerrainPopulator {
                 break;
             }
 
-            int randomIndex = random.nextInt(frontiers.size());
+            int randomIndex = randomSource.nextInt(frontiers.size());
             Hex nextHex = frontiers.get(randomIndex);
             frontiers.remove(randomIndex);
 

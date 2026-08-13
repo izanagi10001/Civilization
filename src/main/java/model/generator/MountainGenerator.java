@@ -3,12 +3,18 @@ package model.generator;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.map.TerrainType;
+import model.random.RandomSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
+import java.util.Objects;
 
-public class MountainGenerator implements TerrainPopulator {
+public final class MountainGenerator implements TerrainPopulator {
+    private final RandomSource randomSource;
+
+    public MountainGenerator(RandomSource randomSource) {
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+    }
 
     @Override
     public void populate(Hex[][] map) {
@@ -29,14 +35,12 @@ public class MountainGenerator implements TerrainPopulator {
             return;
         }
 
-        Random random = new Random();
-        Hex seedHex = candidateHexes.get(random.nextInt(candidateHexes.size()));
+        Hex seedHex = candidateHexes.get(randomSource.nextInt(candidateHexes.size()));
 
         growMountainRange(seedHex, targetSize, map);
     }
 
     private void spawnWildMountainRanges(Hex[][] map) {
-        Random random = new Random();
         int numberOfRanges = 3;
         int targetSize = 6;
         int centerRow = map.length / 2;
@@ -47,8 +51,8 @@ public class MountainGenerator implements TerrainPopulator {
 
             int attempts = map.length * map[0].length * 2;
             while (attempts-- > 0) {
-                int randRow = random.nextInt(map.length);
-                int randCol = random.nextInt(map[0].length);
+                int randRow = randomSource.nextInt(map.length);
+                int randCol = randomSource.nextInt(map[0].length);
                 Hex tempHex = map[randRow][randCol];
 
                 if ((randRow != centerRow || randCol != centerCol) &&
@@ -66,7 +70,6 @@ public class MountainGenerator implements TerrainPopulator {
     }
 
     private void growMountainRange(Hex seedHex, int targetSize, Hex[][] map) {
-        Random random = new Random();
         seedHex.setTerrainType(TerrainType.MOUNTAIN);
 
         List<Hex> frontiers = new ArrayList<>(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
@@ -76,7 +79,7 @@ public class MountainGenerator implements TerrainPopulator {
                 break;
             }
 
-            int randomIndex = random.nextInt(frontiers.size());
+            int randomIndex = randomSource.nextInt(frontiers.size());
             Hex nextMountain = frontiers.get(randomIndex);
             frontiers.remove(randomIndex);
 

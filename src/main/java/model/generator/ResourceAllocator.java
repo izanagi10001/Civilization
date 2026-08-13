@@ -4,15 +4,20 @@ import model.map.Hex;
 import model.map.HexUtils;
 import model.resources.ResourceType;
 import model.map.TerrainType;
+import model.random.RandomSource;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
+import java.util.Objects;
 
-public class ResourceAllocator {
+public final class ResourceAllocator {
+    private static final double DEFAULT_CAPACITY = 500.0;
 
-    private final Random random = new Random();
-    private final double DEFAULT_CAPACITY = 500.0;
+    private final RandomSource randomSource;
+
+    public ResourceAllocator(RandomSource randomSource) {
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+    }
 
     public void allocate(Hex[][] map) {
         for (int row = 0; row < map.length; row++) {
@@ -48,7 +53,7 @@ public class ResourceAllocator {
     }
 
     private void allocateMountainResources(Hex hex) {
-        if (random.nextInt(100) < 20) {
+        if (randomSource.chance(0.20)) {
             hex.setResourceType(ResourceType.IRON);
         } else {
             hex.setResourceType(ResourceType.STONE);
@@ -57,15 +62,14 @@ public class ResourceAllocator {
     }
 
     private void allocateGrasslandResources(Hex hex) {
-        // سبزه‌زارها 50 درصد احتمال دارد گندم داشته باشند
-        if (random.nextInt(100) < 50) {
+        if (randomSource.chance(0.50)) {
             hex.setResourceType(ResourceType.FOOD);
             hex.setResourceCapacity(DEFAULT_CAPACITY);
         }
     }
 
     private void allocatePlainsResources(Hex hex) {
-        if (random.nextInt(100) < 15) {
+        if (randomSource.chance(0.15)) {
             hex.setResourceType(ResourceType.ANIMAL);
             hex.setResourceCapacity(DEFAULT_CAPACITY);
         }
@@ -91,7 +95,7 @@ public class ResourceAllocator {
         }
 
         if (!hasIron && !availableMountains.isEmpty()) {
-            Hex chosenMountain = availableMountains.get(random.nextInt(availableMountains.size()));
+            Hex chosenMountain = availableMountains.get(randomSource.nextInt(availableMountains.size()));
             chosenMountain.setResourceType(ResourceType.IRON);
         }
     }

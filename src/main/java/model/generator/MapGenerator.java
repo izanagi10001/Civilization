@@ -2,11 +2,20 @@ package model.generator;
 
 import model.map.Hex;
 import model.map.TerrainType;
+import model.random.RandomSource;
 
-public class MapGenerator {
+import java.util.Objects;
+
+public final class MapGenerator {
 
     public static final int MAP_WIDTH = 20;
     public static final int MAP_HEIGHT = 20;
+
+    private final RandomSource randomSource;
+
+    public MapGenerator(RandomSource randomSource) {
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+    }
 
     public Hex[][] generateMap() {
         Hex[][] map = new Hex[MAP_HEIGHT][MAP_WIDTH];
@@ -17,16 +26,16 @@ public class MapGenerator {
             }
         }
 
-        MountainGenerator mountainGen = new MountainGenerator();
+        MountainGenerator mountainGen = new MountainGenerator(randomSource);
         mountainGen.populate(map);
 
-        ForestGenerator forestGen = new ForestGenerator();
+        ForestGenerator forestGen = new ForestGenerator(randomSource);
         forestGen.populate(map);
 
-        GrasslandGenerator grasslandGen = new GrasslandGenerator();
+        GrasslandGenerator grasslandGen = new GrasslandGenerator(randomSource);
         grasslandGen.populate(map);
 
-        ResourceAllocator allocator = new ResourceAllocator();
+        ResourceAllocator allocator = new ResourceAllocator(randomSource);
         allocator.allocate(map);
 
         int centerRow = MAP_HEIGHT / 2;

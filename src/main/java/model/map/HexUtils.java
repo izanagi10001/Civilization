@@ -1,7 +1,7 @@
 package model.map;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -40,7 +40,7 @@ public final class HexUtils {
     }
 
     public static List<Hex> getHexesInRadius(int centerRow, int centerCol, int radius, Hex[][] map) {
-        Set<Hex> result = new HashSet<>();
+        Set<Hex> result = new LinkedHashSet<>();
 
         if (!isValidCoordinate(centerRow, centerCol, map) || radius < 0 || map[centerRow][centerCol] == null) {
             return new ArrayList<>();

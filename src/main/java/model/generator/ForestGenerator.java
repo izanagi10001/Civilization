@@ -3,15 +3,20 @@ package model.generator;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.map.TerrainType;
+import model.random.RandomSource;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Random;
+import java.util.Objects;
 import java.util.Set;
 
-public class ForestGenerator implements TerrainPopulator {
+public final class ForestGenerator implements TerrainPopulator {
+    private final RandomSource randomSource;
 
+    public ForestGenerator(RandomSource randomSource) {
+        this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+    }
 
     @Override
     public void populate(Hex[][] map) {
@@ -24,7 +29,7 @@ public class ForestGenerator implements TerrainPopulator {
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
 
-        Set<Hex> validHexes = new HashSet<>();
+        Set<Hex> validHexes = new LinkedHashSet<>();
 
         List<Hex> radius1 = HexUtils.getNeighbors(centerRow, centerCol, map);
         validHexes.addAll(radius1);
@@ -39,12 +44,11 @@ public class ForestGenerator implements TerrainPopulator {
 
         List<Hex> hexList = new ArrayList<>(validHexes);
 
-        Random random = new Random();
         int forestsToSpawn = 4;
 
         int spawnCount = Math.min(forestsToSpawn, hexList.size());
         for (int i = 0; i < spawnCount; i++ ) {
-            int randomIndex = random.nextInt(hexList.size());
+            int randomIndex = randomSource.nextInt(hexList.size());
 
             Hex selectedHex = hexList.get(randomIndex);
 
@@ -59,7 +63,6 @@ public class ForestGenerator implements TerrainPopulator {
     }
 
     public void spawnWildForests(Hex[][] map) {
-        Random random = new Random();
         int numberOfClusters = 4;
         int clusterSize = 6;
         int centerRow = map.length / 2;
@@ -68,8 +71,8 @@ public class ForestGenerator implements TerrainPopulator {
             Hex seedHex = null;
             int attempts = map.length * map[0].length * 2;
             while (attempts-- > 0) {
-                int randRow = random.nextInt(map.length);
-                int randCol = random.nextInt(map[0].length);
+                int randRow = randomSource.nextInt(map.length);
+                int randCol = randomSource.nextInt(map[0].length);
                 Hex tempHex = map[randRow][randCol];
 
 
@@ -80,8 +83,8 @@ public class ForestGenerator implements TerrainPopulator {
 
                 }
 
-                if (seedHex == null) break;
             }
+            if (seedHex == null) break;
             List<Hex> frontiers = new ArrayList<>();
             frontiers.addAll(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
 
@@ -90,7 +93,7 @@ public class ForestGenerator implements TerrainPopulator {
                     break;
                 }
 
-                int randomIndex = random.nextInt(frontiers.size());
+                int randomIndex = randomSource.nextInt(frontiers.size());
                 Hex nextForest = frontiers.get(randomIndex);
 
                 frontiers.remove(randomIndex);

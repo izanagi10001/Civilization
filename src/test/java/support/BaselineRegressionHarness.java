@@ -17,6 +17,7 @@ import model.map.TerrainType;
 import model.resources.Inventory;
 import model.resources.ResourceType;
 import model.resources.Treasury;
+import model.random.DeterministicRandom;
 import model.technology.TechnologyManager;
 import model.units.Builder;
 import model.units.Explorer;
@@ -43,8 +44,9 @@ public final class BaselineRegressionHarness {
         identityIsUniqueAndOwnershipPropagates();
         producedUnitInheritsTheTownHallOwner();
         buildingRejectsAWorkerOwnedByAnotherFaction();
+        identicalSeedsGenerateIdenticalMapsAndRandomStates();
         savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 10 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 11 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -93,7 +95,7 @@ public final class BaselineRegressionHarness {
         Worker worker = new Worker(ownerId, farmHex);
         require(new WorkerController().stationWorker(worker, 1));
         townHall.getTreasury().addResource(ResourceType.WOOD, 50);
-        GameState state = new GameState(map, ownerId, townHall, List.of(worker));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(1L), townHall, List.of(worker));
 
         new TurnController(state).endTurn();
 
@@ -111,7 +113,7 @@ public final class BaselineRegressionHarness {
         TownHall townHall = new TownHall(ownerId, 100, 10);
         require(townHall.placeOn(townHex));
         Explorer explorer = new Explorer(ownerId, unitHex);
-        GameState state = new GameState(map, ownerId, townHall, List.of(explorer));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(1L), townHall, List.of(explorer));
 
         new TurnController(state).endTurn();
 
@@ -154,6 +156,9 @@ public final class BaselineRegressionHarness {
             require(townHallId.equals(loaded.getPlayerTownHall().getId()));
             require(unitIds.equals(loaded.getActiveUnits().stream().map(unit -> unit.getId()).toList()));
             require(loaded.findUnit(unitIds.get(0)).isPresent());
+            for (int index = 0; index < 32; index++) {
+                require(state.getRandomSource().nextInt(10_000) == loaded.getRandomSource().nextInt(10_000));
+            }
         } finally {
             Files.deleteIfExists(saveFile);
         }
@@ -189,6 +194,29 @@ public final class BaselineRegressionHarness {
 
         require(farm.placeOn(hex));
         require(!farm.stationWorker(foreignWorker, 1));
+    }
+
+    private static void identicalSeedsGenerateIdenticalMapsAndRandomStates() {
+        long seed = 2026_08_13L;
+        GameState first = new GameInitializer().setupNewGame(seed);
+        GameState second = new GameInitializer().setupNewGame(seed);
+
+        require(first.getSeed() == seed);
+        require(mapFingerprint(first.getGameMap()).equals(mapFingerprint(second.getGameMap())));
+        require(first.getRandomSource().getState() == second.getRandomSource().getState());
+    }
+
+    private static String mapFingerprint(GameMap gameMap) {
+        StringBuilder fingerprint = new StringBuilder();
+        for (Hex hex : gameMap.getAllHexes()) {
+            fingerprint.append(hex.getTerrainType())
+                    .append(':')
+                    .append(hex.getResourceType())
+                    .append(':')
+                    .append(hex.getResourceCapacity())
+                    .append('|');
+        }
+        return fingerprint.toString();
     }
 
     private static Hex hex(int row, int column, TerrainType terrain, ResourceType resource) {
