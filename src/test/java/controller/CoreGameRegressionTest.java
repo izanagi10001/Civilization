@@ -16,6 +16,7 @@ import model.buildings.TownHall;
 import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
 import model.game.GameState;
+import model.generator.MapGenerationSettings;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexEdge;
@@ -436,6 +437,29 @@ class CoreGameRegressionTest {
         assertEquals(seed, first.getSeed());
         assertEquals(mapFingerprint(first.getGameMap()), mapFingerprint(second.getGameMap()));
         assertEquals(first.getRandomSource().getState(), second.getRandomSource().getState());
+    }
+
+    @Test
+    void defaultMapUsesExpandedStandardDimensions() {
+        GameState state = new GameInitializer().setupNewGame(37L);
+
+        assertEquals(32, state.getGameMap().getWidth());
+        assertEquals(32, state.getGameMap().getHeight());
+        assertEquals(1_024, state.getGameMap().getAllHexes().size());
+    }
+
+    @Test
+    void customMapSettingsDriveDimensionsAndFeatureScaling() {
+        MapGenerationSettings settings = new MapGenerationSettings(24, 30);
+        GameState state = new GameInitializer(() -> 38L, settings).setupNewGame();
+
+        assertEquals(24, state.getGameMap().getWidth());
+        assertEquals(30, state.getGameMap().getHeight());
+        assertEquals(720, settings.area());
+        assertEquals(7, settings.scaleFeatureCount(4));
+        assertEquals(5, settings.scaleFeatureCount(3));
+        assertThrows(IllegalArgumentException.class, () -> new MapGenerationSettings(11, 32));
+        assertThrows(IllegalArgumentException.class, () -> new MapGenerationSettings(32, 65));
     }
 
     @Test

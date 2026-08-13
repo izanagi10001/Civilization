@@ -13,9 +13,11 @@ import java.util.Set;
 
 public final class ForestGenerator implements TerrainPopulator {
     private final RandomSource randomSource;
+    private final MapGenerationSettings settings;
 
-    public ForestGenerator(RandomSource randomSource) {
+    public ForestGenerator(RandomSource randomSource, MapGenerationSettings settings) {
         this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     @Override
@@ -63,7 +65,7 @@ public final class ForestGenerator implements TerrainPopulator {
     }
 
     public void spawnWildForests(Hex[][] map) {
-        int numberOfClusters = 4;
+        int numberOfClusters = settings.scaleFeatureCount(4);
         int clusterSize = 6;
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;

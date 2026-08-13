@@ -11,6 +11,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import java.util.List;
 public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
     private final HexGeometry hexGeometry;
+    private final Polygon[][] hexPolygons;
     private double cameraX, cameraY;
     private double zoom = 1.0;
     private Point lastMousePosition;
@@ -35,6 +37,7 @@ public class GameMapPanel extends JPanel {
     public GameMapPanel(GameMap gameMap) {
         this.gameMap = gameMap;
         this.hexGeometry = new HexGeometry(85.0);
+        this.hexPolygons = createHexPolygons(gameMap, hexGeometry);
         setBackground(new Color(25, 35, 45));
         int centerRow = gameMap.getGrid().length / 2, centerCol = gameMap.getGrid()[0].length / 2;
         this.cameraX = hexGeometry.getPixelX(centerCol, centerRow); this.cameraY = hexGeometry.getPixelY(centerCol, centerRow);
@@ -55,7 +58,7 @@ public class GameMapPanel extends JPanel {
         double wX = (mx - getWidth() / 2.0) / zoom + cameraX, wY = (my - getHeight() / 2.0) / zoom + cameraY;
         for (int r = 0; r < gameMap.getGrid().length; r++) for (int c = 0; c < gameMap.getGrid()[0].length; c++) {
             Hex hex = gameMap.getHex(r, c);
-            if (hex != null && hexGeometry.getHexagonPolygon(c, r).contains(wX, wY)) return hex;
+            if (hex != null && hexPolygons[r][c].contains(wX, wY)) return hex;
         } return null;
     }
     public void setDragVisual(Unit u, int mx, int my) { this.draggedUnitVisual = u; this.dragMouseX = mx; this.dragMouseY = my; repaint(); }
@@ -80,9 +83,11 @@ public class GameMapPanel extends JPanel {
         AffineTransform ot = g2d.getTransform(); g2d.translate(getWidth() / 2.0, getHeight() / 2.0); g2d.scale(zoom, zoom); g2d.translate(-cameraX, -cameraY);
 
         Hex[][] grid = gameMap.getGrid();
+        Rectangle2D visibleWorldBounds = getVisibleWorldBounds();
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
             Hex hex = grid[row][col]; if (hex == null) continue;
-            Polygon poly = hexGeometry.getHexagonPolygon(col, row);
+            Polygon poly = hexPolygons[row][col];
+            if (!visibleWorldBounds.intersects(poly.getBounds2D())) continue;
             if (!hex.isDiscovered()) {
                 g2d.setColor(new Color(15, 18, 22)); g2d.fillPolygon(poly);
                 g2d.setColor(new Color(25, 28, 35)); g2d.setStroke(new BasicStroke(1.5f)); g2d.drawPolygon(poly);
@@ -108,6 +113,7 @@ public class GameMapPanel extends JPanel {
 
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
             Hex hex = grid[row][col]; if (hex == null || !hex.isDiscovered()) continue;
+            if (!visibleWorldBounds.intersects(hexPolygons[row][col].getBounds2D())) continue;
             int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
             if (hex.getBuilding() != null) {
                 String bK = hex.getBuilding().getClass().getSimpleName().toUpperCase();
@@ -124,6 +130,28 @@ public class GameMapPanel extends JPanel {
 
     private boolean canShowMovementTarget(Hex hex) {
         return draggedUnitVisual != null && hex.canAcceptUnit(draggedUnitVisual);
+    }
+
+    private Rectangle2D getVisibleWorldBounds() {
+        double worldWidth = getWidth() / zoom;
+        double worldHeight = getHeight() / zoom;
+        double padding = hexGeometry.getHeight();
+        return new Rectangle2D.Double(
+                cameraX - worldWidth / 2.0 - padding,
+                cameraY - worldHeight / 2.0 - padding,
+                worldWidth + padding * 2.0,
+                worldHeight + padding * 2.0);
+    }
+
+    private static Polygon[][] createHexPolygons(GameMap gameMap, HexGeometry geometry) {
+        Hex[][] grid = gameMap.getGrid();
+        Polygon[][] polygons = new Polygon[grid.length][grid[0].length];
+        for (int row = 0; row < grid.length; row++) {
+            for (int col = 0; col < grid[row].length; col++) {
+                if (grid[row][col] != null) polygons[row][col] = geometry.getHexagonPolygon(col, row);
+            }
+        }
+        return polygons;
     }
 
     private void drawUnitStack(Graphics2D graphics, Hex hex, int centerX, int centerY) {

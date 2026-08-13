@@ -2,6 +2,7 @@ package controller;
 import model.buildings.TownHall;
 import model.entity.OwnerId;
 import model.generator.MapGenerator;
+import model.generator.MapGenerationSettings;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
@@ -18,13 +19,23 @@ import java.util.function.LongSupplier;
 
 public final class GameInitializer {
     private final LongSupplier seedSupplier;
+    private final MapGenerationSettings mapSettings;
 
     public GameInitializer() {
-        this(() -> ThreadLocalRandom.current().nextLong());
+        this(() -> ThreadLocalRandom.current().nextLong(), MapGenerationSettings.STANDARD);
     }
 
     public GameInitializer(LongSupplier seedSupplier) {
+        this(seedSupplier, MapGenerationSettings.STANDARD);
+    }
+
+    public GameInitializer(MapGenerationSettings mapSettings) {
+        this(() -> ThreadLocalRandom.current().nextLong(), mapSettings);
+    }
+
+    public GameInitializer(LongSupplier seedSupplier, MapGenerationSettings mapSettings) {
         this.seedSupplier = Objects.requireNonNull(seedSupplier, "seedSupplier");
+        this.mapSettings = Objects.requireNonNull(mapSettings, "mapSettings");
     }
 
     public GameState setupNewGame() {
@@ -34,7 +45,7 @@ public final class GameInitializer {
     public GameState setupNewGame(long seed) {
         OwnerId playerId = OwnerId.create();
         RandomSource randomSource = new DeterministicRandom(seed);
-        GameMap gameMap = new GameMap(new MapGenerator(randomSource).generateMap());
+        GameMap gameMap = new GameMap(new MapGenerator(randomSource, mapSettings).generateMap());
         Hex centerHex = gameMap.getHex(gameMap.getHeight() / 2, gameMap.getWidth() / 2);
         TownHall townHall = new TownHall(playerId, 100, 10);
         if (!townHall.placeOn(centerHex)) {

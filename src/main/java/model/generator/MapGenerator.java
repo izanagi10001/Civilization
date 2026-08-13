@@ -7,29 +7,31 @@ import model.random.RandomSource;
 import java.util.Objects;
 
 public final class MapGenerator {
-
-    public static final int MAP_WIDTH = 20;
-    public static final int MAP_HEIGHT = 20;
-
     private final RandomSource randomSource;
+    private final MapGenerationSettings settings;
 
     public MapGenerator(RandomSource randomSource) {
+        this(randomSource, MapGenerationSettings.STANDARD);
+    }
+
+    public MapGenerator(RandomSource randomSource, MapGenerationSettings settings) {
         this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     public Hex[][] generateMap() {
-        Hex[][] map = new Hex[MAP_HEIGHT][MAP_WIDTH];
+        Hex[][] map = new Hex[settings.height()][settings.width()];
 
-        for (int row = 0; row < MAP_HEIGHT; row++) {
-            for (int col = 0; col < MAP_WIDTH; col++) {
+        for (int row = 0; row < settings.height(); row++) {
+            for (int col = 0; col < settings.width(); col++) {
                 map[row][col] = new Hex(row, col, 0.0, TerrainType.PLAINS, null);
             }
         }
 
-        MountainGenerator mountainGen = new MountainGenerator(randomSource);
+        MountainGenerator mountainGen = new MountainGenerator(randomSource, settings);
         mountainGen.populate(map);
 
-        ForestGenerator forestGen = new ForestGenerator(randomSource);
+        ForestGenerator forestGen = new ForestGenerator(randomSource, settings);
         forestGen.populate(map);
 
         GrasslandGenerator grasslandGen = new GrasslandGenerator(randomSource);
@@ -38,12 +40,16 @@ public final class MapGenerator {
         ResourceAllocator allocator = new ResourceAllocator(randomSource);
         allocator.allocate(map);
 
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
+        int centerRow = settings.height() / 2;
+        int centerCol = settings.width() / 2;
         map[centerRow][centerCol].setTerrainType(TerrainType.PLAINS);
         map[centerRow][centerCol].setResourceType(null);
         map[centerRow][centerCol].setResourceCapacity(0);
 
         return map;
+    }
+
+    public MapGenerationSettings getSettings() {
+        return settings;
     }
 }

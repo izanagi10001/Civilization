@@ -18,6 +18,7 @@ import model.buildings.TownHall;
 import model.buildings.TownHallLevel;
 import model.entity.OwnerId;
 import model.game.GameState;
+import model.generator.MapGenerationSettings;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexEdge;
@@ -72,6 +73,8 @@ public final class BaselineRegressionHarness {
         producedUnitInheritsTheTownHallOwner();
         buildingRejectsAWorkerOwnedByAnotherFaction();
         identicalSeedsGenerateIdenticalMapsAndRandomStates();
+        defaultMapUsesExpandedStandardDimensions();
+        customMapSettingsDriveDimensionsAndFeatureScaling();
         sameOwnerUnitsShareAHexAndRejectForeignUnits();
         movementTransfersOnlyTheSelectedUnitBetweenStacks();
         removingAUnitDetachesOnlyThatUnitFromItsStack();
@@ -81,7 +84,7 @@ public final class BaselineRegressionHarness {
         savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionCommand();
-        System.out.println("BASELINE_REGRESSION_OK: 31 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 33 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -464,6 +467,27 @@ public final class BaselineRegressionHarness {
         require(first.getSeed() == seed);
         require(mapFingerprint(first.getGameMap()).equals(mapFingerprint(second.getGameMap())));
         require(first.getRandomSource().getState() == second.getRandomSource().getState());
+    }
+
+    private static void defaultMapUsesExpandedStandardDimensions() {
+        GameState state = new GameInitializer().setupNewGame(37L);
+
+        require(state.getGameMap().getWidth() == 32);
+        require(state.getGameMap().getHeight() == 32);
+        require(state.getGameMap().getAllHexes().size() == 1_024);
+    }
+
+    private static void customMapSettingsDriveDimensionsAndFeatureScaling() {
+        MapGenerationSettings settings = new MapGenerationSettings(24, 30);
+        GameState state = new GameInitializer(() -> 38L, settings).setupNewGame();
+
+        require(state.getGameMap().getWidth() == 24);
+        require(state.getGameMap().getHeight() == 30);
+        require(settings.area() == 720);
+        require(settings.scaleFeatureCount(4) == 7);
+        require(settings.scaleFeatureCount(3) == 5);
+        requireThrows(() -> new MapGenerationSettings(11, 32));
+        requireThrows(() -> new MapGenerationSettings(32, 65));
     }
 
     private static void sameOwnerUnitsShareAHexAndRejectForeignUnits() {

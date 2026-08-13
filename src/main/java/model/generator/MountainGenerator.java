@@ -11,9 +11,11 @@ import java.util.Objects;
 
 public final class MountainGenerator implements TerrainPopulator {
     private final RandomSource randomSource;
+    private final MapGenerationSettings settings;
 
-    public MountainGenerator(RandomSource randomSource) {
+    public MountainGenerator(RandomSource randomSource, MapGenerationSettings settings) {
         this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
+        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     @Override
@@ -41,7 +43,7 @@ public final class MountainGenerator implements TerrainPopulator {
     }
 
     private void spawnWildMountainRanges(Hex[][] map) {
-        int numberOfRanges = 3;
+        int numberOfRanges = settings.scaleFeatureCount(3);
         int targetSize = 6;
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
