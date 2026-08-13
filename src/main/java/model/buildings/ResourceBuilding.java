@@ -1,8 +1,10 @@
-import model.buildings.Building;
+package model.buildings;
+
 import model.resources.ResourceType;
 
 import java.io.Serial;
 
+/** Shared production algorithm for buildings that extract a finite hex resource. */
 public abstract class ResourceBuilding extends Building {
     @Serial
     private static final long serialVersionUID = 1L;

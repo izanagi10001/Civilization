@@ -1,0 +1,11 @@
+.gradle/
+.gradle-user-home/
+build/
+out/
+.idea/
+*.iml
+*.log
+*.tmp
+savegame.dat
+*.save
+src/All_Java_Codes.txt

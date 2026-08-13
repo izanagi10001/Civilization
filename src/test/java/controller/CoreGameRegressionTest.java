@@ -1,0 +1,125 @@
+package controller;
+
+import controller.movement.MovementController;
+import controller.production.ProductionController;
+import controller.unit.BuilderController;
+import controller.unit.WorkerController;
+import model.buildings.BuildingType;
+import model.buildings.Farm;
+import model.buildings.TownHall;
+import model.game.GameState;
+import model.map.GameMap;
+import model.map.Hex;
+import model.map.TerrainType;
+import model.resources.ResourceType;
+import model.resources.Treasury;
+import model.technology.TechnologyManager;
+import model.units.Builder;
+import model.units.Explorer;
+import model.units.UnitType;
+import model.units.Worker;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import util.GameSaveManager;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CoreGameRegressionTest {
+    @Test
+    void constructingBuildingIsAtomicAndChargesResources() {
+        Hex hex = hex(0, 0, TerrainType.GRASSLAND, ResourceType.FOOD);
+        hex.setInsideBorder(true);
+        Builder builder = new Builder(hex);
+        Treasury treasury = new Treasury(100);
+        treasury.addResource(ResourceType.WOOD, 20);
+
+        boolean built = new BuilderController().constructBuilding(
+                builder, BuildingType.FARM, treasury, new TechnologyManager(), 1);
+
+        assertTrue(built);
+        assertInstanceOf(Farm.class, hex.getBuilding());
+        assertEquals(10, treasury.getAmount(ResourceType.WOOD));
+        assertEquals(2, builder.getCharges());
+        assertEquals(1, builder.getActionPoints());
+    }
+
+    @Test
+    void endTurnCollectsBuildingYieldAndPaysUpkeep() {
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex farmHex = hex(0, 1, TerrainType.GRASSLAND, ResourceType.FOOD);
+        GameMap map = new GameMap(new Hex[][]{{townHex, farmHex}});
+        TownHall townHall = new TownHall(100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        Farm farm = new Farm();
+        assertTrue(farm.placeOn(farmHex));
+        Worker worker = new Worker(farmHex);
+        assertTrue(new WorkerController().stationWorker(worker, 1));
+        townHall.getTreasury().addResource(ResourceType.WOOD, 50);
+        GameState state = new GameState(map, townHall, List.of(worker));
+
+        new TurnController(state).endTurn();
+
+        assertEquals(3, townHall.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(50, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, farm.getLastTurnYield());
+        assertEquals(0, worker.getActionPoints());
+    }
+
+    @Test
+    void exactFoodPaymentDoesNotApplyStarvationPenalty() {
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex unitHex = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
+        TownHall townHall = new TownHall(100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        Explorer explorer = new Explorer(unitHex);
+        GameState state = new GameState(map, townHall, List.of(explorer));
+
+        new TurnController(state).endTurn();
+
+        assertEquals(explorer.getMaxActionPoints(), explorer.getActionPoints());
+        assertEquals(0, townHall.getTreasury().getAmount(ResourceType.FOOD));
+    }
+
+    @Test
+    void movementUsesWholePathCostAndConsistentNeighbors() {
+        Hex first = hex(0, 0, TerrainType.PLAINS, null);
+        Hex middle = hex(0, 1, TerrainType.PLAINS, null);
+        Hex last = hex(0, 2, TerrainType.PLAINS, null);
+        first.setDiscovered(true);
+        middle.setDiscovered(true);
+        last.setDiscovered(true);
+        GameMap map = new GameMap(new Hex[][]{{first, middle, last}});
+        Builder builder = new Builder(first);
+
+        assertTrue(new MovementController(map).moveUnit(builder, last));
+        assertEquals(0, builder.getActionPoints());
+        assertNull(first.getUnit());
+        assertSame(builder, last.getUnit());
+    }
+
+    @Test
+    void saveWorksWhileProductionQueueIsNotEmpty(@TempDir Path tempDirectory) {
+        GameState state = new GameInitializer().setupNewGame();
+        assertTrue(new ProductionController(state).queueUnit(UnitType.WORKER));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("save.dat"));
+
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+
+        assertNotNull(loaded.getPlayerTownHall().getUnitQueue().getCurrentTask());
+        assertEquals(UnitType.WORKER.name(), loaded.getPlayerTownHall().getUnitQueue().getCurrentTask().getName());
+    }
+
+    private static Hex hex(int row, int column, TerrainType terrain, ResourceType resource) {
+        return new Hex(row, column, 500, terrain, resource);
+    }
+}
