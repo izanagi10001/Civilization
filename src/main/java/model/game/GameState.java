@@ -65,6 +65,18 @@ public final class GameState implements Serializable {
         return Collections.unmodifiableList(activeUnits);
     }
 
+    public List<Unit> getUnitsOwnedBy(OwnerId ownerId) {
+        OwnerId targetOwnerId = Objects.requireNonNull(ownerId, "ownerId");
+        return activeUnits.stream()
+                .filter(Unit::isAlive)
+                .filter(unit -> unit.isOwnedBy(targetOwnerId))
+                .toList();
+    }
+
+    public List<Unit> getPlayerUnits() {
+        return getUnitsOwnedBy(playerId);
+    }
+
     public int getCurrentTurn() {
         return currentTurn;
     }

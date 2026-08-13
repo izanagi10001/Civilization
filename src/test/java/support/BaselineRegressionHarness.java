@@ -4,6 +4,11 @@ import controller.GameInitializer;
 import controller.TurnController;
 import controller.movement.MovementController;
 import controller.production.ProductionController;
+import controller.turn.TurnContext;
+import controller.turn.TurnEventBus;
+import controller.turn.TurnPhase;
+import controller.turn.TurnPhaseExecutionException;
+import controller.turn.TurnSubscription;
 import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
@@ -30,8 +35,10 @@ import util.GameSaveManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class BaselineRegressionHarness {
     private BaselineRegressionHarness() {
@@ -43,6 +50,10 @@ public final class BaselineRegressionHarness {
         constructingBuildingChargesResources();
         endTurnCollectsYieldAndPaysUpkeep();
         exactFoodPaymentAvoidsStarvation();
+        turnPhasesRunOnceInDocumentedOrder();
+        turnEventListenersUseStablePriorityAndCanUnsubscribe();
+        failedTurnPhaseStopsLaterPhasesAndPreventsAdvanceAndAutosave();
+        playerTurnSystemsDoNotConsumeOrProduceForForeignEntities();
         movementUsesWholePathCost();
         identityIsUniqueAndOwnershipPropagates();
         producedUnitInheritsTheTownHallOwner();
@@ -57,7 +68,7 @@ public final class BaselineRegressionHarness {
         savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 19 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 23 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -130,6 +141,95 @@ public final class BaselineRegressionHarness {
 
         require(explorer.getActionPoints() == explorer.getMaxActionPoints());
         require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 0);
+    }
+
+    private static void turnPhasesRunOnceInDocumentedOrder() {
+        GameState state = new GameInitializer().setupNewGame(21L);
+        TurnController controller = new TurnController(state);
+        List<TurnPhase> observedPhases = new ArrayList<>();
+
+        for (TurnPhase phase : TurnPhase.values()) {
+            controller.getEventBus().subscribe(phase, 1_000, context -> {
+                require(context.state() == state);
+                require(context.endingTurn() == 1);
+                require(context.upcomingTurn() == 2);
+                observedPhases.add(phase);
+            });
+        }
+
+        controller.endTurn();
+        require(observedPhases.equals(List.of(TurnPhase.values())));
+        require(state.getCurrentTurn() == 2);
+    }
+
+    private static void turnEventListenersUseStablePriorityAndCanUnsubscribe() {
+        GameState state = new GameInitializer().setupNewGame(22L);
+        TurnContext context = new TurnContext(state, state.getCurrentTurn());
+        TurnEventBus eventBus = new TurnEventBus();
+        List<String> calls = new ArrayList<>();
+
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, 10, ignored -> calls.add("last"));
+        TurnSubscription removable = eventBus.subscribe(
+                TurnPhase.PROCESS_TRIBES, 0, ignored -> calls.add("middle-first"));
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, 0, ignored -> calls.add("middle-second"));
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, -10, ignored -> calls.add("first"));
+
+        eventBus.publish(TurnPhase.PROCESS_TRIBES, context);
+        require(calls.equals(List.of("first", "middle-first", "middle-second", "last")));
+
+        removable.unsubscribe();
+        calls.clear();
+        eventBus.publish(TurnPhase.PROCESS_TRIBES, context);
+        require(calls.equals(List.of("first", "middle-second", "last")));
+    }
+
+    private static void failedTurnPhaseStopsLaterPhasesAndPreventsAdvanceAndAutosave() {
+        GameState state = new GameInitializer().setupNewGame(23L);
+        TurnController controller = new TurnController(state);
+        AtomicBoolean autosaveReached = new AtomicBoolean();
+        controller.getEventBus().subscribe(TurnPhase.UPDATE_HAPPINESS,
+                context -> {
+                    throw new IllegalStateException("Happiness failure");
+                });
+        controller.getEventBus().subscribe(TurnPhase.AUTOSAVE,
+                context -> autosaveReached.set(true));
+
+        try {
+            controller.endTurn();
+            throw new AssertionError("Expected TurnPhaseExecutionException");
+        } catch (TurnPhaseExecutionException failure) {
+            require(failure.getPhase() == TurnPhase.UPDATE_HAPPINESS);
+            require(failure.getEndingTurn() == 1);
+            require(failure.getCause() instanceof IllegalStateException);
+        }
+
+        require(state.getCurrentTurn() == 1);
+        require(!autosaveReached.get());
+    }
+
+    private static void playerTurnSystemsDoNotConsumeOrProduceForForeignEntities() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId foreignOwnerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex foreignFarmHex = hex(0, 1, TerrainType.GRASSLAND, ResourceType.FOOD);
+        GameMap map = new GameMap(new Hex[][]{{townHex, foreignFarmHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        require(townHall.placeOn(townHex));
+        Farm foreignFarm = new Farm(foreignOwnerId);
+        require(foreignFarm.placeOn(foreignFarmHex));
+        Worker foreignWorker = new Worker(foreignOwnerId, foreignFarmHex);
+        require(new WorkerController().stationWorker(foreignWorker, 1));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(24L),
+                townHall, List.of(foreignWorker));
+
+        new TurnController(state).endTurn();
+
+        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 1);
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 1);
+        require(foreignFarm.getLastTurnYield() == 0);
+        require(foreignWorker.getActionPoints() == 1);
+        require(state.getPlayerUnits().isEmpty());
+        require(state.getUnitsOwnedBy(foreignOwnerId).equals(List.of(foreignWorker)));
     }
 
     private static void movementUsesWholePathCost() {

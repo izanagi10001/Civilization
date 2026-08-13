@@ -1,9 +1,9 @@
 package view.ui;
 
 import controller.TurnController;
+import controller.turn.TurnPhaseExecutionException;
 import model.game.GameState;
 import model.resources.ResourceType;
-import util.GameSaveManager;
 import view.MainFrame;
 import view.assets.AssetManager;
 
@@ -59,9 +59,18 @@ public class HUDPanel extends JPanel {
 
         CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 65);
         endTurnBtn.addActionListener(e -> {
-            turnController.endTurn();
-            refreshHUD();
-            this.onTurnEnded.run();
+            try {
+                turnController.endTurn();
+                refreshHUD();
+                this.onTurnEnded.run();
+            } catch (TurnPhaseExecutionException failure) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        failure.getMessage(),
+                        "Turn processing failed",
+                        JOptionPane.ERROR_MESSAGE
+                );
+            }
         });
 
         btnPanel.add(systemBtn);
@@ -108,7 +117,7 @@ public class HUDPanel extends JPanel {
 
     public void refreshHUD() {
         turnLabel.setText("Turn: " + gameState.getCurrentTurn());
-        int currentUnits = gameState.getActiveUnits().size();
+        int currentUnits = gameState.getPlayerUnits().size();
         int maxCap = gameState.getPlayerTownHall().getBaseUnitCap();
         unitLabel.setText("Units: " + currentUnits + " / " + maxCap);
         var treasury = gameState.getPlayerTownHall().getTreasury();

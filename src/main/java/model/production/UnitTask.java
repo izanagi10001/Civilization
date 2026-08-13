@@ -22,7 +22,7 @@ public class UnitTask extends ProductionTask {
 
     @Override
     public boolean onCompletion(GameState state) {
-        if (state.getActiveUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) return false;
+        if (state.getPlayerUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) return false;
         Unit newUnit = unitType.create(state.getPlayerTownHall().getOwnerId(), null);
         Hex spawnHex = findAvailableSpawnHex(
                 state.getPlayerTownHall().getCurrentHex(), state.getGameMap(), newUnit);

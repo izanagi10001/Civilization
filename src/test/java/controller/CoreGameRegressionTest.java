@@ -2,6 +2,11 @@ package controller;
 
 import controller.movement.MovementController;
 import controller.production.ProductionController;
+import controller.turn.TurnContext;
+import controller.turn.TurnEventBus;
+import controller.turn.TurnPhase;
+import controller.turn.TurnPhaseExecutionException;
+import controller.turn.TurnSubscription;
 import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
@@ -28,7 +33,9 @@ import org.junit.jupiter.api.io.TempDir;
 import util.GameSaveManager;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -98,6 +105,97 @@ class CoreGameRegressionTest {
 
         assertEquals(explorer.getMaxActionPoints(), explorer.getActionPoints());
         assertEquals(0, townHall.getTreasury().getAmount(ResourceType.FOOD));
+    }
+
+    @Test
+    void turnPhasesRunOnceInDocumentedOrder() {
+        GameState state = new GameInitializer().setupNewGame(21L);
+        TurnController controller = new TurnController(state);
+        List<TurnPhase> observedPhases = new ArrayList<>();
+
+        for (TurnPhase phase : TurnPhase.values()) {
+            controller.getEventBus().subscribe(phase, 1_000, context -> {
+                assertSame(state, context.state());
+                assertEquals(1, context.endingTurn());
+                assertEquals(2, context.upcomingTurn());
+                observedPhases.add(phase);
+            });
+        }
+
+        controller.endTurn();
+
+        assertEquals(List.of(TurnPhase.values()), observedPhases);
+        assertEquals(2, state.getCurrentTurn());
+    }
+
+    @Test
+    void turnEventListenersUseStablePriorityAndCanUnsubscribe() {
+        GameState state = new GameInitializer().setupNewGame(22L);
+        TurnContext context = new TurnContext(state, state.getCurrentTurn());
+        TurnEventBus eventBus = new TurnEventBus();
+        List<String> calls = new ArrayList<>();
+
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, 10, ignored -> calls.add("last"));
+        TurnSubscription removable = eventBus.subscribe(
+                TurnPhase.PROCESS_TRIBES, 0, ignored -> calls.add("middle-first"));
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, 0, ignored -> calls.add("middle-second"));
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, -10, ignored -> calls.add("first"));
+
+        eventBus.publish(TurnPhase.PROCESS_TRIBES, context);
+        assertEquals(List.of("first", "middle-first", "middle-second", "last"), calls);
+
+        removable.unsubscribe();
+        calls.clear();
+        eventBus.publish(TurnPhase.PROCESS_TRIBES, context);
+        assertEquals(List.of("first", "middle-second", "last"), calls);
+    }
+
+    @Test
+    void failedTurnPhaseStopsLaterPhasesAndPreventsAdvanceAndAutosave() {
+        GameState state = new GameInitializer().setupNewGame(23L);
+        TurnController controller = new TurnController(state);
+        AtomicBoolean autosaveReached = new AtomicBoolean();
+        controller.getEventBus().subscribe(TurnPhase.UPDATE_HAPPINESS,
+                context -> {
+                    throw new IllegalStateException("Happiness failure");
+                });
+        controller.getEventBus().subscribe(TurnPhase.AUTOSAVE,
+                context -> autosaveReached.set(true));
+
+        TurnPhaseExecutionException failure = assertThrows(
+                TurnPhaseExecutionException.class, controller::endTurn);
+
+        assertEquals(TurnPhase.UPDATE_HAPPINESS, failure.getPhase());
+        assertEquals(1, failure.getEndingTurn());
+        assertInstanceOf(IllegalStateException.class, failure.getCause());
+        assertEquals(1, state.getCurrentTurn());
+        assertFalse(autosaveReached.get());
+    }
+
+    @Test
+    void playerTurnSystemsDoNotConsumeOrProduceForForeignEntities() {
+        OwnerId playerId = OwnerId.create();
+        OwnerId foreignOwnerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex foreignFarmHex = hex(0, 1, TerrainType.GRASSLAND, ResourceType.FOOD);
+        GameMap map = new GameMap(new Hex[][]{{townHex, foreignFarmHex}});
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        Farm foreignFarm = new Farm(foreignOwnerId);
+        assertTrue(foreignFarm.placeOn(foreignFarmHex));
+        Worker foreignWorker = new Worker(foreignOwnerId, foreignFarmHex);
+        assertTrue(new WorkerController().stationWorker(foreignWorker, 1));
+        GameState state = new GameState(map, playerId, new DeterministicRandom(24L),
+                townHall, List.of(foreignWorker));
+
+        new TurnController(state).endTurn();
+
+        assertEquals(1, townHall.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(1, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(0, foreignFarm.getLastTurnYield());
+        assertEquals(1, foreignWorker.getActionPoints());
+        assertEquals(List.of(), state.getPlayerUnits());
+        assertEquals(List.of(foreignWorker), state.getUnitsOwnedBy(foreignOwnerId));
     }
 
     @Test

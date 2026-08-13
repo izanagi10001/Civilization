@@ -1,58 +1,39 @@
 package controller;
-import model.buildings.Building;
-import model.buildings.TownHall;
-import model.game.GameState;
-import model.map.Hex;
-import model.resources.ResourceType;
-import model.resources.Treasury;
-import model.units.Unit;
-import java.util.List;
 
-public class TurnController {
+import controller.turn.TurnContext;
+import controller.turn.TurnEventBus;
+import controller.turn.TurnEventBusFactory;
+import controller.turn.TurnPhase;
+import controller.turn.TurnPhaseExecutionException;
+import model.game.GameState;
+
+import java.util.Objects;
+
+public final class TurnController {
     private final GameState state;
+    private final TurnEventBus eventBus;
 
     public TurnController(GameState state) {
-        this.state = state;
+        this(state, TurnEventBusFactory.createDefault());
+    }
+
+    public TurnController(GameState state, TurnEventBus eventBus) {
+        this.state = Objects.requireNonNull(state, "state");
+        this.eventBus = Objects.requireNonNull(eventBus, "eventBus");
     }
 
     public void endTurn() {
-        state.purgeDeadUnits();
-        List<Unit> units = state.getActiveUnits();
-        TownHall townHall = state.getPlayerTownHall();
-        Treasury treasury = townHall.getTreasury();
-
-        for (Unit u : units) u.resetActionPoints();
-
-        for (Hex hex : state.getGameMap().getAllHexes()) {
-            processBuilding(hex.getBuilding(), treasury);
+        TurnContext context = new TurnContext(state, state.getCurrentTurn());
+        for (TurnPhase phase : TurnPhase.values()) {
+            try {
+                eventBus.publish(phase, context);
+            } catch (RuntimeException cause) {
+                throw new TurnPhaseExecutionException(phase, context.endingTurn(), cause);
+            }
         }
-
-        townHall.progressProduction(state);
-
-        int requiredFood = state.getActiveUnits().stream().mapToInt(Unit::getFoodUpkeep).sum();
-        int availableFood = treasury.getAmount(ResourceType.FOOD);
-        treasury.consumeResource(ResourceType.FOOD, Math.min(availableFood, requiredFood));
-        if (availableFood < requiredFood) {
-            for (Unit u : units) u.applyStarvationPenalty();
-        }
-
-        state.purgeDeadUnits();
-        state.advanceTurn();
     }
 
-    private void processBuilding(Building building, Treasury treasury) {
-        if (building == null || !building.isActive()) return;
-
-        if (building.getUpkeepCost() > 0
-                && !treasury.consumeResource(building.getUpkeepResourceType(), building.getUpkeepCost())) {
-            building.handleMissedUpkeep();
-            return;
-        }
-
-        building.resetMissedUpkeep();
-        int produced = building.produceResources();
-        if (produced > 0 && building.getProducedResourceType() != null) {
-            treasury.addResource(building.getProducedResourceType(), produced);
-        }
+    public TurnEventBus getEventBus() {
+        return eventBus;
     }
 }
