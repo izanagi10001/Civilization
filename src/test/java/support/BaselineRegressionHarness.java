@@ -13,7 +13,10 @@ import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
+import model.map.HexEdge;
+import model.map.Road;
 import model.map.TerrainType;
+import model.map.Wall;
 import model.resources.Inventory;
 import model.resources.ResourceType;
 import model.resources.Treasury;
@@ -48,9 +51,13 @@ public final class BaselineRegressionHarness {
         sameOwnerUnitsShareAHexAndRejectForeignUnits();
         movementTransfersOnlyTheSelectedUnitBetweenStacks();
         removingAUnitDetachesOnlyThatUnitFromItsStack();
+        mapCreatesOneSymmetricEdgeForEachAdjacentPair();
+        riverAndRoadConnectionChangeMovementCost();
+        wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed();
+        savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 15 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 19 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -258,6 +265,102 @@ public final class BaselineRegressionHarness {
         require(!hex.containsUnit(removedBuilder));
         require(hex.containsUnit(remainingWorker));
         require(state.getActiveUnits().equals(List.of(remainingWorker)));
+    }
+
+    private static void mapCreatesOneSymmetricEdgeForEachAdjacentPair() {
+        Hex first = hex(0, 0, TerrainType.PLAINS, null);
+        Hex second = hex(0, 1, TerrainType.PLAINS, null);
+        Hex third = hex(0, 2, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{first, second, third}});
+        HexEdge forward = map.getEdge(first, second).orElseThrow();
+        HexEdge reverse = map.getEdge(second, first).orElseThrow();
+
+        require(forward == reverse);
+        require(map.getEdges().size() == 2);
+        require(map.getEdge(first, third).isEmpty());
+        requireThrows(() -> new GameMap(new Hex[][]{{hex(1, 0, TerrainType.PLAINS, null)}}));
+    }
+
+    private static void riverAndRoadConnectionChangeMovementCost() {
+        OwnerId ownerId = OwnerId.create();
+        Hex plains = hex(0, 0, TerrainType.PLAINS, null);
+        Hex forest = hex(0, 1, TerrainType.FOREST, null);
+        plains.setDiscovered(true);
+        forest.setDiscovered(true);
+        GameMap map = new GameMap(new Hex[][]{{plains, forest}});
+        HexEdge edge = map.getEdge(plains, forest).orElseThrow();
+        edge.setRiver(true);
+        Explorer explorer = new Explorer(ownerId, plains);
+
+        require(map.getMovementCost(plains, forest) == 3);
+        require(new MovementController(map).moveUnit(explorer, forest));
+        require(explorer.getActionPoints() == 1);
+
+        Road plainsRoad = new Road(ownerId);
+        Road forestRoad = new Road(ownerId);
+        require(plainsRoad.placeOn(plains));
+        require(map.getMovementCost(plains, forest) == 3);
+        require(forestRoad.placeOn(forest));
+        require(map.getMovementCost(plains, forest) == 1);
+    }
+
+    private static void wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed() {
+        OwnerId ownerId = OwnerId.create();
+        Hex outside = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defended = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{outside, defended}});
+        HexEdge edge = map.getEdge(outside, defended).orElseThrow();
+        Wall wall = new Wall(ownerId, 60);
+
+        require(edge.placeWall(wall, defended));
+        require(edge.getDefenseBonus(defended, ownerId) == Wall.DEFENSE_BONUS);
+        require(edge.getDefenseBonus(outside, ownerId) == 0);
+        require(edge.getDefenseBonus(defended, OwnerId.create()) == 0);
+        wall.applyDamage(60);
+        require(!wall.isActive());
+        require(wall.getCurrentEdge() == null);
+        require(edge.getWall().isEmpty());
+    }
+
+    private static void savePreservesRoadRiverWallAndMapObjectLinks() throws Exception {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex unitHex = hex(0, 1, TerrainType.FOREST, null);
+        GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(townHex));
+        Builder builder = new Builder(ownerId, unitHex);
+        Road townRoad = new Road(ownerId);
+        Road unitRoad = new Road(ownerId);
+        require(townRoad.placeOn(townHex));
+        require(unitRoad.placeOn(unitHex));
+        HexEdge edge = map.getEdge(townHex, unitHex).orElseThrow();
+        edge.setRiver(true);
+        Wall wall = new Wall(ownerId);
+        require(edge.placeWall(wall, townHex));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(12L),
+                townHall, List.of(builder));
+        Path saveFile = Files.createTempFile("civilization6-edge-", ".dat");
+        try {
+            GameSaveManager saveManager = new GameSaveManager(saveFile);
+            require(saveManager.save(state));
+            GameState loaded = saveManager.load().orElseThrow();
+            Hex loadedTownHex = loaded.getGameMap().getHex(0, 0);
+            Hex loadedUnitHex = loaded.getGameMap().getHex(0, 1);
+            HexEdge loadedEdge = loaded.getGameMap().getEdge(loadedTownHex, loadedUnitHex).orElseThrow();
+            Wall loadedWall = loadedEdge.getWall().orElseThrow();
+
+            require(loadedEdge == loaded.getGameMap().getEdge(loadedUnitHex, loadedTownHex).orElseThrow());
+            require(loadedEdge.hasRiver());
+            require(townRoad.getId().equals(loadedTownHex.getRoad().orElseThrow().getId()));
+            require(unitRoad.getId().equals(loadedUnitHex.getRoad().orElseThrow().getId()));
+            require(loadedTownHex == loadedTownHex.getRoad().orElseThrow().getCurrentHex());
+            require(wall.getId().equals(loadedWall.getId()));
+            require(loadedEdge == loadedWall.getCurrentEdge());
+            require(loadedTownHex == loadedWall.getProtectedHex());
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
     }
 
     private static void savePreservesUnitStacksAndHexLinks() throws Exception {

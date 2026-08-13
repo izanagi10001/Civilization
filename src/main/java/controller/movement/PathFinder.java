@@ -4,7 +4,11 @@ import model.map.Hex;
 import model.map.HexUtils;
 import model.units.Explorer;
 import model.units.Unit;
-import java.util.*;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.PriorityQueue;
 
 public final class PathFinder {
     private PathFinder() {
@@ -18,24 +22,27 @@ public final class PathFinder {
         }
         Hex startHex = unit.getCurrentHex();
         boolean isExplorer = unit instanceof Explorer;
-        PriorityQueue<Node> f = new PriorityQueue<>(Comparator.comparingInt(n -> n.c));
-        f.add(new Node(startHex, 0));
+        PriorityQueue<Node> frontier = new PriorityQueue<>(Comparator.comparingInt(Node::cost));
+        frontier.add(new Node(startHex, 0));
         cost.put(startHex, 0);
-        while (!f.isEmpty()) {
-            Node curr = f.poll();
-            if (curr.c > cost.getOrDefault(curr.h, Integer.MAX_VALUE)) continue;
-            for (Hex n : HexUtils.getNeighbors(curr.h.getRow(), curr.h.getCol(), gameMap.getGrid())) {
-                if (!n.isDiscovered() && !isExplorer) continue;
-                if (n != startHex && !n.canAcceptUnit(unit)) continue;
-                int c = curr.c + n.getTerrainType().getMovementCost();
-                if (c <= unit.getActionPoints() && (!cost.containsKey(n) || c < cost.get(n))) {
-                    cost.put(n, c);
-                    f.add(new Node(n, c));
+        while (!frontier.isEmpty()) {
+            Node current = frontier.poll();
+            if (current.cost() > cost.getOrDefault(current.hex(), Integer.MAX_VALUE)) continue;
+            for (Hex neighbor : HexUtils.getNeighbors(
+                    current.hex().getRow(), current.hex().getCol(), gameMap.getGrid())) {
+                if (!neighbor.isDiscovered() && !isExplorer) continue;
+                if (neighbor != startHex && !neighbor.canAcceptUnit(unit)) continue;
+                int nextCost = current.cost() + gameMap.getMovementCost(current.hex(), neighbor);
+                if (nextCost <= unit.getActionPoints()
+                        && (!cost.containsKey(neighbor) || nextCost < cost.get(neighbor))) {
+                    cost.put(neighbor, nextCost);
+                    frontier.add(new Node(neighbor, nextCost));
                 }
             }
         }
         return cost;
     }
-    private record Node(Hex h, int c) {
+
+    private record Node(Hex hex, int cost) {
     }
 }

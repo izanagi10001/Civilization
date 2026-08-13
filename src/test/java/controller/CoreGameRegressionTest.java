@@ -11,7 +11,10 @@ import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
+import model.map.HexEdge;
+import model.map.Road;
 import model.map.TerrainType;
+import model.map.Wall;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.random.DeterministicRandom;
@@ -33,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CoreGameRegressionTest {
@@ -237,6 +241,106 @@ class CoreGameRegressionTest {
         assertFalse(hex.containsUnit(removedBuilder));
         assertTrue(hex.containsUnit(remainingWorker));
         assertEquals(List.of(remainingWorker), state.getActiveUnits());
+    }
+
+    @Test
+    void mapCreatesOneSymmetricEdgeForEachAdjacentPair() {
+        Hex first = hex(0, 0, TerrainType.PLAINS, null);
+        Hex second = hex(0, 1, TerrainType.PLAINS, null);
+        Hex third = hex(0, 2, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{first, second, third}});
+
+        HexEdge forward = map.getEdge(first, second).orElseThrow();
+        HexEdge reverse = map.getEdge(second, first).orElseThrow();
+
+        assertSame(forward, reverse);
+        assertEquals(2, map.getEdges().size());
+        assertTrue(map.getEdge(first, third).isEmpty());
+        assertThrows(IllegalArgumentException.class,
+                () -> new GameMap(new Hex[][]{{hex(1, 0, TerrainType.PLAINS, null)}}));
+    }
+
+    @Test
+    void riverAndRoadConnectionChangeMovementCost() {
+        OwnerId ownerId = OwnerId.create();
+        Hex plains = hex(0, 0, TerrainType.PLAINS, null);
+        Hex forest = hex(0, 1, TerrainType.FOREST, null);
+        plains.setDiscovered(true);
+        forest.setDiscovered(true);
+        GameMap map = new GameMap(new Hex[][]{{plains, forest}});
+        HexEdge edge = map.getEdge(plains, forest).orElseThrow();
+        edge.setRiver(true);
+        Explorer explorer = new Explorer(ownerId, plains);
+
+        assertEquals(3, map.getMovementCost(plains, forest));
+        assertTrue(new MovementController(map).moveUnit(explorer, forest));
+        assertEquals(1, explorer.getActionPoints());
+
+        Road plainsRoad = new Road(ownerId);
+        Road forestRoad = new Road(ownerId);
+        assertTrue(plainsRoad.placeOn(plains));
+        assertEquals(3, map.getMovementCost(plains, forest));
+        assertTrue(forestRoad.placeOn(forest));
+        assertEquals(1, map.getMovementCost(plains, forest));
+    }
+
+    @Test
+    void wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed() {
+        OwnerId ownerId = OwnerId.create();
+        Hex outside = hex(0, 0, TerrainType.PLAINS, null);
+        Hex defended = hex(0, 1, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{outside, defended}});
+        HexEdge edge = map.getEdge(outside, defended).orElseThrow();
+        Wall wall = new Wall(ownerId, 60);
+
+        assertTrue(edge.placeWall(wall, defended));
+        assertEquals(Wall.DEFENSE_BONUS, edge.getDefenseBonus(defended, ownerId));
+        assertEquals(0, edge.getDefenseBonus(outside, ownerId));
+        assertEquals(0, edge.getDefenseBonus(defended, OwnerId.create()));
+
+        wall.applyDamage(60);
+
+        assertFalse(wall.isActive());
+        assertNull(wall.getCurrentEdge());
+        assertTrue(edge.getWall().isEmpty());
+    }
+
+    @Test
+    void savePreservesRoadRiverWallAndMapObjectLinks(@TempDir Path tempDirectory) {
+        OwnerId ownerId = OwnerId.create();
+        Hex townHex = hex(0, 0, TerrainType.PLAINS, null);
+        Hex unitHex = hex(0, 1, TerrainType.FOREST, null);
+        GameMap map = new GameMap(new Hex[][]{{townHex, unitHex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(townHex));
+        Builder builder = new Builder(ownerId, unitHex);
+        Road townRoad = new Road(ownerId);
+        Road unitRoad = new Road(ownerId);
+        assertTrue(townRoad.placeOn(townHex));
+        assertTrue(unitRoad.placeOn(unitHex));
+        HexEdge edge = map.getEdge(townHex, unitHex).orElseThrow();
+        edge.setRiver(true);
+        Wall wall = new Wall(ownerId);
+        assertTrue(edge.placeWall(wall, townHex));
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(12L),
+                townHall, List.of(builder));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("edge-save.dat"));
+
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+        Hex loadedTownHex = loaded.getGameMap().getHex(0, 0);
+        Hex loadedUnitHex = loaded.getGameMap().getHex(0, 1);
+        HexEdge loadedEdge = loaded.getGameMap().getEdge(loadedTownHex, loadedUnitHex).orElseThrow();
+        Wall loadedWall = loadedEdge.getWall().orElseThrow();
+
+        assertSame(loadedEdge, loaded.getGameMap().getEdge(loadedUnitHex, loadedTownHex).orElseThrow());
+        assertTrue(loadedEdge.hasRiver());
+        assertEquals(townRoad.getId(), loadedTownHex.getRoad().orElseThrow().getId());
+        assertEquals(unitRoad.getId(), loadedUnitHex.getRoad().orElseThrow().getId());
+        assertSame(loadedTownHex, loadedTownHex.getRoad().orElseThrow().getCurrentHex());
+        assertEquals(wall.getId(), loadedWall.getId());
+        assertSame(loadedEdge, loadedWall.getCurrentEdge());
+        assertSame(loadedTownHex, loadedWall.getProtectedHex());
     }
 
     @Test

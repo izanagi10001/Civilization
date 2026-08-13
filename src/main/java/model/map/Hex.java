@@ -14,7 +14,7 @@ import java.util.Optional;
 
 public final class Hex implements Serializable {
     @Serial
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
 
     private final int row;
     private final int col;
@@ -25,6 +25,7 @@ public final class Hex implements Serializable {
     private ResourceType resourceType;
     private final UnitStack unitStack;
     private Building building;
+    private Road road;
 
     public Hex(int row, int col, double resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
         if (row < 0 || col < 0 || resourceCapacity < 0) {
@@ -73,4 +74,18 @@ public final class Hex implements Serializable {
     public boolean hasUnits() { return !unitStack.isEmpty(); }
     public Building getBuilding() { return building; }
     public void setBuilding(Building building) { this.building = building; }
+    public boolean hasRoad() { return road != null && road.isActive(); }
+    public Optional<Road> getRoad() { return Optional.ofNullable(road); }
+
+    boolean attachRoad(Road candidate) {
+        if (road != null || candidate == null || !candidate.canPlaceOn(this)) return false;
+        road = candidate;
+        return true;
+    }
+
+    boolean detachRoad(Road candidate) {
+        if (road != candidate) return false;
+        road = null;
+        return true;
+    }
 }
