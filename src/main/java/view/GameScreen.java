@@ -38,6 +38,7 @@ public final class GameScreen extends JLayeredPane {
     private final BorderExpanderController borderExpanderController;
 
     private Hex selectedHex;
+    private Unit selectedUnit;
     private Unit draggingUnit;
 
     public GameScreen(GameState state, MainFrame mainFrame) {
@@ -91,16 +92,15 @@ public final class GameScreen extends JLayeredPane {
         if (!SwingUtilities.isLeftMouseButton(event) || mapPanel.isAnimating()) return;
         Hex hex = mapPanel.getHexAtScreen(event.getX(), event.getY());
         if (hex == null) return;
-        if (hex.getUnit() == null || !hex.getUnit().isAlive()) {
-            selectHex(hex);
+        selectHex(hex);
+        if (selectedUnit == null || !selectedUnit.isAlive()
+                || selectedUnit instanceof Worker worker && worker.isWorking()) {
             return;
         }
-        selectedHex = hex;
-        draggingUnit = hex.getUnit();
-        mapPanel.setSelection(hex, PathFinder.getReachableHexes(
-                state.getGameMap(), hex, draggingUnit.getActionPoints()));
+        draggingUnit = selectedUnit;
+        mapPanel.setSelection(hex, selectedUnit,
+                PathFinder.getReachableHexes(state.getGameMap(), selectedUnit));
         mapPanel.setDragVisual(draggingUnit, event.getX(), event.getY());
-        refreshUnitPanel(hex);
     }
 
     private void finishUnitDrag(MouseEvent event) {
@@ -111,8 +111,7 @@ public final class GameScreen extends JLayeredPane {
         draggingUnit = null;
         mapPanel.setDragVisual(null, 0, 0);
 
-        if (destination == null || destination == origin || destination.getUnit() != null
-                || !movementController.moveUnit(unit, destination)) {
+        if (destination == null || destination == origin || !movementController.moveUnit(unit, destination)) {
             mapPanel.repaint();
             return;
         }
@@ -130,35 +129,46 @@ public final class GameScreen extends JLayeredPane {
 
     private void selectHex(Hex hex) {
         selectedHex = hex;
-        if (hex.getBuilding() instanceof TownHall) {
-            sideMenu.toggleMenu(true);
-            mapPanel.setSelection(hex, null);
-            unitPanel.updatePanel(state, null, null);
-            return;
+        if (selectedUnit == null || selectedUnit.getCurrentHex() != hex || !selectedUnit.isAlive()) {
+            selectedUnit = hex == null ? null : hex.getFirstUnit().orElse(null);
         }
-        sideMenu.toggleMenu(false);
+        if (hex != null && hex.getBuilding() instanceof TownHall) {
+            sideMenu.toggleMenu(true);
+        } else {
+            sideMenu.toggleMenu(false);
+        }
         refreshUnitPanel(hex);
     }
 
     private void refreshUnitPanel(Hex hex) {
-        if (hex.getUnit() == null) {
-            mapPanel.setSelection(hex, null);
-            unitPanel.updatePanel(state, null, null);
+        if (hex == null || selectedUnit == null || selectedUnit.getCurrentHex() != hex) {
+            selectedUnit = hex == null ? null : hex.getFirstUnit().orElse(null);
+        }
+        if (selectedUnit == null) {
+            mapPanel.setSelection(hex, null, null);
+            unitPanel.updatePanel(state, null, null, null, null);
             return;
         }
-        mapPanel.setSelection(hex, PathFinder.getReachableHexes(
-                state.getGameMap(), hex, hex.getUnit().getActionPoints()));
-        unitPanel.updatePanel(state, hex, command -> handleUnitAction(hex, command));
+        mapPanel.setSelection(hex, selectedUnit,
+                PathFinder.getReachableHexes(state.getGameMap(), selectedUnit));
+        unitPanel.updatePanel(state, hex, selectedUnit, this::selectUnit,
+                command -> handleUnitAction(hex, command));
+    }
+
+    private void selectUnit(Unit unit) {
+        if (unit == null || !unit.isAlive() || unit.getCurrentHex() == null) return;
+        selectedUnit = unit;
+        selectHex(unit.getCurrentHex());
     }
 
     private void handleUnitAction(Hex hex, UnitActionCommand command) {
         switch (command.type()) {
             case BUILD -> buildOn(hex, command.buildingType());
             case STATION_WORKER -> {
-                if (hex.getUnit() instanceof Worker worker) workerController.stationWorker(worker, 1);
+                if (selectedUnit instanceof Worker worker) workerController.stationWorker(worker, 1);
             }
             case RELEASE_WORKER -> {
-                if (hex.getUnit() instanceof Worker worker) workerController.leaveFacility(worker);
+                if (selectedUnit instanceof Worker worker) workerController.leaveFacility(worker);
             }
             case EXPAND_BORDER -> expandBorder(hex);
         }
@@ -168,7 +178,7 @@ public final class GameScreen extends JLayeredPane {
     }
 
     private void buildOn(Hex hex, BuildingType buildingType) {
-        if (!(hex.getUnit() instanceof Builder builder)) return;
+        if (!(selectedUnit instanceof Builder builder) || builder.getCurrentHex() != hex) return;
         boolean built = builderController.constructBuilding(
                 builder,
                 buildingType,
@@ -180,7 +190,7 @@ public final class GameScreen extends JLayeredPane {
     }
 
     private void expandBorder(Hex hex) {
-        if (hex.getUnit() instanceof BorderExpander expander
+        if (selectedUnit instanceof BorderExpander expander && expander.getCurrentHex() == hex
                 && !borderExpanderController.expandBorder(expander, 1)) {
             JOptionPane.showMessageDialog(this, "Wait next Turn!");
         }

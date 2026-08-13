@@ -14,6 +14,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.List;
 
 public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
@@ -22,6 +23,7 @@ public class GameMapPanel extends JPanel {
     private double zoom = 1.0;
     private Point lastMousePosition;
     private Hex selectedHex = null;
+    private Unit selectedUnit = null;
     private Map<Hex, Integer> reachableHexes = new HashMap<>();
     private Unit animatingUnit = null;
     private double animX, animY, stepX, stepY, targetX, targetY;
@@ -48,7 +50,7 @@ public class GameMapPanel extends JPanel {
         };
         addMouseListener(dragController); addMouseMotionListener(dragController); addMouseWheelListener(dragController);
     }
-    public void setSelection(Hex hex, Map<Hex, Integer> reachable) { this.selectedHex = hex; this.reachableHexes = reachable != null ? reachable : new HashMap<>(); repaint(); }
+    public void setSelection(Hex hex, Unit unit, Map<Hex, Integer> reachable) { this.selectedHex = hex; this.selectedUnit = unit; this.reachableHexes = reachable != null ? reachable : new HashMap<>(); repaint(); }
     public Hex getHexAtScreen(int mx, int my) {
         double wX = (mx - getWidth() / 2.0) / zoom + cameraX, wY = (my - getHeight() / 2.0) / zoom + cameraY;
         for (int r = 0; r < gameMap.getGrid().length; r++) for (int c = 0; c < gameMap.getGrid()[0].length; c++) {
@@ -84,7 +86,7 @@ public class GameMapPanel extends JPanel {
             if (!hex.isDiscovered()) {
                 g2d.setColor(new Color(15, 18, 22)); g2d.fillPolygon(poly);
                 g2d.setColor(new Color(25, 28, 35)); g2d.setStroke(new BasicStroke(1.5f)); g2d.drawPolygon(poly);
-                if (reachableHexes.containsKey(hex) && hex.getUnit() == null && draggedUnitVisual != null) {
+                if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) {
                     g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly);
                 }
                 continue;
@@ -100,7 +102,7 @@ public class GameMapPanel extends JPanel {
             if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 200)); g2d.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); }
             g2d.drawPolygon(poly);
             if (hex.getResourceType() != null && hex.getResourceType() != ResourceType.NONE) { BufferedImage resIcon = AssetManager.getAsset("ICON_" + hex.getResourceType().name()); if (resIcon != null) g2d.drawImage(resIcon, cx - 12, (int)(cy - (hexGeometry.getHeight() * 0.45)) + 4, 24, 24, null); }
-            if (reachableHexes.containsKey(hex) && hex.getUnit() == null && draggedUnitVisual != null) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
+            if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
             if (hex == selectedHex) { g2d.setColor(new Color(255, 215, 50, 230)); g2d.setStroke(new BasicStroke(4.5f)); g2d.drawPolygon(poly); }
         }
 
@@ -113,14 +115,45 @@ public class GameMapPanel extends JPanel {
                 if (bImg != null) { if (bK.equals("TOWNHALL")) g2d.drawImage(bImg, cx - 50, cy - 50, 100, 100, null); else g2d.drawImage(bImg, cx - 40, cy - 35, 80, 60, null);
                 } else if (!bK.equals("TOWNHALL")) { g2d.setColor(new Color(150, 80, 40)); g2d.fillRect(cx - 20, cy - 15, 40, 30); g2d.setColor(Color.WHITE); g2d.drawString(bK.substring(0,3), cx - 12, cy + 5); }
             }
-            if (hex.getUnit() != null && hex.getUnit() != animatingUnit && hex.getUnit() != draggedUnitVisual) {
-                g2d.setColor(new Color(50, 150, 255, 230)); g2d.fillOval(cx - 15, cy - 15, 30, 30);
-                g2d.setColor(Color.WHITE); g2d.setFont(new Font("Arial", Font.BOLD, 14)); String init = hex.getUnit().getClass().getSimpleName().substring(0, 1);
-                g2d.drawString(init, cx - g2d.getFontMetrics().stringWidth(init) / 2, cy + g2d.getFontMetrics().getAscent() / 2 - 2);
-            }
+            drawUnitStack(g2d, hex, cx, cy);
         }
         if (animatingUnit != null) { g2d.setColor(new Color(250, 200, 50, 250)); g2d.fillOval((int)animX - 16, (int)animY - 16, 32, 32); g2d.setColor(Color.BLACK); g2d.setStroke(new BasicStroke(2)); g2d.drawOval((int)animX - 16, (int)animY - 16, 32, 32); }
         g2d.setTransform(ot);
         if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
+    }
+
+    private boolean canShowMovementTarget(Hex hex) {
+        return draggedUnitVisual != null && hex.canAcceptUnit(draggedUnitVisual);
+    }
+
+    private void drawUnitStack(Graphics2D graphics, Hex hex, int centerX, int centerY) {
+        List<Unit> visibleUnits = hex.getUnits().stream()
+                .filter(unit -> unit != animatingUnit && unit != draggedUnitVisual)
+                .toList();
+        int renderedCount = Math.min(visibleUnits.size(), 3);
+        for (int index = 0; index < renderedCount; index++) {
+            Unit unit = visibleUnits.get(index);
+            int offsetX = (int) Math.round((index - (renderedCount - 1) / 2.0) * 20.0);
+            int offsetY = index * 4;
+            int x = centerX + offsetX;
+            int y = centerY + offsetY;
+            graphics.setColor(new Color(50, 150, 255, 230));
+            graphics.fillOval(x - 14, y - 14, 28, 28);
+            graphics.setColor(unit == selectedUnit ? new Color(255, 215, 50) : Color.WHITE);
+            graphics.setStroke(new BasicStroke(unit == selectedUnit ? 3.0f : 1.5f));
+            graphics.drawOval(x - 14, y - 14, 28, 28);
+            graphics.setFont(new Font("Arial", Font.BOLD, 13));
+            String initial = unit.getClass().getSimpleName().substring(0, 1);
+            graphics.drawString(initial, x - graphics.getFontMetrics().stringWidth(initial) / 2,
+                    y + graphics.getFontMetrics().getAscent() / 2 - 2);
+        }
+        if (visibleUnits.size() > renderedCount) {
+            String remaining = "+" + (visibleUnits.size() - renderedCount);
+            graphics.setColor(new Color(25, 35, 50, 230));
+            graphics.fillRoundRect(centerX + 18, centerY + 12, 28, 18, 8, 8);
+            graphics.setColor(Color.WHITE);
+            graphics.setFont(new Font("Arial", Font.BOLD, 11));
+            graphics.drawString(remaining, centerX + 23, centerY + 25);
+        }
     }
 }

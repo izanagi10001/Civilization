@@ -12,7 +12,7 @@ import java.util.Objects;
 
 public abstract class Unit implements OwnedEntity, Serializable {
     @Serial
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
 
     private final EntityId id;
     private final OwnerId ownerId;
@@ -35,24 +35,27 @@ public abstract class Unit implements OwnedEntity, Serializable {
         this.foodUpkeep = foodUpkeep;
         this.isAlive = true;
         if (startHex != null && !placeAt(startHex)) {
-            throw new IllegalArgumentException("Start hex is occupied");
+            throw new IllegalArgumentException("Start hex cannot accept this unit");
         }
     }
 
     public boolean move(Hex target, int actionPointCost, Hex[][] map) {
         if (!canMoveTo(target, actionPointCost) || map == null) return false;
-        currentHex.setUnit(null);
+        Hex origin = currentHex;
+        if (!origin.removeUnit(this)) return false;
+        if (!target.addUnit(this)) {
+            origin.addUnit(this);
+            return false;
+        }
         currentHex = target;
-        currentHex.setUnit(this);
         decreaseActionPoints(actionPointCost);
         HexUtils.revealFogOfWar(currentHex, visionRadius, map);
         return true;
     }
 
     public boolean placeAt(Hex target) {
-        if (!isAlive || currentHex != null || target == null || target.getUnit() != null) return false;
+        if (!isAlive || currentHex != null || target == null || !target.addUnit(this)) return false;
         currentHex = target;
-        target.setUnit(this);
         return true;
     }
 
@@ -71,7 +74,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
 
     public void consume() {
         isAlive = false;
-        if (currentHex != null) currentHex.setUnit(null);
+        if (currentHex != null) currentHex.removeUnit(this);
         currentHex = null;
     }
 
@@ -91,7 +94,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
                 && currentHex != null
                 && target != null
                 && target != currentHex
-                && target.getUnit() == null
+                && target.canAcceptUnit(this)
                 && actionPointCost > 0
                 && actionPoints >= actionPointCost;
     }

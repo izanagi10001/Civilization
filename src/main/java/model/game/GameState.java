@@ -70,7 +70,12 @@ public final class GameState implements Serializable {
     }
 
     public boolean addUnit(Unit unit) {
-        return unit != null && unit.isAlive() && findUnit(unit.getId()).isEmpty() && activeUnits.add(unit);
+        return unit != null
+                && unit.isAlive()
+                && unit.getCurrentHex() != null
+                && unit.getCurrentHex().containsUnit(unit)
+                && findUnit(unit.getId()).isEmpty()
+                && activeUnits.add(unit);
     }
 
     public boolean removeUnit(Unit unit) {
@@ -78,7 +83,10 @@ public final class GameState implements Serializable {
     }
 
     public boolean removeUnit(EntityId unitId) {
-        return unitId != null && activeUnits.removeIf(unit -> unit.getId().equals(unitId));
+        Optional<Unit> unit = findUnit(unitId);
+        if (unit.isEmpty()) return false;
+        unit.get().consume();
+        return activeUnits.remove(unit.get());
     }
 
     public Optional<Unit> findUnit(EntityId unitId) {
@@ -91,7 +99,11 @@ public final class GameState implements Serializable {
     }
 
     public void purgeDeadUnits() {
-        activeUnits.removeIf(unit -> !unit.isAlive());
+        activeUnits.removeIf(unit -> {
+            if (unit.isAlive()) return false;
+            unit.consume();
+            return true;
+        });
     }
 
     public void advanceTurn() {

@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -109,8 +110,8 @@ class CoreGameRegressionTest {
 
         assertTrue(new MovementController(map).moveUnit(builder, last));
         assertEquals(0, builder.getActionPoints());
-        assertNull(first.getUnit());
-        assertSame(builder, last.getUnit());
+        assertTrue(first.getUnits().isEmpty());
+        assertTrue(last.containsUnit(builder));
     }
 
     @Test
@@ -181,6 +182,85 @@ class CoreGameRegressionTest {
         assertEquals(seed, first.getSeed());
         assertEquals(mapFingerprint(first.getGameMap()), mapFingerprint(second.getGameMap()));
         assertEquals(first.getRandomSource().getState(), second.getRandomSource().getState());
+    }
+
+    @Test
+    void sameOwnerUnitsCanShareAHexAndForeignUnitsAreRejected() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        Builder builder = new Builder(ownerId, hex);
+        Worker worker = new Worker(ownerId, hex);
+        Explorer foreignExplorer = new Explorer(OwnerId.create(), null);
+
+        assertEquals(2, hex.getUnitCount());
+        assertTrue(hex.containsUnit(builder));
+        assertTrue(hex.containsUnit(worker));
+        assertFalse(foreignExplorer.placeAt(hex));
+    }
+
+    @Test
+    void movementTransfersOnlyTheSelectedUnitBetweenStacks() {
+        OwnerId ownerId = OwnerId.create();
+        Hex origin = hex(0, 0, TerrainType.PLAINS, null);
+        Hex destination = hex(0, 1, TerrainType.PLAINS, null);
+        origin.setDiscovered(true);
+        destination.setDiscovered(true);
+        GameMap map = new GameMap(new Hex[][]{{origin, destination}});
+        Builder movingBuilder = new Builder(ownerId, origin);
+        Explorer remainingExplorer = new Explorer(ownerId, origin);
+        Worker destinationWorker = new Worker(ownerId, destination);
+
+        assertTrue(new MovementController(map).moveUnit(movingBuilder, destination));
+
+        assertEquals(List.of(remainingExplorer), origin.getUnits());
+        assertTrue(destination.containsUnit(destinationWorker));
+        assertTrue(destination.containsUnit(movingBuilder));
+        assertEquals(2, destination.getUnitCount());
+    }
+
+    @Test
+    void removingAUnitDetachesOnlyThatUnitFromItsStack() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{hex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(hex));
+        Builder removedBuilder = new Builder(ownerId, hex);
+        Worker remainingWorker = new Worker(ownerId, hex);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(3L),
+                townHall, List.of(removedBuilder, remainingWorker));
+
+        assertTrue(state.removeUnit(removedBuilder));
+
+        assertFalse(removedBuilder.isAlive());
+        assertNull(removedBuilder.getCurrentHex());
+        assertFalse(hex.containsUnit(removedBuilder));
+        assertTrue(hex.containsUnit(remainingWorker));
+        assertEquals(List.of(remainingWorker), state.getActiveUnits());
+    }
+
+    @Test
+    void savePreservesUnitStacksAndBidirectionalHexLinks(@TempDir Path tempDirectory) {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{hex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        assertTrue(townHall.placeOn(hex));
+        Builder builder = new Builder(ownerId, hex);
+        Worker worker = new Worker(ownerId, hex);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(9L),
+                townHall, List.of(builder, worker));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("stack-save.dat"));
+
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+        Hex loadedHex = loaded.getGameMap().getHex(0, 0);
+
+        assertEquals(2, loadedHex.getUnitCount());
+        for (model.units.Unit loadedUnit : loadedHex.getUnits()) {
+            assertSame(loadedHex, loadedUnit.getCurrentHex());
+            assertTrue(loaded.findUnit(loadedUnit.getId()).isPresent());
+        }
     }
 
     private static String mapFingerprint(GameMap gameMap) {

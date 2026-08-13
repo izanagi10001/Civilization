@@ -45,8 +45,12 @@ public final class BaselineRegressionHarness {
         producedUnitInheritsTheTownHallOwner();
         buildingRejectsAWorkerOwnedByAnotherFaction();
         identicalSeedsGenerateIdenticalMapsAndRandomStates();
+        sameOwnerUnitsShareAHexAndRejectForeignUnits();
+        movementTransfersOnlyTheSelectedUnitBetweenStacks();
+        removingAUnitDetachesOnlyThatUnitFromItsStack();
+        savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionTask();
-        System.out.println("BASELINE_REGRESSION_OK: 11 scenarios passed");
+        System.out.println("BASELINE_REGRESSION_OK: 15 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -134,8 +138,8 @@ public final class BaselineRegressionHarness {
 
         require(new MovementController(map).moveUnit(builder, last));
         require(builder.getActionPoints() == 0);
-        require(first.getUnit() == null);
-        require(last.getUnit() == builder);
+        require(first.getUnits().isEmpty());
+        require(last.containsUnit(builder));
     }
 
     private static void savePreservesAnActiveProductionTask() throws Exception {
@@ -204,6 +208,82 @@ public final class BaselineRegressionHarness {
         require(first.getSeed() == seed);
         require(mapFingerprint(first.getGameMap()).equals(mapFingerprint(second.getGameMap())));
         require(first.getRandomSource().getState() == second.getRandomSource().getState());
+    }
+
+    private static void sameOwnerUnitsShareAHexAndRejectForeignUnits() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        Builder builder = new Builder(ownerId, hex);
+        Worker worker = new Worker(ownerId, hex);
+        Explorer foreignExplorer = new Explorer(OwnerId.create(), null);
+
+        require(hex.getUnitCount() == 2);
+        require(hex.containsUnit(builder));
+        require(hex.containsUnit(worker));
+        require(!foreignExplorer.placeAt(hex));
+    }
+
+    private static void movementTransfersOnlyTheSelectedUnitBetweenStacks() {
+        OwnerId ownerId = OwnerId.create();
+        Hex origin = hex(0, 0, TerrainType.PLAINS, null);
+        Hex destination = hex(0, 1, TerrainType.PLAINS, null);
+        origin.setDiscovered(true);
+        destination.setDiscovered(true);
+        GameMap map = new GameMap(new Hex[][]{{origin, destination}});
+        Builder movingBuilder = new Builder(ownerId, origin);
+        Explorer remainingExplorer = new Explorer(ownerId, origin);
+        Worker destinationWorker = new Worker(ownerId, destination);
+
+        require(new MovementController(map).moveUnit(movingBuilder, destination));
+        require(origin.getUnits().equals(List.of(remainingExplorer)));
+        require(destination.containsUnit(destinationWorker));
+        require(destination.containsUnit(movingBuilder));
+        require(destination.getUnitCount() == 2);
+    }
+
+    private static void removingAUnitDetachesOnlyThatUnitFromItsStack() {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{hex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(hex));
+        Builder removedBuilder = new Builder(ownerId, hex);
+        Worker remainingWorker = new Worker(ownerId, hex);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(3L),
+                townHall, List.of(removedBuilder, remainingWorker));
+
+        require(state.removeUnit(removedBuilder));
+        require(!removedBuilder.isAlive());
+        require(removedBuilder.getCurrentHex() == null);
+        require(!hex.containsUnit(removedBuilder));
+        require(hex.containsUnit(remainingWorker));
+        require(state.getActiveUnits().equals(List.of(remainingWorker)));
+    }
+
+    private static void savePreservesUnitStacksAndHexLinks() throws Exception {
+        OwnerId ownerId = OwnerId.create();
+        Hex hex = hex(0, 0, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{{hex}});
+        TownHall townHall = new TownHall(ownerId, 100, 10);
+        require(townHall.placeOn(hex));
+        Builder builder = new Builder(ownerId, hex);
+        Worker worker = new Worker(ownerId, hex);
+        GameState state = new GameState(map, ownerId, new DeterministicRandom(9L),
+                townHall, List.of(builder, worker));
+        Path saveFile = Files.createTempFile("civilization6-stack-", ".dat");
+        try {
+            GameSaveManager saveManager = new GameSaveManager(saveFile);
+            require(saveManager.save(state));
+            GameState loaded = saveManager.load().orElseThrow();
+            Hex loadedHex = loaded.getGameMap().getHex(0, 0);
+            require(loadedHex.getUnitCount() == 2);
+            for (model.units.Unit loadedUnit : loadedHex.getUnits()) {
+                require(loadedUnit.getCurrentHex() == loadedHex);
+                require(loaded.findUnit(loadedUnit.getId()).isPresent());
+            }
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
     }
 
     private static String mapFingerprint(GameMap gameMap) {

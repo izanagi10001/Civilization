@@ -23,20 +23,22 @@ public class UnitTask extends ProductionTask {
     @Override
     public boolean onCompletion(GameState state) {
         if (state.getActiveUnits().size() >= state.getPlayerTownHall().getBaseUnitCap()) return false;
-        Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap());
+        Unit newUnit = unitType.create(state.getPlayerTownHall().getOwnerId(), null);
+        Hex spawnHex = findAvailableSpawnHex(
+                state.getPlayerTownHall().getCurrentHex(), state.getGameMap(), newUnit);
 
-        if (spawnHex != null) {
-            Unit newUnit = unitType.create(state.getPlayerTownHall().getOwnerId(), spawnHex);
-            return state.addUnit(newUnit);
+        if (spawnHex != null && newUnit.placeAt(spawnHex)) {
+            if (state.addUnit(newUnit)) return true;
+            newUnit.consume();
         }
         return false;
     }
 
-    private Hex findAvailableSpawnHex(Hex centerHex, GameMap gameMap) {
+    private Hex findAvailableSpawnHex(Hex centerHex, GameMap gameMap, Unit unit) {
         if (centerHex != null) {
             List<Hex> possibleHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
             for (Hex hex : possibleHexes) {
-                if (hex != centerHex && hex.getUnit() == null
+                if (hex != centerHex && hex.canAcceptUnit(unit)
                         && hex.getTerrainType() != model.map.TerrainType.MOUNTAIN) {
                     return hex;
                 }

@@ -6,12 +6,14 @@ import model.game.GameState;
 import model.map.Hex;
 import model.units.BorderExpander;
 import model.units.Builder;
+import model.units.Unit;
 import model.units.Worker;
 import view.assets.AssetManager;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.List;
 import java.util.function.Consumer;
 
 public final class UnitActionPanel extends JPanel {
@@ -29,32 +31,44 @@ public final class UnitActionPanel extends JPanel {
         setVisible(false);
     }
 
-    public void updatePanel(GameState state, Hex hex, Consumer<UnitActionCommand> callback) {
+    public void updatePanel(GameState state, Hex hex, Unit selectedUnit,
+                            Consumer<Unit> unitSelectionCallback, Consumer<UnitActionCommand> actionCallback) {
         buttonContainer.removeAll();
-        if (hex == null || hex.getUnit() == null) {
+        if (hex == null || selectedUnit == null || !hex.containsUnit(selectedUnit)) {
             setVisible(false);
             refreshLayout();
             return;
         }
 
-        addUnitTitle(hex);
-        if (hex.getUnit() instanceof Builder builder) {
-            addBuilderActions(state, hex, builder, callback);
-        } else if (hex.getUnit() instanceof Worker worker) {
-            addWorkerActions(hex, worker, callback);
-        } else if (hex.getUnit() instanceof BorderExpander && hex.getBuilding() == null) {
+        addUnitTitle(hex, selectedUnit, unitSelectionCallback);
+        if (selectedUnit instanceof Builder builder) {
+            addBuilderActions(state, hex, builder, actionCallback);
+        } else if (selectedUnit instanceof Worker worker) {
+            addWorkerActions(hex, worker, actionCallback);
+        } else if (selectedUnit instanceof BorderExpander && hex.getBuilding() == null) {
             buttonContainer.add(actionButton("Expand Borders",
-                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER))));
+                    () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER))));
         }
         setVisible(true);
         refreshLayout();
     }
 
-    private void addUnitTitle(Hex hex) {
-        JLabel title = new JLabel(hex.getUnit().getClass().getSimpleName().toUpperCase());
+    private void addUnitTitle(Hex hex, Unit selectedUnit, Consumer<Unit> selectionCallback) {
+        List<Unit> units = hex.getUnits();
+        int selectedIndex = units.indexOf(selectedUnit);
+        if (units.size() > 1) {
+            buttonContainer.add(selectionButton("<", () -> selectionCallback.accept(
+                    units.get(Math.floorMod(selectedIndex - 1, units.size())))));
+        }
+        JLabel title = new JLabel(selectedUnit.getClass().getSimpleName().toUpperCase()
+                + "  " + (selectedIndex + 1) + "/" + units.size());
         title.setFont(new Font("Serif", Font.BOLD, 18));
         title.setForeground(new Color(250, 220, 100));
         buttonContainer.add(title);
+        if (units.size() > 1) {
+            buttonContainer.add(selectionButton(">", () -> selectionCallback.accept(
+                    units.get((selectedIndex + 1) % units.size()))));
+        }
     }
 
     private void addBuilderActions(GameState state, Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
@@ -92,6 +106,13 @@ public final class UnitActionPanel extends JPanel {
 
     private CustomButton actionButton(String title, Runnable action) {
         CustomButton button = new CustomButton(title, AssetManager.getAsset("BUTTON_BG"), 160, 40);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private JButton selectionButton(String title, Runnable action) {
+        JButton button = new JButton(title);
+        button.setFocusable(false);
         button.addActionListener(event -> action.run());
         return button;
     }

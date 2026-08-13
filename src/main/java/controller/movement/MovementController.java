@@ -18,7 +18,7 @@ public class MovementController {
                 || unit.getCurrentHex() == target || (unit instanceof Worker worker && worker.isWorking())) {
             return false;
         }
-        Map<Hex, Integer> reachable = PathFinder.getReachableHexes(gameMap, unit.getCurrentHex(), unit.getActionPoints());
+        Map<Hex, Integer> reachable = PathFinder.getReachableHexes(gameMap, unit);
         Integer totalCost = reachable.get(target);
         return totalCost != null && totalCost > 0 && unit.move(target, totalCost, gameMap.getGrid());
     }

@@ -1,16 +1,20 @@
 package model.map;
 
 import model.buildings.Building;
+import model.entity.EntityId;
 import model.resources.ResourceType;
 import model.units.Unit;
+import model.units.UnitStack;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class Hex implements Serializable {
     @Serial
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     private final int row;
     private final int col;
@@ -19,7 +23,7 @@ public final class Hex implements Serializable {
     private boolean discovered;
     private boolean insideBorder;
     private ResourceType resourceType;
-    private Unit unit;
+    private final UnitStack unitStack;
     private Building building;
 
     public Hex(int row, int col, double resourceCapacity, TerrainType terrainType, ResourceType resourceType) {
@@ -31,6 +35,7 @@ public final class Hex implements Serializable {
         this.resourceCapacity = resourceCapacity;
         this.terrainType = Objects.requireNonNull(terrainType, "terrainType");
         this.resourceType = resourceType;
+        this.unitStack = new UnitStack();
     }
 
     public void decreaseResource(double amount) {
@@ -57,8 +62,15 @@ public final class Hex implements Serializable {
     public void setInsideBorder(boolean insideBorder) { this.insideBorder = insideBorder; }
     public ResourceType getResourceType() { return resourceType; }
     public void setResourceType(ResourceType resourceType) { this.resourceType = resourceType; }
-    public Unit getUnit() { return unit; }
-    public void setUnit(Unit unit) { this.unit = unit; }
+    public boolean canAcceptUnit(Unit unit) { return unitStack.canAdd(unit); }
+    public boolean addUnit(Unit unit) { return unitStack.add(unit); }
+    public boolean removeUnit(Unit unit) { return unitStack.remove(unit); }
+    public boolean containsUnit(Unit unit) { return unitStack.contains(unit); }
+    public Optional<Unit> findUnit(EntityId unitId) { return unitStack.find(unitId); }
+    public Optional<Unit> getFirstUnit() { return unitStack.first(); }
+    public List<Unit> getUnits() { return unitStack.asList(); }
+    public int getUnitCount() { return unitStack.size(); }
+    public boolean hasUnits() { return !unitStack.isEmpty(); }
     public Building getBuilding() { return building; }
     public void setBuilding(Building building) { this.building = building; }
 }
