@@ -15,6 +15,7 @@ import model.tribe.Tribe;
 import model.tribe.TribeType;
 import model.tribe.factory.NeutralTribeGenerator;
 import model.tribe.factory.TribeUnitFactory;
+import model.trade.factory.NeutralTradingPostGenerator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -61,6 +62,7 @@ public final class GameInitializer {
         townHall.getTreasury().addResource(ResourceType.STONE, 20);
         List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex, playerId);
         List<Tribe> tribes = new NeutralTribeGenerator(randomSource).generate(gameMap, centerHex);
+        new NeutralTradingPostGenerator(randomSource).generate(gameMap, centerHex, tribes);
         startingUnits.addAll(spawnTribeGuardians(tribes));
         for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
         HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());

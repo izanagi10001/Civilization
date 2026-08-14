@@ -2,12 +2,15 @@ package view.tribe;
 
 import controller.tribe.TribeController;
 import controller.tribe.TribeInteractionResult;
+import controller.trade.TradeAvailability;
+import controller.trade.TradeController;
 import model.game.GameState;
 import model.resources.ResourceType;
 import model.tribe.Tribe;
 import model.tribe.mission.MissionStatus;
 import model.tribe.mission.TribeMission;
 import model.tribe.relation.TribeRelationStatus;
+import view.trade.TradeDialog;
 
 import javax.swing.*;
 import java.awt.*;
@@ -98,10 +101,13 @@ public final class TribeInteractionDialog extends JDialog {
         buttons.add(gift);
 
         JButton trade = new JButton("Start Trade");
-        trade.setEnabled(false);
-        trade.setToolTipText(tribe.getRelationScore() < 20
-                ? "Trade requires a relation of at least 20."
-                : "Trade rates are implemented in Stage 6.");
+        TradeAvailability tradeAvailability = new TradeController(state).getTribeAvailability(tribe.getId());
+        trade.setEnabled(tradeAvailability.available());
+        trade.setToolTipText(tradeAvailability.message());
+        trade.addActionListener(event -> TradeDialog.openTribe(this, state, tribe, () -> {
+            onStateChanged.run();
+            rebuild();
+        }));
         buttons.add(trade);
 
         JButton war = new JButton("Declare War");

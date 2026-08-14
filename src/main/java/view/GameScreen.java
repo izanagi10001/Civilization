@@ -8,7 +8,9 @@ import controller.unit.BorderExpanderController;
 import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
+import model.buildings.Bazaar;
 import model.buildings.TownHall;
+import model.buildings.TradingPost;
 import model.combat.CombatResult;
 import model.combat.CombatTargetType;
 import model.game.GameState;
@@ -23,6 +25,7 @@ import view.ui.SlidingMenuPanel;
 import view.ui.UnitActionCommand;
 import view.ui.UnitActionPanel;
 import view.tribe.TribeInteractionDialog;
+import view.trade.TradeDialog;
 import model.tribe.Tribe;
 import model.tribe.TribeCamp;
 import model.tribe.relation.TribeRelationStatus;
@@ -122,6 +125,14 @@ public final class GameScreen extends JLayeredPane {
             state.findTribeByCamp(camp).ifPresent(this::showTribe);
             return;
         }
+        if (hex.isDiscovered() && hex.getBuilding() instanceof Bazaar bazaar) {
+            TradeDialog.openBazaar(this, state, bazaar, this::refreshAfterTrade);
+            return;
+        }
+        if (hex.isDiscovered() && hex.getBuilding() instanceof TradingPost post) {
+            TradeDialog.openTradingPost(this, state, post, this::refreshAfterTrade);
+            return;
+        }
         selectHex(hex);
         if (selectedUnit == null || !selectedUnit.isAlive() || !state.isPlayerOwned(selectedUnit)
                 || selectedUnit instanceof Worker worker && worker.isWorking()) {
@@ -177,6 +188,11 @@ public final class GameScreen extends JLayeredPane {
             hudPanel.refreshHUD();
             mapPanel.repaint();
         });
+    }
+
+    private void refreshAfterTrade() {
+        hudPanel.refreshHUD();
+        mapPanel.repaint();
     }
 
     private void showTurnNotifications() {

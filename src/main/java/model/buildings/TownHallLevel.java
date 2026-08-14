@@ -10,7 +10,7 @@ public enum TownHallLevel {
     SETTLEMENT(2, "Settlement", 3,
             Map.of(ResourceType.WOOD, 50, ResourceType.STONE, 50), 100, 5, 50, 10),
     CAPITAL(3, "Capital", 5,
-            Map.of(ResourceType.STONE, 100, ResourceType.IRON, 50), 150, 5, 0, 15);
+            Map.of(ResourceType.STONE, 100, ResourceType.IRON, 50), 300, 5, 0, 15);
 
     private final int number;
     private final String displayName;

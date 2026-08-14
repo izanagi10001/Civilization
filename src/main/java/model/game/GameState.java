@@ -1,5 +1,6 @@
 package model.game;
 
+import model.buildings.Building;
 import model.buildings.TownHall;
 import model.entity.EntityId;
 import model.entity.OwnedEntity;
@@ -12,6 +13,7 @@ import model.tribe.Tribe;
 import model.tribe.TribeCamp;
 import model.tribe.TribeType;
 import model.tribe.relation.TribeRelationStatus;
+import model.trade.TradeLedger;
 import model.units.Unit;
 import model.units.MilitaryUnit;
 
@@ -26,7 +28,7 @@ import java.util.Optional;
 /** Serializable aggregate root for every mutable piece of game state. */
 public final class GameState implements Serializable {
     @Serial
-    private static final long serialVersionUID = 4L;
+    private static final long serialVersionUID = 5L;
 
     private final OwnerId playerId;
     private final RandomSource randomSource;
@@ -35,6 +37,7 @@ public final class GameState implements Serializable {
     private final List<Unit> activeUnits;
     private final List<Tribe> tribes;
     private final NotificationCenter notificationCenter;
+    private final TradeLedger tradeLedger;
     private int currentTurn;
 
     public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
@@ -54,6 +57,7 @@ public final class GameState implements Serializable {
         this.activeUnits = new ArrayList<>(Objects.requireNonNull(activeUnits, "activeUnits"));
         this.tribes = new ArrayList<>(Objects.requireNonNull(tribes, "tribes"));
         this.notificationCenter = new NotificationCenter();
+        this.tradeLedger = new TradeLedger();
         this.currentTurn = 1;
     }
 
@@ -91,6 +95,10 @@ public final class GameState implements Serializable {
 
     public NotificationCenter getNotificationCenter() {
         return notificationCenter;
+    }
+
+    public TradeLedger getTradeLedger() {
+        return tradeLedger;
     }
 
     public List<Unit> getUnitsOwnedBy(OwnerId ownerId) {
@@ -146,6 +154,15 @@ public final class GameState implements Serializable {
         return tribes.stream().filter(tribe -> tribe.getId().equals(tribeId)).findFirst();
     }
 
+    public Optional<Building> findBuilding(EntityId buildingId) {
+        if (buildingId == null) return Optional.empty();
+        return gameMap.getAllHexes().stream()
+                .map(Hex::getBuilding)
+                .filter(Objects::nonNull)
+                .filter(building -> building.getId().equals(buildingId))
+                .findFirst();
+    }
+
     public Optional<Tribe> findTribeByOwner(OwnerId ownerId) {
         if (ownerId == null) return Optional.empty();
         return tribes.stream().filter(tribe -> tribe.getOwnerId().equals(ownerId)).findFirst();
@@ -189,13 +206,11 @@ public final class GameState implements Serializable {
                 .anyMatch(tribe -> model.map.HexUtils.distance(gameMap, tribe.getCampHex(), hex) <= radius);
     }
 
-    public int getTribeTradeRateBonusPercent() {
+    public int getGlobalTradeRateBonusPercent() {
         return tribes.stream()
                 .filter(tribe -> !tribe.isDefeated())
-                .mapToInt(tribe -> tribe.getTradeRateBonusPercent()
-                        + (tribe.getType() == TribeType.TRADER
-                        && tribe.getRelationStatus() == TribeRelationStatus.ALLIED ? 10 : 0))
-                .sum();
+                .anyMatch(tribe -> tribe.getType() == TribeType.TRADER
+                        && tribe.getRelationStatus() == TribeRelationStatus.ALLIED) ? 10 : 0;
     }
 
     public boolean isPlayerAllowedToUse(Hex hex) {

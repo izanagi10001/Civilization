@@ -13,6 +13,8 @@ import controller.turn.TurnSubscription;
 import controller.unit.BuilderController;
 import controller.unit.WorkerController;
 import controller.tribe.TribeController;
+import controller.trade.TradeController;
+import model.buildings.Bazaar;
 import model.buildings.BuildingType;
 import model.buildings.Dock;
 import model.buildings.Farm;
@@ -21,6 +23,7 @@ import model.buildings.StoneMine;
 import model.buildings.Stable;
 import model.buildings.TownHall;
 import model.buildings.TownHallLevel;
+import model.buildings.TradingPost;
 import model.entity.OwnerId;
 import model.combat.CombatResolver;
 import model.combat.CombatSide;
@@ -55,6 +58,8 @@ import model.tribe.Tribe;
 import model.tribe.TribeType;
 import model.tribe.mission.MissionStatus;
 import model.tribe.relation.TribeRelationStatus;
+import model.trade.BazaarTradeTier;
+import model.trade.TradeOffer;
 import model.notification.NotificationType;
 import util.GameSaveManager;
 
@@ -128,7 +133,17 @@ public final class BaselineRegressionHarness {
         savePreservesTribeRelationsMissionAndCampLinks();
         alliedTribesApplyPermanentEconomicAndCombatBenefits();
         warriorTribeUsesAggressiveStrategyDuringWar();
-        System.out.println("BASELINE_REGRESSION_OK: 57 scenarios passed");
+        bazaarTradesUseFixedTiersAndFlooredRates();
+        failedTradesDoNotMutateStateOrConsumeTheTarget();
+        tradingPostsRequirePlayerTerritory();
+        tribeTradeRequiresRelationshipAndSupportedResources();
+        warriorTribesNeverOfferTrade();
+        missionAndTraderAllianceBonusesComposeForTribeTrade();
+        eachTradeTargetHasAnIndependentPerTurnLimit();
+        tradeTargetsBecomeAvailableOnTheNextTurn();
+        savePreservesTradeLedgerAndTradingBuildingLinks();
+        newGamesCreateDeterministicTradingPostsAndUnlockBazaarAtSettlement();
+        System.out.println("BASELINE_REGRESSION_OK: 67 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -1223,6 +1238,186 @@ public final class BaselineRegressionHarness {
         require(fixture.state().getNotificationCenter().getNotificationsForTurn(1).stream()
                 .anyMatch(notification -> notification.type() == NotificationType.TRIBE_ATTACK));
         require(guardian.getActionPoints() == 1);
+    }
+
+    private static void bazaarTradesUseFixedTiersAndFlooredRates() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 100);
+        TradeController controller = new TradeController(fixture.state());
+
+        var invalid = controller.previewBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_TWO,
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 99));
+        require(!invalid.successful());
+        var completed = controller.tradeAtBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_ONE,
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 10));
+
+        require(completed.successful());
+        require(completed.quote().receivedAmount() == 5);
+        require(fixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 90);
+        require(fixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 5);
+    }
+
+    private static void failedTradesDoNotMutateStateOrConsumeTheTarget() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        Treasury treasury = fixture.state().getPlayerTownHall().getTreasury();
+        treasury.addResource(ResourceType.WOOD, 20);
+        treasury.addResource(ResourceType.FOOD, treasury.getInventory(ResourceType.FOOD).getMaxCapacity());
+        fixture.tradingPost().getCurrentHex().setInsideBorder(true);
+        TradeController controller = new TradeController(fixture.state());
+
+        require(!controller.tradeAtTradingPost(fixture.tradingPost().getId(),
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 20)).successful());
+        require(treasury.getAmount(ResourceType.WOOD) == 20);
+        require(controller.getTradingPostAvailability(fixture.tradingPost().getId()).available());
+    }
+
+    private static void tradingPostsRequirePlayerTerritory() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        TradeController controller = new TradeController(fixture.state());
+
+        require(!controller.getTradingPostAvailability(fixture.tradingPost().getId()).available());
+        fixture.tradingPost().getCurrentHex().setInsideBorder(true);
+        require(controller.getTradingPostAvailability(fixture.tradingPost().getId()).available());
+    }
+
+    private static void tribeTradeRequiresRelationshipAndSupportedResources() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        TradeController controller = new TradeController(fixture.state());
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 20);
+
+        require(!controller.getTribeAvailability(fixture.tribe().getId()).available());
+        fixture.tribe().changeRelation(20);
+        require(!controller.previewTribe(fixture.tribe().getId(),
+                new TradeOffer(ResourceType.WOOD, ResourceType.STONE, 20)).successful());
+        var completed = controller.tradeWithTribe(fixture.tribe().getId(),
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 20));
+        require(completed.successful());
+        require(completed.quote().receivedAmount() == 15);
+    }
+
+    private static void warriorTribesNeverOfferTrade() {
+        TradeFixture fixture = tradeFixture(TribeType.WARRIOR);
+        fixture.tribe().changeRelation(70);
+
+        require(!new TradeController(fixture.state()).getTribeAvailability(fixture.tribe().getId()).available());
+    }
+
+    private static void missionAndTraderAllianceBonusesComposeForTribeTrade() {
+        OwnerId playerId = OwnerId.create();
+        Hex[] row = new Hex[14];
+        for (int index = 0; index < row.length; index++) row[index] = hex(0, index, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{row});
+        TownHall townHall = new TownHall(playerId, 1_000, 10);
+        require(townHall.placeOn(row[0]));
+        Tribe farmer = new Tribe("Farmer", TribeType.FARMER, row[10]);
+        Tribe trader = new Tribe("Trader", TribeType.TRADER, row[13]);
+        farmer.discover();
+        trader.discover();
+        farmer.changeRelation(20);
+        farmer.addTradeRateBonusPercent(10);
+        trader.changeRelation(70);
+        require(trader.formAlliance());
+        GameState state = new GameState(map, playerId, new DeterministicRandom(61L), townHall,
+                List.of(), List.of(farmer, trader));
+        townHall.getTreasury().addResource(ResourceType.WOOD, 20);
+
+        var completed = new TradeController(state).tradeWithTribe(farmer.getId(),
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 20));
+        require(completed.successful());
+        require(completed.quote().baseRatePercent() == 75);
+        require(completed.quote().effectiveRatePercent() == 95);
+        require(completed.quote().receivedAmount() == 19);
+    }
+
+    private static void eachTradeTargetHasAnIndependentPerTurnLimit() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        Treasury treasury = fixture.state().getPlayerTownHall().getTreasury();
+        treasury.addResource(ResourceType.WOOD, 50);
+        fixture.tradingPost().getCurrentHex().setInsideBorder(true);
+        TradeController controller = new TradeController(fixture.state());
+
+        require(controller.tradeAtBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_ONE,
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 10)).successful());
+        require(controller.tradeAtTradingPost(fixture.tradingPost().getId(),
+                new TradeOffer(ResourceType.WOOD, ResourceType.STONE, 10)).successful());
+        require(!controller.tradeAtBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_ONE,
+                new TradeOffer(ResourceType.WOOD, ResourceType.IRON, 10)).successful());
+    }
+
+    private static void tradeTargetsBecomeAvailableOnTheNextTurn() {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 30);
+        TradeController controller = new TradeController(fixture.state());
+        TradeOffer offer = new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 10);
+
+        require(controller.tradeAtBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_ONE, offer).successful());
+        fixture.state().advanceTurn();
+        require(controller.tradeAtBazaar(fixture.bazaar().getId(), BazaarTradeTier.LEVEL_ONE, offer).successful());
+    }
+
+    private static void savePreservesTradeLedgerAndTradingBuildingLinks() throws Exception {
+        TradeFixture fixture = tradeFixture(TribeType.FARMER);
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 20);
+        require(new TradeController(fixture.state()).tradeAtBazaar(fixture.bazaar().getId(),
+                BazaarTradeTier.LEVEL_ONE,
+                new TradeOffer(ResourceType.WOOD, ResourceType.FOOD, 10)).successful());
+        Path saveFile = Files.createTempFile("civilization6-trade-", ".dat");
+        try {
+            GameSaveManager saveManager = new GameSaveManager(saveFile);
+            require(saveManager.save(fixture.state()));
+            GameState loaded = saveManager.load().orElseThrow();
+            Bazaar loadedBazaar = (Bazaar) loaded.findBuilding(fixture.bazaar().getId()).orElseThrow();
+
+            require(loadedBazaar.getCurrentHex().getBuilding() == loadedBazaar);
+            require(!new TradeController(loaded).getBazaarAvailability(loadedBazaar.getId()).available());
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+    }
+
+    private static void newGamesCreateDeterministicTradingPostsAndUnlockBazaarAtSettlement() {
+        GameState first = new GameInitializer().setupNewGame(6_006L);
+        GameState second = new GameInitializer().setupNewGame(6_006L);
+        List<String> firstPosts = first.getGameMap().getAllHexes().stream()
+                .filter(hex -> hex.getBuilding() instanceof TradingPost)
+                .map(hex -> hex.getRow() + ":" + hex.getCol())
+                .toList();
+        List<String> secondPosts = second.getGameMap().getAllHexes().stream()
+                .filter(hex -> hex.getBuilding() instanceof TradingPost)
+                .map(hex -> hex.getRow() + ":" + hex.getCol())
+                .toList();
+        require(firstPosts.size() >= 2);
+        require(firstPosts.equals(secondPosts));
+
+        Hex target = hex(0, 0, TerrainType.PLAINS, null);
+        TechnologyManager technologies = new TechnologyManager();
+        require(!BuildingType.BAZAAR.canBuildOn(target, technologies, TownHallLevel.BASE_CAMP));
+        require(BuildingType.BAZAAR.canBuildOn(target, technologies, TownHallLevel.SETTLEMENT));
+        TownHall townHall = new TownHall(OwnerId.create(), 100, 10);
+        require(townHall.upgradeTo(TownHallLevel.SETTLEMENT));
+        require(townHall.upgradeTo(TownHallLevel.CAPITAL));
+        require(townHall.getTreasury().getInventory(ResourceType.WOOD).getMaxCapacity() >= 500);
+    }
+
+    private static TradeFixture tradeFixture(TribeType type) {
+        OwnerId playerId = OwnerId.create();
+        Hex[] row = new Hex[10];
+        for (int index = 0; index < row.length; index++) row[index] = hex(0, index, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{row});
+        TownHall townHall = new TownHall(playerId, 1_000, 10);
+        require(townHall.placeOn(row[0]));
+        Bazaar bazaar = new Bazaar(playerId);
+        require(bazaar.placeOn(row[1]));
+        TradingPost tradingPost = new TradingPost(OwnerId.create());
+        require(tradingPost.placeOn(row[2]));
+        Tribe tribe = new Tribe(type.getDisplayName(), type, row[9]);
+        tribe.discover();
+        GameState state = new GameState(map, playerId, new DeterministicRandom(60L), townHall,
+                List.of(), List.of(tribe));
+        return new TradeFixture(state, bazaar, tradingPost, tribe);
+    }
+
+    private record TradeFixture(GameState state, Bazaar bazaar, TradingPost tradingPost, Tribe tribe) {
     }
 
     private static TribeFixture tribeFixture(TribeType type) {

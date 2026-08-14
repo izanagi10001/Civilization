@@ -13,5 +13,6 @@ public enum NotificationType {
     ALLIANCE_FORMED,
     TRIBE_UNIT_CREATED,
     TRIBE_ATTACK,
-    TRIBE_DEFEATED
+    TRIBE_DEFEATED,
+    TRADE_COMPLETED
 }

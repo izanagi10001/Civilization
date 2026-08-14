@@ -31,6 +31,9 @@ public enum BuildingType {
     STABLE("Stable", Map.of(ResourceType.WOOD, 30, ResourceType.STONE, 20), TownHallLevel.SETTLEMENT, null,
             hex -> hex.getTerrainType() == TerrainType.PLAINS,
             Stable::new),
+    BAZAAR("Bazaar", Map.of(ResourceType.WOOD, 40, ResourceType.STONE, 20), TownHallLevel.SETTLEMENT, null,
+            hex -> hex.getTerrainType() == TerrainType.PLAINS || hex.getTerrainType() == TerrainType.GRASSLAND,
+            Bazaar::new),
     DOCK("Dock", Map.of(ResourceType.WOOD, 25, ResourceType.STONE, 15), TownHallLevel.BASE_CAMP, null,
             hex -> hex.getTerrainType() == TerrainType.PLAINS || hex.getTerrainType() == TerrainType.GRASSLAND,
             Dock::new);
