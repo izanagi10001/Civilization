@@ -9,6 +9,7 @@ public final class UnitRefreshSystem implements TurnEventListener {
     public void onTurnEvent(TurnContext context) {
         for (Unit unit : context.state().getPlayerUnits()) {
             unit.resetActionPoints();
+            unit.decreaseActionPoints(context.state().getHappiness().getStatus().getActionPointPenalty());
         }
     }
 }

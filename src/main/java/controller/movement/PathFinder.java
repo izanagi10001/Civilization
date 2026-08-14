@@ -27,11 +27,18 @@ public final class PathFinder {
         boolean sailingUnlocked = state.isPlayerOwned(unit)
                 && state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.SAILING);
         return getReachableHexes(state.getGameMap(), unit,
-                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked));
+                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked),
+                hex -> state.getClimateState().getSeason().movementPenalty(hex.getTerrainType()));
     }
 
     private static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit,
                                                         Predicate<Hex> traversalRule) {
+        return getReachableHexes(gameMap, unit, traversalRule, ignored -> 0);
+    }
+
+    private static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit,
+                                                        Predicate<Hex> traversalRule,
+                                                        java.util.function.ToIntFunction<Hex> movementPenalty) {
         Map<Hex, Integer> cost = new HashMap<>();
         if (gameMap == null || unit == null || !unit.isAlive() || unit.getCurrentHex() == null
                 || unit.getActionPoints() <= 0 || !unit.getCurrentHex().containsUnit(unit)) {
@@ -52,7 +59,8 @@ public final class PathFinder {
                 if (!neighbor.isDiscovered() && !isExplorer) continue;
                 if (!traversalRule.test(neighbor)) continue;
                 if (neighbor != startHex && !neighbor.canAcceptUnit(unit)) continue;
-                int nextCost = current.cost() + gameMap.getMovementCost(current.hex(), neighbor);
+                int nextCost = current.cost() + gameMap.getMovementCost(current.hex(), neighbor)
+                        + movementPenalty.applyAsInt(neighbor);
                 if (nextCost <= unit.getActionPoints()
                         && (!cost.containsKey(neighbor) || nextCost < cost.get(neighbor))) {
                     cost.put(neighbor, nextCost);

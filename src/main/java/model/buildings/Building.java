@@ -17,7 +17,7 @@ import java.util.Objects;
 
 public abstract class Building implements OwnedEntity, CombatStructure, Serializable {
     @Serial
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
     private static final int DEFAULT_MAX_HIT_POINTS = 100;
 
     private final EntityId id;
@@ -35,6 +35,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
     private int hitPoints;
     private int maxHitPoints;
     private int defense;
+    private int disabledThroughTurn;
 
     protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
                        int upkeepCost, ResourceType producedResourceType) {
@@ -99,6 +100,18 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
 
     public final void resetMissedUpkeep() {
         missedUpkeepTurns = 0;
+    }
+
+    public final void disableThroughTurn(int turn) {
+        disabledThroughTurn = Math.max(disabledThroughTurn, turn);
+    }
+
+    public final boolean isOperationalAt(int turn) {
+        return active && turn > disabledThroughTurn;
+    }
+
+    public final int getDisabledThroughTurn() {
+        return disabledThroughTurn;
     }
 
     public final void destroy() {

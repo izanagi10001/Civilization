@@ -19,12 +19,15 @@ import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
+import model.climate.DisasterType;
+import model.climate.Season;
 
 public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
     private final HexGeometry hexGeometry;
     private final Polygon[][] hexPolygons;
     private final OwnerId playerId;
+    private final GameState state;
     private double cameraX, cameraY;
     private double zoom = 1.0;
     private Point lastMousePosition;
@@ -34,21 +37,23 @@ public class GameMapPanel extends JPanel {
     private Unit animatingUnit = null;
     private double animX, animY, stepX, stepY, targetX, targetY;
     private Timer animTimer;
+    private final Timer weatherTimer;
     private Runnable onAnimComplete;
     private Unit draggedUnitVisual = null;
     private int dragMouseX = 0, dragMouseY = 0;
 
     public GameMapPanel(GameMap gameMap) {
-        this(gameMap, null);
+        this(gameMap, null, null);
     }
 
     public GameMapPanel(GameState state) {
-        this(state.getGameMap(), state.getPlayerId());
+        this(state.getGameMap(), state.getPlayerId(), state);
     }
 
-    private GameMapPanel(GameMap gameMap, OwnerId playerId) {
+    private GameMapPanel(GameMap gameMap, OwnerId playerId, GameState state) {
         this.gameMap = gameMap;
         this.playerId = playerId;
+        this.state = state;
         this.hexGeometry = new HexGeometry(85.0);
         this.hexPolygons = createHexPolygons(gameMap, hexGeometry);
         setBackground(new Color(25, 35, 45));
@@ -66,6 +71,8 @@ public class GameMapPanel extends JPanel {
         };
         addMouseListener(dragController); addMouseMotionListener(dragController); addMouseWheelListener(dragController);
         setToolTipText("");
+        weatherTimer = new Timer(80, event -> repaint());
+        weatherTimer.start();
     }
     public void setSelection(Hex hex, Unit unit, Map<Hex, Integer> reachable) { this.selectedHex = hex; this.selectedUnit = unit; this.reachableHexes = reachable != null ? reachable : new HashMap<>(); repaint(); }
     public Hex getHexAtScreen(int mx, int my) {
@@ -140,8 +147,81 @@ public class GameMapPanel extends JPanel {
             drawUnitStack(g2d, hex, cx, cy);
         }
         if (animatingUnit != null) { g2d.setColor(new Color(250, 200, 50, 250)); g2d.fillOval((int)animX - 16, (int)animY - 16, 32, 32); g2d.setColor(Color.BLACK); g2d.setStroke(new BasicStroke(2)); g2d.drawOval((int)animX - 16, (int)animY - 16, 32, 32); }
+        drawDisasterEffect(g2d);
         g2d.setTransform(ot);
+        drawSeasonEffect(g2d);
         if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!weatherTimer.isRunning()) weatherTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        weatherTimer.stop();
+        super.removeNotify();
+    }
+
+    private void drawDisasterEffect(Graphics2D graphics) {
+        if (state == null) return;
+        state.getClimateState().getLatestDisaster()
+                .filter(event -> event.visibleToPlayer() && event.turn() >= state.getCurrentTurn() - 1)
+                .ifPresent(event -> {
+                    long frame = System.currentTimeMillis() / 80L;
+                    for (model.climate.MapPosition position : event.affectedPositions()) {
+                        Hex hex = gameMap.getHex(position.row(), position.column());
+                        if (hex == null || !hex.isDiscovered()) continue;
+                        Polygon polygon = hexPolygons[position.row()][position.column()];
+                        int centerX = (int) hexGeometry.getPixelX(position.column(), position.row());
+                        int centerY = (int) hexGeometry.getPixelY(position.column(), position.row());
+                        if (event.type() == DisasterType.FLOOD) {
+                            int alpha = 80 + (int) (Math.abs(frame % 10 - 5) * 8);
+                            graphics.setColor(new Color(30, 145, 235, alpha));
+                            graphics.fillPolygon(polygon);
+                            graphics.setColor(new Color(185, 235, 255, 210));
+                            graphics.drawArc(centerX - 28, centerY - 10, 56, 20, 0, 180);
+                        } else if (event.type() == DisasterType.EARTHQUAKE) {
+                            int shake = (int) (frame % 3) - 1;
+                            graphics.setColor(new Color(65, 35, 20, 230));
+                            graphics.setStroke(new BasicStroke(3f));
+                            graphics.drawLine(centerX - 25 + shake, centerY - 18,
+                                    centerX - 5 + shake, centerY + 2);
+                            graphics.drawLine(centerX - 5 + shake, centerY + 2,
+                                    centerX + 18 + shake, centerY + 24);
+                        }
+                    }
+                });
+    }
+
+    private void drawSeasonEffect(Graphics2D graphics) {
+        if (state == null) return;
+        Season season = state.getClimateState().getSeason();
+        long frame = System.currentTimeMillis() / 80L;
+        if (season == Season.SUMMER) {
+            graphics.setColor(new Color(255, 185, 55, 22));
+            graphics.fillRect(0, 0, getWidth(), getHeight());
+            return;
+        }
+        int particleCount = Math.max(35, getWidth() / 25);
+        for (int index = 0; index < particleCount; index++) {
+            int x = Math.floorMod(index * 97 + (int) (frame * (season == Season.AUTUMN ? 9 : 2)),
+                    Math.max(1, getWidth()));
+            int y = Math.floorMod(index * 53 + (int) (frame * (season == Season.WINTER ? 5 : 3)),
+                    Math.max(1, getHeight()));
+            if (season == Season.WINTER) {
+                graphics.setColor(new Color(245, 250, 255, 190));
+                graphics.fillOval(x, y, 5, 5);
+            } else if (season == Season.AUTUMN) {
+                graphics.setColor(new Color(155, 205, 245, 150));
+                graphics.drawLine(x, y, x - 7, y + 16);
+            } else {
+                graphics.setColor(new Color(255, 175, 205, 135));
+                graphics.fillOval(x, y, 4, 3);
+            }
+        }
     }
 
     private boolean canShowMovementTarget(Hex hex) {

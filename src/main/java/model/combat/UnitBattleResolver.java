@@ -104,6 +104,11 @@ public final class UnitBattleResolver {
                 .distinct()
                 .toList()) {
             if (tribe.getRelationStatus() == TribeRelationStatus.ENEMY) continue;
+            if (tribe.getRelationStatus() == TribeRelationStatus.ALLIED) {
+                state.getHappiness().adjustInstantly(-15);
+            } else if (tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY) {
+                state.getHappiness().adjustInstantly(-5);
+            }
             tribe.declareWar();
             state.getNotificationCenter().publish(new GameNotification(state.getCurrentTurn(),
                     NotificationType.WAR_DECLARED, "War began with " + tribe.getName() + "."));

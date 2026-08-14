@@ -6,6 +6,8 @@ import controller.turn.TurnEventListener;
 public final class ProductionProgressSystem implements TurnEventListener {
     @Override
     public void onTurnEvent(TurnContext context) {
-        context.state().getPlayerTownHall().progressProduction(context.state());
+        if (context.state().getPlayerTownHall().isOperationalAt(context.endingTurn())) {
+            context.state().getPlayerTownHall().progressProduction(context.state());
+        }
     }
 }

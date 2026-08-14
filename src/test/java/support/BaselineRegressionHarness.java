@@ -196,7 +196,7 @@ public final class BaselineRegressionHarness {
 
         new TurnController(state).endTurn();
 
-        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 3);
+        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 4);
         require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 50);
         require(farm.getLastTurnYield() == 3);
         require(worker.getActionPoints() == 0);
@@ -1203,7 +1203,7 @@ public final class BaselineRegressionHarness {
         farmerFixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 10);
 
         new TurnController(farmerFixture.state()).endTurn();
-        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 4);
+        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 5);
 
         TribeFixture warriorFixture = tribeFixture(TribeType.WARRIOR);
         warriorFixture.tribe().changeRelation(70);

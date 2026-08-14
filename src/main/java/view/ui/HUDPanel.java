@@ -17,6 +17,7 @@ public class HUDPanel extends JPanel {
     private final TurnController turnController;
     private final MainFrame mainFrame;
     private final JLabel foodLabel, woodLabel, stoneLabel, ironLabel, turnLabel, unitLabel;
+    private final JLabel happinessLabel, seasonLabel;
     private final BufferedImage background;
     private final Runnable onTurnEnded;
     private final Runnable onTribesRequested;
@@ -39,6 +40,8 @@ public class HUDPanel extends JPanel {
 
         turnLabel = createTextLabel("Turn: 1");
         unitLabel = createTextLabel("Units: 0/0");
+        happinessLabel = createTextLabel("Happiness: 0");
+        seasonLabel = createTextLabel("Spring");
         foodLabel = createTextLabel("0");
         woodLabel = createTextLabel("0");
         stoneLabel = createTextLabel("0");
@@ -47,6 +50,8 @@ public class HUDPanel extends JPanel {
         statsPanel.add(turnLabel);
         statsPanel.add(Box.createRigidArea(new Dimension(10, 0)));
         statsPanel.add(unitLabel);
+        statsPanel.add(happinessLabel);
+        statsPanel.add(seasonLabel);
         statsPanel.add(Box.createRigidArea(new Dimension(50, 0)));
         statsPanel.add(createResourceComponent("ICON_FOOD", foodLabel));
         statsPanel.add(createResourceComponent("ICON_WOOD", woodLabel));
@@ -127,6 +132,9 @@ public class HUDPanel extends JPanel {
         int currentMilitaryUnits = gameState.getPlayerMilitaryUnits().size();
         int militaryCap = gameState.getPlayerTownHall().getMilitaryUnitCap();
         unitLabel.setText("Military: " + currentMilitaryUnits + " / " + militaryCap);
+        happinessLabel.setText("Happiness: " + gameState.getHappiness().getScore()
+                + " (" + gameState.getHappiness().getStatus().getDisplayName() + ")");
+        seasonLabel.setText("Season: " + gameState.getClimateState().getSeason().getDisplayName());
         var treasury = gameState.getPlayerTownHall().getTreasury();
         foodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.FOOD).getAmount()));
         woodLabel.setText(String.valueOf(treasury.getInventory(ResourceType.WOOD).getAmount()));

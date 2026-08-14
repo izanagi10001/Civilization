@@ -12,7 +12,8 @@ public final class MilitaryDamageChain {
         firstHandler = new MilitaryKindDamageHandler(MilitaryUnitKind.SWORDSMAN,
                 new MilitaryKindDamageHandler(MilitaryUnitKind.ARCHER,
                         new MilitaryKindDamageHandler(MilitaryUnitKind.CAVALRY,
-                                new MilitaryKindDamageHandler(MilitaryUnitKind.CATAPULT, null))));
+                                new MilitaryKindDamageHandler(MilitaryUnitKind.CATAPULT,
+                                        new MilitaryKindDamageHandler(MilitaryUnitKind.BEAR, null)))));
     }
 
     public DamageReport apply(int hits, List<MilitaryUnit> units) {

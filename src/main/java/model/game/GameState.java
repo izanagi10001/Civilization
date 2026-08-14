@@ -16,6 +16,8 @@ import model.tribe.relation.TribeRelationStatus;
 import model.trade.TradeLedger;
 import model.units.Unit;
 import model.units.MilitaryUnit;
+import model.climate.ClimateState;
+import model.happiness.EmpireHappiness;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -28,7 +30,7 @@ import java.util.Optional;
 /** Serializable aggregate root for every mutable piece of game state. */
 public final class GameState implements Serializable {
     @Serial
-    private static final long serialVersionUID = 5L;
+    private static final long serialVersionUID = 6L;
 
     private final OwnerId playerId;
     private final RandomSource randomSource;
@@ -38,6 +40,8 @@ public final class GameState implements Serializable {
     private final List<Tribe> tribes;
     private final NotificationCenter notificationCenter;
     private final TradeLedger tradeLedger;
+    private final EmpireHappiness happiness;
+    private final ClimateState climateState;
     private int currentTurn;
 
     public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
@@ -58,6 +62,8 @@ public final class GameState implements Serializable {
         this.tribes = new ArrayList<>(Objects.requireNonNull(tribes, "tribes"));
         this.notificationCenter = new NotificationCenter();
         this.tradeLedger = new TradeLedger();
+        this.happiness = new EmpireHappiness();
+        this.climateState = new ClimateState();
         this.currentTurn = 1;
     }
 
@@ -99,6 +105,14 @@ public final class GameState implements Serializable {
 
     public TradeLedger getTradeLedger() {
         return tradeLedger;
+    }
+
+    public EmpireHappiness getHappiness() {
+        return happiness;
+    }
+
+    public ClimateState getClimateState() {
+        return climateState;
     }
 
     public List<Unit> getUnitsOwnedBy(OwnerId ownerId) {

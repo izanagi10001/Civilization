@@ -139,10 +139,16 @@ public final class TribeController {
         if (!tribe.getRelationState().allowsWarDeclaration()) {
             return TribeInteractionResult.rejected("The player is already at war with this tribe.");
         }
+        applyWarHappinessPenalty(tribe.getRelationStatus());
         tribe.declareWar();
         state.getNotificationCenter().publish(new GameNotification(state.getCurrentTurn(),
                 NotificationType.WAR_DECLARED, "War declared on " + tribe.getName() + "."));
         return TribeInteractionResult.success("War declared.");
+    }
+
+    private void applyWarHappinessPenalty(TribeRelationStatus relationStatus) {
+        if (relationStatus == TribeRelationStatus.ALLIED) state.getHappiness().adjustInstantly(-15);
+        else if (relationStatus == TribeRelationStatus.FRIENDLY) state.getHappiness().adjustInstantly(-5);
     }
 
     public TribeInteractionResult requestPeace(EntityId tribeId) {

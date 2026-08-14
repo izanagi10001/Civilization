@@ -4,7 +4,8 @@ public enum MilitaryUnitKind {
     SWORDSMAN(2, 1, 10, true, true),
     ARCHER(2, 2, 6, true, true),
     CAVALRY(1, 1, 8, true, true),
-    CATAPULT(1, 2, 20, false, true);
+    CATAPULT(1, 2, 20, false, true),
+    BEAR(2, 1, 0, true, true);
 
     private final int stackLimit;
     private final int attackRange;

@@ -102,7 +102,7 @@ class CoreGameRegressionTest {
 
         new TurnController(state).endTurn();
 
-        assertEquals(3, townHall.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(4, townHall.getTreasury().getAmount(ResourceType.FOOD));
         assertEquals(50, townHall.getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(3, farm.getLastTurnYield());
         assertEquals(0, worker.getActionPoints());

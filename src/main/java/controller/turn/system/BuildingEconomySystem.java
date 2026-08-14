@@ -12,6 +12,9 @@ import model.resources.Treasury;
 import model.technology.TechnologyManager;
 import model.tribe.TribeType;
 import model.infrastructure.AdjacencyBonusCalculator;
+import model.buildings.Farm;
+import model.buildings.Stable;
+import model.climate.Season;
 
 public final class BuildingEconomySystem implements TurnEventListener {
     @Override
@@ -21,7 +24,7 @@ public final class BuildingEconomySystem implements TurnEventListener {
         for (Hex hex : context.state().getGameMap().getAllHexes()) {
             Building building = hex == null ? null : hex.getBuilding();
             if (context.state().isPlayerOwned(building)) {
-                processBuilding(building, treasury, technologies, context.state());
+                processBuilding(building, treasury, technologies, context.state(), context.endingTurn());
             }
         }
         new AdjacencyBonusCalculator().calculate(context.state().getGameMap(), context.state().getPlayerId())
@@ -29,18 +32,29 @@ public final class BuildingEconomySystem implements TurnEventListener {
     }
 
     private void processBuilding(Building building, Treasury treasury, TechnologyManager technologies,
-                                 GameState state) {
-        if (building == null || !building.isActive()) return;
+                                 GameState state, int endingTurn) {
+        if (building == null || !building.isOperationalAt(endingTurn)) return;
         if (building.getUpkeepCost() > 0
                 && !treasury.consumeResource(building.getUpkeepResourceType(), building.getUpkeepCost())) {
             building.handleMissedUpkeep();
             return;
         }
         building.resetMissedUpkeep();
-        int produced = applyAllianceBonus(building, produceResources(building, technologies, state), state);
+        int produced = applySeasonModifier(building, produceResources(building, technologies, state),
+                state.getClimateState().getSeason());
+        produced = applyAllianceBonus(building, produced, state);
+        produced = state.getHappiness().getStatus().adjustProduction(produced);
         if (produced > 0 && building.getProducedResourceType() != null) {
             treasury.addResource(building.getProducedResourceType(), produced);
         }
+    }
+
+    private int applySeasonModifier(Building building, int produced, Season season) {
+        if (season == Season.SPRING && (building instanceof Farm || building instanceof Stable)) {
+            return produced + 1;
+        }
+        if (season == Season.WINTER && building instanceof Farm) return Math.max(0, produced - 1);
+        return produced;
     }
 
     private int applyAllianceBonus(Building building, int produced, GameState state) {
