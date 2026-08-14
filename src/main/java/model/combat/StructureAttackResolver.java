@@ -9,6 +9,11 @@ import model.units.MilitaryUnitKind;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import model.tribe.Tribe;
+import model.tribe.TribeCamp;
+import model.tribe.relation.TribeRelationStatus;
+import model.notification.GameNotification;
+import model.notification.NotificationType;
 
 public final class StructureAttackResolver {
     private final GameState state;
@@ -47,6 +52,21 @@ public final class StructureAttackResolver {
             return CombatResult.rejected("The protecting wall must be destroyed first");
         }
 
+        Tribe attackedTribe = structure instanceof TribeCamp tribeCamp
+                ? state.findTribeByCamp(tribeCamp).orElse(null)
+                : null;
+        if (attackedTribe != null && state.getUnitsOwnedBy(attackedTribe.getOwnerId()).stream()
+                .filter(MilitaryUnit.class::isInstance)
+                .anyMatch(unit -> model.map.HexUtils.distance(state.getGameMap(),
+                        attackedTribe.getCampHex(), unit.getCurrentHex()) <= 1)) {
+            return CombatResult.rejected("Tribe guardians around the camp must be defeated first");
+        }
+        if (attackedTribe != null && attackedTribe.getRelationStatus() != TribeRelationStatus.ENEMY) {
+            attackedTribe.declareWar();
+            state.getNotificationCenter().publish(new GameNotification(state.getCurrentTurn(),
+                    NotificationType.WAR_DECLARED, "War began with " + attackedTribe.getName() + "."));
+        }
+
         attackers.forEach(MilitaryUnit::consumeAttackAction);
         int regularDamage = attackers.stream()
                 .filter(unit -> unit.getKind() != MilitaryUnitKind.CATAPULT)
@@ -58,6 +78,7 @@ public final class StructureAttackResolver {
                 .sum();
         int damage = structure.applyDamage(regularDamage);
         if (structure.isActive()) damage += structure.applySiegeDamage(siegeDamage);
+        if (!structure.isActive() && attackedTribe != null) new TribeDefeatService().defeat(state, attackedTribe);
         return new CombatResult(true, "Structure attack resolved", targetType, distance,
                 List.of(), List.of(), List.of(), 0, 0, damage, List.of(), !structure.isActive());
     }

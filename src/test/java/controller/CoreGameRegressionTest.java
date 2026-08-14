@@ -418,14 +418,14 @@ class CoreGameRegressionTest {
     @Test
     void producedUnitInheritsTheTownHallOwner() {
         GameState state = new GameInitializer().setupNewGame();
-        int initialUnitCount = state.getActiveUnits().size();
+        int initialUnitCount = state.getPlayerUnits().size();
 
         assertTrue(new ProductionController(state).queueUnit(UnitType.WORKER));
         new TurnController(state).endTurn();
         new TurnController(state).endTurn();
 
-        assertEquals(initialUnitCount + 1, state.getActiveUnits().size());
-        assertTrue(state.getActiveUnits().stream().allMatch(state::isPlayerOwned));
+        assertEquals(initialUnitCount + 1, state.getPlayerUnits().size());
+        assertTrue(state.getPlayerUnits().stream().allMatch(state::isPlayerOwned));
     }
 
     @Test

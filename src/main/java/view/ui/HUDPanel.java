@@ -19,12 +19,15 @@ public class HUDPanel extends JPanel {
     private final JLabel foodLabel, woodLabel, stoneLabel, ironLabel, turnLabel, unitLabel;
     private final BufferedImage background;
     private final Runnable onTurnEnded;
+    private final Runnable onTribesRequested;
 
-    public HUDPanel(GameState gameState, TurnController turnController, MainFrame mainFrame, Runnable onTurnEnded) {
+    public HUDPanel(GameState gameState, TurnController turnController, MainFrame mainFrame,
+                    Runnable onTurnEnded, Runnable onTribesRequested) {
         this.gameState = gameState;
         this.turnController = turnController;
         this.mainFrame = mainFrame;
         this.onTurnEnded = onTurnEnded;
+        this.onTribesRequested = onTribesRequested;
         this.background = AssetManager.getAsset("HUD_BG");
 
         setOpaque(false);
@@ -57,6 +60,9 @@ public class HUDPanel extends JPanel {
         CustomButton systemBtn = new CustomButton("MENU", AssetManager.getAsset("BUTTON_BG"), 120, 50);
         systemBtn.addActionListener(e -> showSystemMenu());
 
+        CustomButton tribesBtn = new CustomButton("TRIBES", AssetManager.getAsset("BUTTON_BG"), 120, 50);
+        tribesBtn.addActionListener(e -> this.onTribesRequested.run());
+
         CustomButton endTurnBtn = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 210, 65);
         endTurnBtn.addActionListener(e -> {
             try {
@@ -73,6 +79,7 @@ public class HUDPanel extends JPanel {
             }
         });
 
+        btnPanel.add(tribesBtn);
         btnPanel.add(systemBtn);
         btnPanel.add(endTurnBtn);
         add(btnPanel, BorderLayout.EAST);

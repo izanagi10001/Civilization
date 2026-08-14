@@ -22,6 +22,11 @@ import view.ui.HUDPanel;
 import view.ui.SlidingMenuPanel;
 import view.ui.UnitActionCommand;
 import view.ui.UnitActionPanel;
+import view.tribe.TribeInteractionDialog;
+import model.tribe.Tribe;
+import model.tribe.TribeCamp;
+import model.tribe.relation.TribeRelationStatus;
+import controller.tribe.TribeController;
 
 import javax.swing.*;
 import java.awt.*;
@@ -40,6 +45,7 @@ public final class GameScreen extends JLayeredPane {
     private final WorkerController workerController;
     private final BorderExpanderController borderExpanderController;
     private final CombatController combatController;
+    private final TribeController tribeController;
 
     private Hex selectedHex;
     private Unit selectedUnit;
@@ -50,16 +56,18 @@ public final class GameScreen extends JLayeredPane {
     public GameScreen(GameState state, MainFrame mainFrame) {
         this.state = state;
         movementController = new MovementController(state.getGameMap());
-        builderController = new BuilderController();
+        builderController = new BuilderController(state);
         workerController = new WorkerController();
         borderExpanderController = new BorderExpanderController(state);
         combatController = new CombatController(state);
+        tribeController = new TribeController(state);
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         setPreferredSize(screenSize);
-        mapPanel = new GameMapPanel(state.getGameMap());
+        mapPanel = new GameMapPanel(state);
         mapPanel.setBounds(0, 0, screenSize.width, screenSize.height);
-        hudPanel = new HUDPanel(state, new TurnController(state), mainFrame, this::handleTurnEnd);
+        hudPanel = new HUDPanel(state, new TurnController(state), mainFrame,
+                this::handleTurnEnd, this::showKnownTribes);
         hudPanel.setBounds(0, 0, screenSize.width, 110);
         sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
@@ -99,6 +107,7 @@ public final class GameScreen extends JLayeredPane {
         if (!SwingUtilities.isLeftMouseButton(event) || mapPanel.isAnimating()) return;
         Hex hex = mapPanel.getHexAtScreen(event.getX(), event.getY());
         if (hex == null) return;
+        tribeController.refreshDiscoveries();
         if (attackingHex != null) {
             if (attackingUnit == null || !attackingUnit.isAlive()
                     || attackingUnit.getCurrentHex() != attackingHex
@@ -109,8 +118,12 @@ public final class GameScreen extends JLayeredPane {
             resolveAttack(attackingHex, hex);
             return;
         }
+        if (hex.getBuilding() instanceof TribeCamp camp) {
+            state.findTribeByCamp(camp).ifPresent(this::showTribe);
+            return;
+        }
         selectHex(hex);
-        if (selectedUnit == null || !selectedUnit.isAlive()
+        if (selectedUnit == null || !selectedUnit.isAlive() || !state.isPlayerOwned(selectedUnit)
                 || selectedUnit instanceof Worker worker && worker.isWorking()) {
             return;
         }
@@ -133,6 +146,7 @@ public final class GameScreen extends JLayeredPane {
             return;
         }
         mapPanel.animateMovement(unit, origin, destination, () -> {
+            tribeController.refreshDiscoveries();
             selectHex(destination);
             hudPanel.refreshHUD();
         });
@@ -142,6 +156,36 @@ public final class GameScreen extends JLayeredPane {
         sideMenu.refreshProductionList();
         if (selectedHex != null) selectHex(selectedHex);
         mapPanel.repaint();
+        showTurnNotifications();
+    }
+
+    private void showKnownTribes() {
+        tribeController.refreshDiscoveries();
+        java.util.List<Tribe> knownTribes = state.getKnownTribes();
+        if (knownTribes.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No neutral tribe has been discovered yet.",
+                    "Known Tribes", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Tribe selected = (Tribe) JOptionPane.showInputDialog(this, "Choose a tribe:", "Known Tribes",
+                JOptionPane.PLAIN_MESSAGE, null, knownTribes.toArray(), knownTribes.get(0));
+        if (selected != null) showTribe(selected);
+    }
+
+    private void showTribe(Tribe tribe) {
+        TribeInteractionDialog.open(this, state, tribe, () -> {
+            hudPanel.refreshHUD();
+            mapPanel.repaint();
+        });
+    }
+
+    private void showTurnNotifications() {
+        java.util.List<model.notification.GameNotification> notifications = state.getNotificationCenter()
+                .getNotificationsForTurn(Math.max(1, state.getCurrentTurn() - 1));
+        if (notifications.isEmpty()) return;
+        String message = notifications.stream().map(model.notification.GameNotification::message)
+                .collect(java.util.stream.Collectors.joining("\n"));
+        JOptionPane.showMessageDialog(this, message, "Turn Events", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void selectHex(Hex hex) {
@@ -207,6 +251,7 @@ public final class GameScreen extends JLayeredPane {
 
     private void resolveAttack(Hex attackerHex, Hex defenderHex) {
         cancelAttackSelection();
+        if (!confirmTribeWarIfNeeded(defenderHex)) return;
         CombatResult result;
         boolean hasMilitaryDefenders = defenderHex.getUnits().stream()
                 .anyMatch(model.units.MilitaryUnit.class::isInstance);
@@ -241,6 +286,20 @@ public final class GameScreen extends JLayeredPane {
         selectHex(attackerHex);
         mapPanel.repaint();
         hudPanel.refreshHUD();
+    }
+
+    private boolean confirmTribeWarIfNeeded(Hex defenderHex) {
+        Tribe tribe = defenderHex.getUnits().stream()
+                .map(unit -> state.findTribeByOwner(unit.getOwnerId()).orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .orElseGet(() -> defenderHex.getBuilding() instanceof TribeCamp camp
+                        ? state.findTribeByCamp(camp).orElse(null)
+                        : null);
+        if (tribe == null || tribe.getRelationStatus() == TribeRelationStatus.ENEMY) return true;
+        return JOptionPane.showConfirmDialog(this,
+                "Attacking " + tribe.getName() + " immediately starts a war and cancels its mission. Continue?",
+                "Confirm War", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 
     private void cancelAttackSelection() {

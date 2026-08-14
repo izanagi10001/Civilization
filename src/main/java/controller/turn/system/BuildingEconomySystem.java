@@ -3,11 +3,14 @@ package controller.turn.system;
 import controller.turn.TurnContext;
 import controller.turn.TurnEventListener;
 import model.buildings.Building;
+import model.buildings.Dock;
 import model.buildings.ResourceBuilding;
+import model.game.GameState;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
+import model.tribe.TribeType;
 
 public final class BuildingEconomySystem implements TurnEventListener {
     @Override
@@ -16,11 +19,14 @@ public final class BuildingEconomySystem implements TurnEventListener {
         TechnologyManager technologies = context.state().getPlayerTownHall().getTechnologyManager();
         for (Hex hex : context.state().getGameMap().getAllHexes()) {
             Building building = hex == null ? null : hex.getBuilding();
-            if (context.state().isPlayerOwned(building)) processBuilding(building, treasury, technologies);
+            if (context.state().isPlayerOwned(building)) {
+                processBuilding(building, treasury, technologies, context.state());
+            }
         }
     }
 
-    private void processBuilding(Building building, Treasury treasury, TechnologyManager technologies) {
+    private void processBuilding(Building building, Treasury treasury, TechnologyManager technologies,
+                                 GameState state) {
         if (building == null || !building.isActive()) return;
         if (building.getUpkeepCost() > 0
                 && !treasury.consumeResource(building.getUpkeepResourceType(), building.getUpkeepCost())) {
@@ -28,10 +34,26 @@ public final class BuildingEconomySystem implements TurnEventListener {
             return;
         }
         building.resetMissedUpkeep();
-        int produced = produceResources(building, technologies);
+        int produced = applyAllianceBonus(building, produceResources(building, technologies), state);
         if (produced > 0 && building.getProducedResourceType() != null) {
             treasury.addResource(building.getProducedResourceType(), produced);
         }
+    }
+
+    private int applyAllianceBonus(Building building, int produced, GameState state) {
+        if (produced <= 0) return produced;
+        if (building.getProducedResourceType() == ResourceType.FOOD
+                && state.hasActiveAlliance(TribeType.FARMER)) {
+            produced += Math.max(1, (int) Math.floor(produced * 0.1));
+        }
+        if (building instanceof ResourceBuilding resourceBuilding && isMine(resourceBuilding)
+                && state.hasActiveAlliance(TribeType.MOUNTAIN)) {
+            produced += Math.max(1, (int) Math.floor(produced * 0.1));
+        }
+        if (building instanceof Dock && state.hasActiveAlliance(TribeType.COASTAL)) {
+            produced++;
+        }
+        return produced;
     }
 
     private int produceResources(Building building, TechnologyManager technologies) {

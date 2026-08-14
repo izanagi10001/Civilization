@@ -21,6 +21,10 @@ public final class CombatDiceService {
         return rollByKind(units, 0, true);
     }
 
+    public List<CombatDieRoll> rollAttackDice(List<MilitaryUnit> units, int modifier) {
+        return rollByKind(units, modifier, true);
+    }
+
     public List<CombatDieRoll> rollDefenseDice(List<MilitaryUnit> units, int modifier) {
         return rollByKind(units, modifier, false);
     }

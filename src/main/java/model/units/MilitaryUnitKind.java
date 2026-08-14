@@ -2,8 +2,8 @@ package model.units;
 
 public enum MilitaryUnitKind {
     SWORDSMAN(2, 1, 10, true, true),
-    ARCHER(2, 2, 8, true, true),
-    CAVALRY(1, 1, 6, true, true),
+    ARCHER(2, 2, 6, true, true),
+    CAVALRY(1, 1, 8, true, true),
     CATAPULT(1, 2, 20, false, true);
 
     private final int stackLimit;

@@ -1,0 +1,185 @@
+package view.tribe;
+
+import controller.tribe.TribeController;
+import controller.tribe.TribeInteractionResult;
+import model.game.GameState;
+import model.resources.ResourceType;
+import model.tribe.Tribe;
+import model.tribe.mission.MissionStatus;
+import model.tribe.mission.TribeMission;
+import model.tribe.relation.TribeRelationStatus;
+
+import javax.swing.*;
+import java.awt.*;
+
+public final class TribeInteractionDialog extends JDialog {
+    private final GameState state;
+    private final Tribe tribe;
+    private final TribeController controller;
+    private final Runnable onStateChanged;
+    private final JPanel content;
+
+    private TribeInteractionDialog(Component parent, GameState state, Tribe tribe, Runnable onStateChanged) {
+        super(SwingUtilities.getWindowAncestor(parent), tribe.getName(), ModalityType.APPLICATION_MODAL);
+        this.state = state;
+        this.tribe = tribe;
+        this.controller = new TribeController(state);
+        this.onStateChanged = onStateChanged;
+        this.content = new JPanel();
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+        content.setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
+        setContentPane(new JScrollPane(content));
+        rebuild();
+        setSize(590, 620);
+        setLocationRelativeTo(parent);
+    }
+
+    public static void open(Component parent, GameState state, Tribe tribe, Runnable onStateChanged) {
+        if (parent == null || state == null || tribe == null || !tribe.isDiscovered() || tribe.isDefeated()) return;
+        new TribeInteractionDialog(parent, state, tribe, onStateChanged).setVisible(true);
+    }
+
+    private void rebuild() {
+        content.removeAll();
+        content.add(title(tribe.getName()));
+        content.add(info("Type", tribe.getType().getDisplayName()));
+        content.add(info("Camp", "Hex " + tribe.getCampHex().getRow() + ", " + tribe.getCampHex().getCol()));
+        content.add(info("Camp HP", tribe.getCamp().getHitPoints() + " / " + tribe.getCamp().getMaxHitPoints()));
+        content.add(info("Relation", tribe.getRelationStatus().getDisplayName() + " (" + tribe.getRelationScore() + ")"));
+        content.add(info("Alliance benefit", tribe.getType().getAllianceBenefit()));
+        content.add(Box.createVerticalStrut(12));
+        content.add(missionPanel());
+        content.add(Box.createVerticalStrut(12));
+        content.add(actionPanel());
+        content.revalidate();
+        content.repaint();
+    }
+
+    private JComponent missionPanel() {
+        JPanel panel = section("Mission");
+        TribeMission mission = tribe.getMission().orElse(null);
+        if (mission == null) {
+            panel.add(new JLabel("No mission is currently available."));
+            return panel;
+        }
+        panel.add(new JLabel(mission.getType().getTitle()));
+        panel.add(new JLabel("<html>" + mission.getType().getDescription() + "</html>"));
+        panel.add(new JLabel("Status: " + mission.getStatus().getDisplayName()));
+        if (mission.getStatus() == MissionStatus.ACTIVE || mission.getStatus() == MissionStatus.READY_TO_TURN_IN) {
+            panel.add(new JLabel("Progress: " + mission.getProgress() + " / "
+                    + mission.getType().getRequiredProgress()));
+            panel.add(new JLabel("Turns remaining: " + mission.getTurnsRemaining(state.getCurrentTurn())));
+        }
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        if (mission.getStatus() == MissionStatus.AVAILABLE) {
+            buttons.add(actionButton("Accept Mission", () -> controller.acceptMission(tribe.getId())));
+        }
+        if (mission.getStatus() == MissionStatus.ACTIVE) {
+            buttons.add(actionButton("Complete Objective", () -> controller.fulfillMissionObjective(tribe.getId())));
+        }
+        if (mission.getStatus() == MissionStatus.READY_TO_TURN_IN) {
+            buttons.add(actionButton("Turn In Mission", () -> controller.turnInMission(tribe.getId())));
+        }
+        if (mission.isOpen() && mission.getStatus() != MissionStatus.AVAILABLE) {
+            buttons.add(actionButton("Cancel Mission", () -> controller.cancelMission(tribe.getId())));
+        }
+        panel.add(buttons);
+        return panel;
+    }
+
+    private JComponent actionPanel() {
+        JPanel panel = section("Diplomacy");
+        JPanel buttons = new JPanel(new GridLayout(0, 2, 8, 8));
+        JButton gift = new JButton("Send Gift");
+        gift.setEnabled(tribe.getRelationState().allowsGift());
+        gift.setToolTipText(gift.isEnabled() ? "Send resources in multiples of 10."
+                : "Enemy tribes do not accept gifts.");
+        gift.addActionListener(event -> sendGift());
+        buttons.add(gift);
+
+        JButton trade = new JButton("Start Trade");
+        trade.setEnabled(false);
+        trade.setToolTipText(tribe.getRelationScore() < 20
+                ? "Trade requires a relation of at least 20."
+                : "Trade rates are implemented in Stage 6.");
+        buttons.add(trade);
+
+        JButton war = new JButton("Declare War");
+        war.setEnabled(tribe.getRelationState().allowsWarDeclaration());
+        war.setToolTipText(war.isEnabled() ? "Irreversibly sets relation to -100."
+                : "The player is already at war with this tribe.");
+        war.addActionListener(event -> declareWar());
+        buttons.add(war);
+
+        JButton peace = actionButton("Request Peace", () -> controller.requestPeace(tribe.getId()));
+        peace.setEnabled(tribe.getRelationState().allowsPeaceRequest());
+        peace.setToolTipText(peace.isEnabled() ? "Costs 30 Food, 30 Wood, and 30 Iron."
+                : "Peace can only be requested during war.");
+        buttons.add(peace);
+
+        JButton alliance = actionButton("Request Alliance", () -> controller.requestAlliance(tribe.getId()));
+        alliance.setEnabled(tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY
+                && tribe.getRelationScore() >= 70);
+        alliance.setToolTipText(alliance.isEnabled() ? "Form a permanent alliance."
+                : "Alliance requires a Friendly relation score of at least 70.");
+        buttons.add(alliance);
+        panel.add(buttons);
+        return panel;
+    }
+
+    private void sendGift() {
+        ResourceType[] resources = {ResourceType.FOOD, ResourceType.WOOD, ResourceType.STONE, ResourceType.IRON};
+        JComboBox<ResourceType> resourceBox = new JComboBox<>(resources);
+        JSpinner amount = new JSpinner(new SpinnerNumberModel(10, 10, 1000, 10));
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
+        form.add(new JLabel("Resource"));
+        form.add(resourceBox);
+        form.add(new JLabel("Amount"));
+        form.add(amount);
+        if (JOptionPane.showConfirmDialog(this, form, "Send Gift", JOptionPane.OK_CANCEL_OPTION)
+                != JOptionPane.OK_OPTION) return;
+        runAction(controller.sendGift(tribe.getId(), (ResourceType) resourceBox.getSelectedItem(),
+                (Integer) amount.getValue()));
+    }
+
+    private void declareWar() {
+        int confirmation = JOptionPane.showConfirmDialog(this,
+                "War cancels this tribe's mission and immediately sets relation to -100. Continue?",
+                "Confirm War", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (confirmation == JOptionPane.YES_OPTION) runAction(controller.declareWar(tribe.getId()));
+    }
+
+    private JButton actionButton(String text, java.util.function.Supplier<TribeInteractionResult> action) {
+        JButton button = new JButton(text);
+        button.addActionListener(event -> runAction(action.get()));
+        return button;
+    }
+
+    private void runAction(TribeInteractionResult result) {
+        JOptionPane.showMessageDialog(this, result.message(), result.successful() ? "Success" : "Unavailable",
+                result.successful() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+        if (result.successful()) onStateChanged.run();
+        rebuild();
+    }
+
+    private JPanel section(String name) {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBorder(BorderFactory.createTitledBorder(name));
+        panel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return panel;
+    }
+
+    private JLabel title(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, 22f));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private JLabel info(String label, String value) {
+        JLabel component = new JLabel(label + ": " + value);
+        component.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return component;
+    }
+}

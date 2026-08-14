@@ -11,6 +11,10 @@ import model.resources.ResourceType;
 import model.random.DeterministicRandom;
 import model.random.RandomSource;
 import model.units.*;
+import model.tribe.Tribe;
+import model.tribe.TribeType;
+import model.tribe.factory.NeutralTribeGenerator;
+import model.tribe.factory.TribeUnitFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -56,9 +60,11 @@ public final class GameInitializer {
         townHall.getTreasury().addResource(ResourceType.WOOD, 50);
         townHall.getTreasury().addResource(ResourceType.STONE, 20);
         List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex, playerId);
+        List<Tribe> tribes = new NeutralTribeGenerator(randomSource).generate(gameMap, centerHex);
+        startingUnits.addAll(spawnTribeGuardians(tribes));
         for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
         HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());
-        return new GameState(gameMap, playerId, randomSource, townHall, startingUnits);
+        return new GameState(gameMap, playerId, randomSource, townHall, startingUnits, tribes);
     }
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
@@ -81,5 +87,19 @@ public final class GameInitializer {
             }
         }
         return units;
+    }
+
+    private List<Unit> spawnTribeGuardians(List<Tribe> tribes) {
+        List<Unit> guardians = new ArrayList<>();
+        for (Tribe tribe : tribes) {
+            int initialCount = tribe.getType() == TribeType.WARRIOR ? 2 : 1;
+            for (int sequence = 1; sequence <= initialCount; sequence++) {
+                try {
+                    guardians.add(TribeUnitFactory.createGuardian(tribe, tribe.getCampHex(), sequence));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return guardians;
     }
 }

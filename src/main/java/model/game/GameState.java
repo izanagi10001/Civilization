@@ -5,7 +5,13 @@ import model.entity.EntityId;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.map.GameMap;
+import model.map.Hex;
 import model.random.RandomSource;
+import model.notification.NotificationCenter;
+import model.tribe.Tribe;
+import model.tribe.TribeCamp;
+import model.tribe.TribeType;
+import model.tribe.relation.TribeRelationStatus;
 import model.units.Unit;
 import model.units.MilitaryUnit;
 
@@ -20,17 +26,24 @@ import java.util.Optional;
 /** Serializable aggregate root for every mutable piece of game state. */
 public final class GameState implements Serializable {
     @Serial
-    private static final long serialVersionUID = 3L;
+    private static final long serialVersionUID = 4L;
 
     private final OwnerId playerId;
     private final RandomSource randomSource;
     private final GameMap gameMap;
     private final TownHall playerTownHall;
     private final List<Unit> activeUnits;
+    private final List<Tribe> tribes;
+    private final NotificationCenter notificationCenter;
     private int currentTurn;
 
     public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
                      TownHall playerTownHall, List<Unit> activeUnits) {
+        this(gameMap, playerId, randomSource, playerTownHall, activeUnits, List.of());
+    }
+
+    public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
+                     TownHall playerTownHall, List<Unit> activeUnits, List<Tribe> tribes) {
         this.playerId = Objects.requireNonNull(playerId, "playerId");
         this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
         this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
@@ -39,6 +52,8 @@ public final class GameState implements Serializable {
             throw new IllegalArgumentException("The player must own the town hall");
         }
         this.activeUnits = new ArrayList<>(Objects.requireNonNull(activeUnits, "activeUnits"));
+        this.tribes = new ArrayList<>(Objects.requireNonNull(tribes, "tribes"));
+        this.notificationCenter = new NotificationCenter();
         this.currentTurn = 1;
     }
 
@@ -64,6 +79,18 @@ public final class GameState implements Serializable {
 
     public List<Unit> getActiveUnits() {
         return Collections.unmodifiableList(activeUnits);
+    }
+
+    public List<Tribe> getTribes() {
+        return Collections.unmodifiableList(tribes);
+    }
+
+    public List<Tribe> getKnownTribes() {
+        return tribes.stream().filter(Tribe::isDiscovered).filter(tribe -> !tribe.isDefeated()).toList();
+    }
+
+    public NotificationCenter getNotificationCenter() {
+        return notificationCenter;
     }
 
     public List<Unit> getUnitsOwnedBy(OwnerId ownerId) {
@@ -114,6 +141,21 @@ public final class GameState implements Serializable {
         return activeUnits.stream().filter(unit -> unit.getId().equals(unitId)).findFirst();
     }
 
+    public Optional<Tribe> findTribe(EntityId tribeId) {
+        if (tribeId == null) return Optional.empty();
+        return tribes.stream().filter(tribe -> tribe.getId().equals(tribeId)).findFirst();
+    }
+
+    public Optional<Tribe> findTribeByOwner(OwnerId ownerId) {
+        if (ownerId == null) return Optional.empty();
+        return tribes.stream().filter(tribe -> tribe.getOwnerId().equals(ownerId)).findFirst();
+    }
+
+    public Optional<Tribe> findTribeByCamp(TribeCamp camp) {
+        if (camp == null) return Optional.empty();
+        return findTribe(camp.getTribeId());
+    }
+
     public boolean isPlayerOwned(OwnedEntity entity) {
         return entity != null && entity.isOwnedBy(playerId);
     }
@@ -124,6 +166,45 @@ public final class GameState implements Serializable {
             unit.consume();
             return true;
         });
+    }
+
+    public boolean isAlliedWithPlayer(OwnedEntity entity) {
+        if (entity == null) return false;
+        return findTribeByOwner(entity.getOwnerId())
+                .map(tribe -> tribe.getRelationStatus() == TribeRelationStatus.ALLIED && !tribe.isDefeated())
+                .orElse(false);
+    }
+
+    public boolean hasActiveAlliance(TribeType type) {
+        return type != null && tribes.stream()
+                .anyMatch(tribe -> tribe.getType() == type && !tribe.isDefeated()
+                        && tribe.getRelationStatus() == TribeRelationStatus.ALLIED);
+    }
+
+    public boolean isNearAlliedCamp(TribeType type, Hex hex, int radius) {
+        if (type == null || hex == null || radius < 0) return false;
+        return tribes.stream()
+                .filter(tribe -> tribe.getType() == type && !tribe.isDefeated())
+                .filter(tribe -> tribe.getRelationStatus() == TribeRelationStatus.ALLIED)
+                .anyMatch(tribe -> model.map.HexUtils.distance(gameMap, tribe.getCampHex(), hex) <= radius);
+    }
+
+    public int getTribeTradeRateBonusPercent() {
+        return tribes.stream()
+                .filter(tribe -> !tribe.isDefeated())
+                .mapToInt(tribe -> tribe.getTradeRateBonusPercent()
+                        + (tribe.getType() == TribeType.TRADER
+                        && tribe.getRelationStatus() == TribeRelationStatus.ALLIED ? 10 : 0))
+                .sum();
+    }
+
+    public boolean isPlayerAllowedToUse(Hex hex) {
+        if (hex == null) return false;
+        for (Tribe tribe : tribes) {
+            if (tribe.isDefeated() || tribe.getRelationStatus() == TribeRelationStatus.ALLIED) continue;
+            if (model.map.HexUtils.distance(gameMap, tribe.getCampHex(), hex) <= 1) return false;
+        }
+        return true;
     }
 
     public void advanceTurn() {

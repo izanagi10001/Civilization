@@ -30,7 +30,10 @@ public enum BuildingType {
             IronMine::new),
     STABLE("Stable", Map.of(ResourceType.WOOD, 30, ResourceType.STONE, 20), TownHallLevel.SETTLEMENT, null,
             hex -> hex.getTerrainType() == TerrainType.PLAINS,
-            Stable::new);
+            Stable::new),
+    DOCK("Dock", Map.of(ResourceType.WOOD, 25, ResourceType.STONE, 15), TownHallLevel.BASE_CAMP, null,
+            hex -> hex.getTerrainType() == TerrainType.PLAINS || hex.getTerrainType() == TerrainType.GRASSLAND,
+            Dock::new);
 
     private final String displayName;
     private final Map<ResourceType, Integer> cost;

@@ -4,6 +4,8 @@ import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Unit;
 import model.units.MilitaryUnit;
+import model.game.GameState;
+import model.entity.OwnerId;
 import view.assets.AssetManager;
 import view.math.HexGeometry;
 import javax.swing.*;
@@ -22,6 +24,7 @@ public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
     private final HexGeometry hexGeometry;
     private final Polygon[][] hexPolygons;
+    private final OwnerId playerId;
     private double cameraX, cameraY;
     private double zoom = 1.0;
     private Point lastMousePosition;
@@ -36,7 +39,16 @@ public class GameMapPanel extends JPanel {
     private int dragMouseX = 0, dragMouseY = 0;
 
     public GameMapPanel(GameMap gameMap) {
+        this(gameMap, null);
+    }
+
+    public GameMapPanel(GameState state) {
+        this(state.getGameMap(), state.getPlayerId());
+    }
+
+    private GameMapPanel(GameMap gameMap, OwnerId playerId) {
         this.gameMap = gameMap;
+        this.playerId = playerId;
         this.hexGeometry = new HexGeometry(85.0);
         this.hexPolygons = createHexPolygons(gameMap, hexGeometry);
         setBackground(new Color(25, 35, 45));
@@ -166,7 +178,9 @@ public class GameMapPanel extends JPanel {
             int offsetY = index * 4;
             int x = centerX + offsetX;
             int y = centerY + offsetY;
-            graphics.setColor(new Color(50, 150, 255, 230));
+            graphics.setColor(playerId == null || unit.isOwnedBy(playerId)
+                    ? new Color(50, 150, 255, 230)
+                    : new Color(210, 95, 55, 230));
             graphics.fillOval(x - 14, y - 14, 28, 28);
             graphics.setColor(unit == selectedUnit ? new Color(255, 215, 50) : Color.WHITE);
             graphics.setStroke(new BasicStroke(unit == selectedUnit ? 3.0f : 1.5f));

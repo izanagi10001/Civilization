@@ -12,8 +12,11 @@ import controller.turn.TurnPhaseExecutionException;
 import controller.turn.TurnSubscription;
 import controller.unit.BuilderController;
 import controller.unit.WorkerController;
+import controller.tribe.TribeController;
 import model.buildings.BuildingType;
+import model.buildings.Dock;
 import model.buildings.Farm;
+import model.buildings.Outpost;
 import model.buildings.StoneMine;
 import model.buildings.Stable;
 import model.buildings.TownHall;
@@ -48,6 +51,11 @@ import model.units.MilitaryUnitKind;
 import model.units.Swordsman;
 import model.units.UnitType;
 import model.units.Worker;
+import model.tribe.Tribe;
+import model.tribe.TribeType;
+import model.tribe.mission.MissionStatus;
+import model.tribe.relation.TribeRelationStatus;
+import model.notification.NotificationType;
 import util.GameSaveManager;
 
 import java.nio.file.Files;
@@ -106,7 +114,21 @@ public final class BaselineRegressionHarness {
         savePreservesRoadRiverWallAndMapObjectLinks();
         savePreservesUnitStacksAndHexLinks();
         savePreservesAnActiveProductionCommand();
-        System.out.println("BASELINE_REGRESSION_OK: 43 scenarios passed");
+        newGamesCreateFiveDeterministicNeutralTribes();
+        relationStatesRespectThresholdsAndExplicitAlliance();
+        giftsSpendResourcesAndImproveRelations();
+        allianceRulesRejectIncompatibleTribes();
+        resourceDeliveryMissionCompletesAndRewardsAtomically();
+        expiredMissionFailsAndAppliesCooldown();
+        repeatedMilitaryIntrusionDamagesRelationsAfterWarning();
+        militaryAidMissionTracksCombatAndCreatesAuxiliaryUnits();
+        roadAndDockObjectivesAreDetectedAutomatically();
+        enemyTribeRebuildsAGuardianAfterThreeTurns();
+        destroyingCampCreatesOutpostTerritoryAndLoot();
+        savePreservesTribeRelationsMissionAndCampLinks();
+        alliedTribesApplyPermanentEconomicAndCombatBenefits();
+        warriorTribeUsesAggressiveStrategyDuringWar();
+        System.out.println("BASELINE_REGRESSION_OK: 57 scenarios passed");
     }
 
     private static void treasuryTransactionsAreAtomic() {
@@ -461,14 +483,14 @@ public final class BaselineRegressionHarness {
 
     private static void producedUnitInheritsTheTownHallOwner() {
         GameState state = new GameInitializer().setupNewGame();
-        int initialUnitCount = state.getActiveUnits().size();
+        int initialUnitCount = state.getPlayerUnits().size();
 
         require(new ProductionController(state).queueUnit(UnitType.WORKER));
         new TurnController(state).endTurn();
         new TurnController(state).endTurn();
 
-        require(state.getActiveUnits().size() == initialUnitCount + 1);
-        require(state.getActiveUnits().stream().allMatch(state::isPlayerOwned));
+        require(state.getPlayerUnits().size() == initialUnitCount + 1);
+        require(state.getPlayerUnits().stream().allMatch(state::isPlayerOwned));
     }
 
     private static void buildingRejectsAWorkerOwnedByAnotherFaction() {
@@ -922,6 +944,302 @@ public final class BaselineRegressionHarness {
         } finally {
             Files.deleteIfExists(saveFile);
         }
+    }
+
+    private static void newGamesCreateFiveDeterministicNeutralTribes() {
+        GameState first = new GameInitializer().setupNewGame(5_005L);
+        GameState second = new GameInitializer().setupNewGame(5_005L);
+
+        require(first.getTribes().size() == TribeType.values().length);
+        require(first.getTribes().stream().map(Tribe::getType).distinct().count() == TribeType.values().length);
+        require(first.getTribes().stream().allMatch(tribe -> tribe.getCampHex().getBuilding() == tribe.getCamp()));
+        require(first.getTribes().stream().allMatch(tribe -> model.map.HexUtils.distance(
+                first.getGameMap(), first.getPlayerTownHall().getCurrentHex(), tribe.getCampHex()) >= 7));
+        require(first.getTribes().stream()
+                .map(tribe -> tribe.getType() + ":" + tribe.getCampHex().getRow() + ":" + tribe.getCampHex().getCol())
+                .toList()
+                .equals(second.getTribes().stream()
+                        .map(tribe -> tribe.getType() + ":" + tribe.getCampHex().getRow() + ":"
+                                + tribe.getCampHex().getCol())
+                        .toList()));
+    }
+
+    private static void relationStatesRespectThresholdsAndExplicitAlliance() {
+        TribeFixture fixture = tribeFixture(TribeType.FARMER);
+        Tribe tribe = fixture.tribe();
+
+        tribe.changeRelation(-20);
+        require(tribe.getRelationStatus() == TribeRelationStatus.DISPLEASED);
+        tribe.changeRelation(-30);
+        require(tribe.getRelationStatus() == TribeRelationStatus.ENEMY);
+        require(tribe.establishPeace());
+        require(tribe.getRelationStatus() == TribeRelationStatus.NEUTRAL);
+        tribe.changeRelation(80);
+        require(tribe.getRelationScore() == 70);
+        require(tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY);
+        require(tribe.formAlliance());
+        require(tribe.getRelationStatus() == TribeRelationStatus.ALLIED);
+        tribe.changeRelation(-1);
+        require(tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY);
+    }
+
+    private static void giftsSpendResourcesAndImproveRelations() {
+        TribeFixture fixture = tribeFixture(TribeType.TRADER);
+        Treasury treasury = fixture.state().getPlayerTownHall().getTreasury();
+        treasury.addResource(ResourceType.FOOD, 50);
+        treasury.addResource(ResourceType.STONE, 40);
+        TribeController controller = new TribeController(fixture.state());
+
+        require(controller.sendGift(fixture.tribe().getId(), ResourceType.FOOD, 50).successful());
+        require(controller.sendGift(fixture.tribe().getId(), ResourceType.STONE, 40).successful());
+        require(fixture.tribe().getRelationScore() == 22);
+        require(fixture.tribe().getRelationStatus() == TribeRelationStatus.FRIENDLY);
+        require(treasury.getAmount(ResourceType.FOOD) == 0);
+        require(treasury.getAmount(ResourceType.STONE) == 0);
+    }
+
+    private static void allianceRulesRejectIncompatibleTribes() {
+        OwnerId playerId = OwnerId.create();
+        Hex[] row = new Hex[10];
+        for (int index = 0; index < row.length; index++) row[index] = hex(0, index, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{row});
+        TownHall townHall = new TownHall(playerId, 200, 10);
+        require(townHall.placeOn(row[0]));
+        Tribe farmer = new Tribe("Farmer", TribeType.FARMER, row[6]);
+        Tribe mountain = new Tribe("Mountain", TribeType.MOUNTAIN, row[9]);
+        farmer.discover();
+        mountain.discover();
+        farmer.changeRelation(70);
+        mountain.changeRelation(70);
+        GameState state = new GameState(map, playerId, new DeterministicRandom(51L), townHall,
+                List.of(), List.of(farmer, mountain));
+        TribeController controller = new TribeController(state);
+
+        require(controller.requestAlliance(farmer.getId()).successful());
+        require(!controller.requestAlliance(mountain.getId()).successful());
+        require(mountain.getRelationStatus() == TribeRelationStatus.FRIENDLY);
+    }
+
+    private static void resourceDeliveryMissionCompletesAndRewardsAtomically() {
+        TribeFixture fixture = tribeFixture(TribeType.FARMER);
+        Tribe tribe = fixture.tribe();
+        tribe.changeRelation(20);
+        require(tribe.offerMission(1));
+        Treasury treasury = fixture.state().getPlayerTownHall().getTreasury();
+        treasury.addResource(ResourceType.WOOD, 20);
+        treasury.addResource(ResourceType.STONE, 10);
+        TribeController controller = new TribeController(fixture.state());
+
+        require(controller.acceptMission(tribe.getId()).successful());
+        require(controller.fulfillMissionObjective(tribe.getId()).successful());
+        require(tribe.getMission().orElseThrow().getStatus() == MissionStatus.READY_TO_TURN_IN);
+        require(controller.turnInMission(tribe.getId()).successful());
+        require(tribe.getMission().orElseThrow().getStatus() == MissionStatus.COMPLETED);
+        require(tribe.getRelationScore() == 35);
+        require(treasury.getAmount(ResourceType.FOOD) == 30);
+        require(treasury.getAmount(ResourceType.WOOD) == 0);
+        require(treasury.getAmount(ResourceType.STONE) == 0);
+    }
+
+    private static void expiredMissionFailsAndAppliesCooldown() {
+        TribeFixture fixture = tribeFixture(TribeType.FARMER);
+        fixture.tribe().changeRelation(20);
+        require(fixture.tribe().offerMission(1));
+        require(new TribeController(fixture.state()).acceptMission(fixture.tribe().getId()).successful());
+
+        for (int index = 0; index < 6; index++) new TurnController(fixture.state()).endTurn();
+
+        require(fixture.tribe().getMission().orElseThrow().getStatus() == MissionStatus.FAILED);
+        require(fixture.tribe().getRelationScore() == 10);
+        require(fixture.tribe().getMissionBlockedUntilTurn() == 11);
+    }
+
+    private static void repeatedMilitaryIntrusionDamagesRelationsAfterWarning() {
+        TribeFixture fixture = tribeFixture(TribeType.TRADER);
+        Swordsman intruder = new Swordsman(fixture.state().getPlayerId(),
+                fixture.state().getGameMap().getHex(0, 6));
+        require(fixture.state().addUnit(intruder));
+
+        new TurnController(fixture.state()).endTurn();
+        require(fixture.tribe().getRelationScore() == 0);
+        require(fixture.tribe().getMilitaryIntrusionTurns() == 1);
+        new TurnController(fixture.state()).endTurn();
+        require(fixture.tribe().getRelationScore() == -5);
+        require(fixture.tribe().getMilitaryIntrusionTurns() == 2);
+    }
+
+    private static void militaryAidMissionTracksCombatAndCreatesAuxiliaryUnits() {
+        TribeFixture fixture = tribeFixture(TribeType.WARRIOR);
+        fixture.tribe().changeRelation(20);
+        require(fixture.tribe().offerMission(1));
+        TribeController controller = new TribeController(fixture.state());
+        require(controller.acceptMission(fixture.tribe().getId()).successful());
+        Hex attackerHex = fixture.state().getGameMap().getHex(0, 2);
+        Hex defenderHex = fixture.state().getGameMap().getHex(0, 3);
+        OwnerId enemyId = OwnerId.create();
+        Swordsman attackerSwordsman = new Swordsman(fixture.state().getPlayerId(), attackerHex);
+        Archer attackerArcher = new Archer(fixture.state().getPlayerId(), attackerHex);
+        Swordsman defenderSwordsman = new Swordsman(enemyId, defenderHex);
+        Archer defenderArcher = new Archer(enemyId, defenderHex);
+        require(fixture.state().addUnit(attackerSwordsman));
+        require(fixture.state().addUnit(attackerArcher));
+        require(fixture.state().addUnit(defenderSwordsman));
+        require(fixture.state().addUnit(defenderArcher));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 6, 1, 1));
+
+        require(new CombatResolver(fixture.state(), dice::removeFirst, new MilitaryDamageChain())
+                .attackUnits(attackerHex, defenderHex).successful());
+        require(fixture.tribe().getMission().orElseThrow().getStatus() == MissionStatus.READY_TO_TURN_IN);
+        require(controller.turnInMission(fixture.tribe().getId()).successful());
+        require(fixture.state().getPlayerMilitaryUnits().size() == 5);
+        require(fixture.tribe().getRelationScore() == 40);
+    }
+
+    private static void roadAndDockObjectivesAreDetectedAutomatically() {
+        TribeFixture traderFixture = tribeFixture(TribeType.TRADER);
+        traderFixture.tribe().changeRelation(20);
+        require(traderFixture.tribe().offerMission(1));
+        require(new TribeController(traderFixture.state()).acceptMission(traderFixture.tribe().getId()).successful());
+        for (int column = 0; column <= 6; column++) {
+            require(new Road(traderFixture.state().getPlayerId())
+                    .placeOn(traderFixture.state().getGameMap().getHex(0, column)));
+        }
+        new TurnController(traderFixture.state()).endTurn();
+        require(traderFixture.tribe().getMission().orElseThrow().getStatus() == MissionStatus.READY_TO_TURN_IN);
+
+        TribeFixture coastalFixture = tribeFixture(TribeType.COASTAL);
+        coastalFixture.tribe().changeRelation(20);
+        require(coastalFixture.tribe().offerMission(1));
+        require(new TribeController(coastalFixture.state()).acceptMission(coastalFixture.tribe().getId()).successful());
+        require(new Dock(coastalFixture.state().getPlayerId())
+                .placeOn(coastalFixture.state().getGameMap().getHex(0, 4)));
+        new TurnController(coastalFixture.state()).endTurn();
+        require(coastalFixture.tribe().getMission().orElseThrow().getStatus() == MissionStatus.READY_TO_TURN_IN);
+    }
+
+    private static void enemyTribeRebuildsAGuardianAfterThreeTurns() {
+        TribeFixture fixture = tribeFixture(TribeType.FARMER);
+        fixture.tribe().declareWar();
+
+        new TurnController(fixture.state()).endTurn();
+        new TurnController(fixture.state()).endTurn();
+        require(fixture.state().getUnitsOwnedBy(fixture.tribe().getOwnerId()).isEmpty());
+        new TurnController(fixture.state()).endTurn();
+
+        require(fixture.state().getUnitsOwnedBy(fixture.tribe().getOwnerId()).size() == 1);
+        require(fixture.tribe().getLastGuardianCreationTurn() == 3);
+    }
+
+    private static void destroyingCampCreatesOutpostTerritoryAndLoot() {
+        TribeFixture fixture = tribeFixture(TribeType.FARMER);
+        Hex attackerHex = fixture.state().getGameMap().getHex(0, 6);
+        Swordsman swordsman = new Swordsman(fixture.state().getPlayerId(), attackerHex);
+        Catapult catapult = new Catapult(fixture.state().getPlayerId(), attackerHex);
+        require(fixture.state().addUnit(swordsman));
+        require(fixture.state().addUnit(catapult));
+        CombatResolver resolver = new CombatResolver(fixture.state());
+
+        require(resolver.attackStructure(attackerHex, fixture.tribe().getCampHex(), CombatTargetType.BUILDING)
+                .successful());
+        var result = resolver.attackStructure(attackerHex, fixture.tribe().getCampHex(), CombatTargetType.BUILDING);
+
+        require(result.successful());
+        require(result.structureDestroyed());
+        require(fixture.tribe().isDefeated());
+        require(fixture.tribe().getCampHex().getBuilding() instanceof Outpost);
+        require(fixture.state().isPlayerOwned(fixture.tribe().getCampHex().getBuilding()));
+        require(fixture.tribe().getCampHex().isInsideBorder());
+        require(fixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 25);
+    }
+
+    private static void savePreservesTribeRelationsMissionAndCampLinks() throws Exception {
+        TribeFixture fixture = tribeFixture(TribeType.TRADER);
+        fixture.tribe().changeRelation(20);
+        require(fixture.tribe().offerMission(1));
+        require(new TribeController(fixture.state()).acceptMission(fixture.tribe().getId()).successful());
+        Path saveFile = Files.createTempFile("civilization6-tribe-", ".dat");
+        try {
+            GameSaveManager saveManager = new GameSaveManager(saveFile);
+            require(saveManager.save(fixture.state()));
+            GameState loaded = saveManager.load().orElseThrow();
+            Tribe loadedTribe = loaded.getTribes().get(0);
+
+            require(loadedTribe.getId().equals(fixture.tribe().getId()));
+            require(loadedTribe.getRelationScore() == 20);
+            require(loadedTribe.getMission().orElseThrow().getStatus() == MissionStatus.ACTIVE);
+            require(loadedTribe.getCampHex() == loaded.getGameMap().getHex(0, 7));
+            require(loadedTribe.getCampHex().getBuilding() == loadedTribe.getCamp());
+            require(loadedTribe.getBehaviorStrategy() != null);
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+    }
+
+    private static void alliedTribesApplyPermanentEconomicAndCombatBenefits() {
+        TribeFixture farmerFixture = tribeFixture(TribeType.FARMER);
+        farmerFixture.tribe().changeRelation(70);
+        require(farmerFixture.tribe().formAlliance());
+        Hex farmHex = farmerFixture.state().getGameMap().getHex(0, 1);
+        Farm farm = new Farm(farmerFixture.state().getPlayerId());
+        require(farm.placeOn(farmHex));
+        Worker worker = new Worker(farmerFixture.state().getPlayerId(), farmHex);
+        require(farmerFixture.state().addUnit(worker));
+        require(new WorkerController().stationWorker(worker, 1));
+        farmerFixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 10);
+
+        new TurnController(farmerFixture.state()).endTurn();
+        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 4);
+
+        TribeFixture warriorFixture = tribeFixture(TribeType.WARRIOR);
+        warriorFixture.tribe().changeRelation(70);
+        require(warriorFixture.tribe().formAlliance());
+        Hex attackerHex = warriorFixture.state().getGameMap().getHex(0, 4);
+        Hex defenderHex = warriorFixture.state().getGameMap().getHex(0, 5);
+        Swordsman attacker = new Swordsman(warriorFixture.state().getPlayerId(), attackerHex);
+        Swordsman defender = new Swordsman(OwnerId.create(), defenderHex);
+        require(warriorFixture.state().addUnit(attacker));
+        require(warriorFixture.state().addUnit(defender));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(1, 1));
+
+        var result = new CombatResolver(warriorFixture.state(), dice::removeFirst, new MilitaryDamageChain())
+                .attackUnits(attackerHex, defenderHex);
+        require(result.successful());
+        require(result.attackerRolls().get(0).modifier() == 1);
+        require(!defender.isAlive());
+    }
+
+    private static void warriorTribeUsesAggressiveStrategyDuringWar() {
+        TribeFixture fixture = tribeFixture(TribeType.WARRIOR);
+        fixture.tribe().declareWar();
+        Swordsman guardian = new Swordsman(fixture.tribe().getOwnerId(),
+                fixture.state().getGameMap().getHex(0, 6));
+        Swordsman player = new Swordsman(fixture.state().getPlayerId(),
+                fixture.state().getGameMap().getHex(0, 5));
+        require(fixture.state().addUnit(guardian));
+        require(fixture.state().addUnit(player));
+
+        new TurnController(fixture.state()).endTurn();
+
+        require(fixture.state().getNotificationCenter().getNotificationsForTurn(1).stream()
+                .anyMatch(notification -> notification.type() == NotificationType.TRIBE_ATTACK));
+        require(guardian.getActionPoints() == 1);
+    }
+
+    private static TribeFixture tribeFixture(TribeType type) {
+        OwnerId playerId = OwnerId.create();
+        Hex[] row = new Hex[8];
+        for (int index = 0; index < row.length; index++) row[index] = hex(0, index, TerrainType.PLAINS, null);
+        GameMap map = new GameMap(new Hex[][]{row});
+        TownHall townHall = new TownHall(playerId, 200, 10);
+        require(townHall.placeOn(row[0]));
+        Tribe tribe = new Tribe(type.getDisplayName(), type, row[7]);
+        tribe.discover();
+        GameState state = new GameState(map, playerId, new DeterministicRandom(50L), townHall,
+                List.of(), List.of(tribe));
+        return new TribeFixture(state, tribe);
+    }
+
+    private record TribeFixture(GameState state, Tribe tribe) {
     }
 
     private static String mapFingerprint(GameMap gameMap) {

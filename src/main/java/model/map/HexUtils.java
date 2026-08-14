@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class HexUtils {
     private HexUtils() {
@@ -77,6 +80,26 @@ public final class HexUtils {
         for (Hex hex : visibleHexes) {
             hex.setDiscovered(true);
         }
+    }
+
+    public static int distance(GameMap gameMap, Hex start, Hex destination) {
+        if (gameMap == null || start == null || destination == null) return Integer.MAX_VALUE;
+        if (start == destination) return 0;
+        ArrayDeque<Hex> frontier = new ArrayDeque<>();
+        Map<Hex, Integer> distances = new HashMap<>();
+        frontier.add(start);
+        distances.put(start, 0);
+        while (!frontier.isEmpty()) {
+            Hex current = frontier.removeFirst();
+            int nextDistance = distances.get(current) + 1;
+            for (Hex neighbor : getNeighbors(current.getRow(), current.getCol(), gameMap.getGrid())) {
+                if (distances.containsKey(neighbor)) continue;
+                if (neighbor == destination) return nextDistance;
+                distances.put(neighbor, nextDistance);
+                frontier.addLast(neighbor);
+            }
+        }
+        return Integer.MAX_VALUE;
     }
 
     private static boolean isValidCoordinate(int row, int col, Hex[][] map) {

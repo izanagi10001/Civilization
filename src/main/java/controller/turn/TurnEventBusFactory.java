@@ -6,6 +6,7 @@ import controller.turn.system.ProductionProgressSystem;
 import controller.turn.system.TurnAdvanceSystem;
 import controller.turn.system.UnitRefreshSystem;
 import controller.turn.system.UnitUpkeepSystem;
+import controller.turn.system.TribeTurnSystem;
 
 public final class TurnEventBusFactory {
     private TurnEventBusFactory() {
@@ -19,6 +20,7 @@ public final class TurnEventBusFactory {
         eventBus.subscribe(TurnPhase.PROCESS_BUILDINGS, new BuildingEconomySystem());
         eventBus.subscribe(TurnPhase.PROGRESS_PRODUCTION, new ProductionProgressSystem());
         eventBus.subscribe(TurnPhase.PAY_UNIT_UPKEEP, new UnitUpkeepSystem());
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, new TribeTurnSystem());
         eventBus.subscribe(TurnPhase.CLEANUP_AFTER_EFFECTS, cleanupSystem);
         eventBus.subscribe(TurnPhase.ADVANCE_TURN, new TurnAdvanceSystem());
         return eventBus;
