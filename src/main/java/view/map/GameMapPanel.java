@@ -65,6 +65,7 @@ public class GameMapPanel extends JPanel {
             @Override public void mouseWheelMoved(MouseWheelEvent e) { zoom = e.getWheelRotation() < 0 ? Math.min(zoom * 1.15, 2.5) : Math.max(zoom / 1.15, 0.35); repaint(); }
         };
         addMouseListener(dragController); addMouseMotionListener(dragController); addMouseWheelListener(dragController);
+        setToolTipText("");
     }
     public void setSelection(Hex hex, Unit unit, Map<Hex, Integer> reachable) { this.selectedHex = hex; this.selectedUnit = unit; this.reachableHexes = reachable != null ? reachable : new HashMap<>(); repaint(); }
     public Hex getHexAtScreen(int mx, int my) {
@@ -112,7 +113,7 @@ public class GameMapPanel extends JPanel {
             int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
             int rW = (int) (hexGeometry.getWidth() * 1.45), rH = (int) (hexGeometry.getHeight() * 1.45);
             Shape clip = g2d.getClip(); g2d.clip(poly);
-            Color bC = switch (hex.getTerrainType().name()) { case "MOUNTAIN" -> new Color(110, 115, 120); case "FOREST" -> new Color(30, 65, 30); case "GRASSLAND" -> new Color(55, 120, 50); default -> new Color(155, 140, 75); };
+            Color bC = switch (hex.getTerrainType().name()) { case "MOUNTAIN" -> new Color(110, 115, 120); case "MOUNTAIN_RANGE" -> new Color(65, 70, 78); case "FOREST" -> new Color(30, 65, 30); case "GRASSLAND" -> new Color(55, 120, 50); case "COAST" -> new Color(210, 185, 105); case "SEA" -> new Color(30, 105, 165); default -> new Color(155, 140, 75); };
             g2d.setColor(bC); g2d.fillPolygon(poly);
             BufferedImage tileImage = AssetManager.getAsset(hex.getTerrainType().name()); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
             if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 45)); g2d.fillPolygon(poly); } g2d.setClip(clip);
@@ -123,6 +124,8 @@ public class GameMapPanel extends JPanel {
             if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
             if (hex == selectedHex) { g2d.setColor(new Color(255, 215, 50, 230)); g2d.setStroke(new BasicStroke(4.5f)); g2d.drawPolygon(poly); }
         }
+
+        drawInfrastructure(g2d);
 
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
             Hex hex = grid[row][col]; if (hex == null || !hex.isDiscovered()) continue;
@@ -143,6 +146,57 @@ public class GameMapPanel extends JPanel {
 
     private boolean canShowMovementTarget(Hex hex) {
         return draggedUnitVisual != null && hex.canAcceptUnit(draggedUnitVisual);
+    }
+
+    @Override
+    public String getToolTipText(MouseEvent event) {
+        Hex hex = getHexAtScreen(event.getX(), event.getY());
+        if (hex == null || !hex.isDiscovered()) return null;
+        String resource = hex.getResourceType() == null || hex.getResourceType() == ResourceType.NONE
+                ? "None" : hex.getResourceType() + " (" + (int) hex.getResourceCapacity() + ")";
+        String building = hex.getBuilding() == null ? "None" : hex.getBuilding().getClass().getSimpleName();
+        return "<html><b>" + hex.getTerrainType().getDisplayName() + "</b><br>"
+                + hex.getTerrainType().getTraversalDescription() + "<br>Resource: " + resource
+                + "<br>Building: " + building + "<br>Road: " + (hex.hasRoad() ? "Yes" : "No") + "</html>";
+    }
+
+    private void drawInfrastructure(Graphics2D graphics) {
+        Stroke previousStroke = graphics.getStroke();
+        for (model.map.HexEdge edge : gameMap.getEdges()) {
+            if (!edge.getFirstHex().isDiscovered() || !edge.getSecondHex().isDiscovered()) continue;
+            int firstX = (int) hexGeometry.getPixelX(edge.getFirstHex().getCol(), edge.getFirstHex().getRow());
+            int firstY = (int) hexGeometry.getPixelY(edge.getFirstHex().getCol(), edge.getFirstHex().getRow());
+            int secondX = (int) hexGeometry.getPixelX(edge.getSecondHex().getCol(), edge.getSecondHex().getRow());
+            int secondY = (int) hexGeometry.getPixelY(edge.getSecondHex().getCol(), edge.getSecondHex().getRow());
+            if (edge.hasRiver()) {
+                graphics.setColor(new Color(35, 155, 230, 220));
+                graphics.setStroke(new BasicStroke(7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                drawEdgeBoundary(graphics, firstX, firstY, secondX, secondY, 34);
+            }
+            if (edge.hasRoadConnection()) {
+                graphics.setColor(new Color(175, 125, 65, 230));
+                graphics.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                graphics.drawLine(firstX, firstY, secondX, secondY);
+            }
+            if (edge.getWall().isPresent()) {
+                graphics.setColor(new Color(205, 205, 215, 245));
+                graphics.setStroke(new BasicStroke(6f, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
+                drawEdgeBoundary(graphics, firstX, firstY, secondX, secondY, 42);
+            }
+        }
+        graphics.setStroke(previousStroke);
+    }
+
+    private void drawEdgeBoundary(Graphics2D graphics, int firstX, int firstY, int secondX, int secondY, int length) {
+        double deltaX = secondX - firstX;
+        double deltaY = secondY - firstY;
+        double magnitude = Math.max(1.0, Math.hypot(deltaX, deltaY));
+        double perpendicularX = -deltaY / magnitude * length / 2.0;
+        double perpendicularY = deltaX / magnitude * length / 2.0;
+        int middleX = (firstX + secondX) / 2;
+        int middleY = (firstY + secondY) / 2;
+        graphics.drawLine((int) (middleX - perpendicularX), (int) (middleY - perpendicularY),
+                (int) (middleX + perpendicularX), (int) (middleY + perpendicularY));
     }
 
     private Rectangle2D getVisibleWorldBounds() {

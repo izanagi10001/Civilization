@@ -37,6 +37,12 @@ public final class ResourceAllocator {
                     case PLAINS:
                         allocatePlainsResources(hex);
                         break;
+                    case COAST:
+                        allocateCoastResources(hex);
+                        break;
+                    case SEA:
+                        allocateSeaResources(hex);
+                        break;
                     default:
                         break;
                 }
@@ -71,6 +77,20 @@ public final class ResourceAllocator {
     private void allocatePlainsResources(Hex hex) {
         if (randomSource.chance(0.15)) {
             hex.setResourceType(ResourceType.ANIMAL);
+            hex.setResourceCapacity(DEFAULT_CAPACITY);
+        }
+    }
+
+    private void allocateCoastResources(Hex hex) {
+        if (randomSource.chance(0.35)) {
+            hex.setResourceType(ResourceType.FOOD);
+            hex.setResourceCapacity(DEFAULT_CAPACITY);
+        }
+    }
+
+    private void allocateSeaResources(Hex hex) {
+        if (randomSource.chance(0.30)) {
+            hex.setResourceType(ResourceType.FOOD);
             hex.setResourceCapacity(DEFAULT_CAPACITY);
         }
     }

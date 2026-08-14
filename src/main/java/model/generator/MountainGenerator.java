@@ -20,8 +20,21 @@ public final class MountainGenerator implements TerrainPopulator {
 
     @Override
     public void populate(Hex[][] map) {
+        spawnStartingMountains(map);
         spawnGuaranteedMountainRange(map);
         spawnWildMountainRanges(map);
+    }
+
+    private void spawnStartingMountains(Hex[][] map) {
+        int centerRow = map.length / 2;
+        int centerCol = map[0].length / 2;
+        List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 5, map);
+        List<Hex> protectedStartingArea = HexUtils.getHexesInRadius(centerRow, centerCol, 2, map);
+        candidateHexes.removeIf(hex -> hex.getTerrainType() != TerrainType.PLAINS
+                || protectedStartingArea.contains(hex));
+        if (candidateHexes.isEmpty()) return;
+        Hex seedHex = candidateHexes.get(randomSource.nextInt(candidateHexes.size()));
+        growMountainRange(seedHex, 3, map, TerrainType.MOUNTAIN);
     }
 
     private void spawnGuaranteedMountainRange(Hex[][] map) {
@@ -29,9 +42,11 @@ public final class MountainGenerator implements TerrainPopulator {
         int centerCol = map[0].length / 2;
         int targetSize = 5;
 
-        List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 5, map);
+        List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 10, map);
+        List<Hex> protectedStartingArea = HexUtils.getHexesInRadius(centerRow, centerCol, 6, map);
 
-        candidateHexes.removeIf(hex -> hex.getRow() == centerRow && hex.getCol() == centerCol);
+        candidateHexes.removeIf(hex -> hex.getTerrainType() != TerrainType.PLAINS
+                || protectedStartingArea.contains(hex));
 
         if (candidateHexes.isEmpty()) {
             return;
@@ -39,7 +54,7 @@ public final class MountainGenerator implements TerrainPopulator {
 
         Hex seedHex = candidateHexes.get(randomSource.nextInt(candidateHexes.size()));
 
-        growMountainRange(seedHex, targetSize, map);
+        growMountainRange(seedHex, targetSize, map, TerrainType.MOUNTAIN);
     }
 
     private void spawnWildMountainRanges(Hex[][] map) {
@@ -57,8 +72,9 @@ public final class MountainGenerator implements TerrainPopulator {
                 int randCol = randomSource.nextInt(map[0].length);
                 Hex tempHex = map[randRow][randCol];
 
-                if ((randRow != centerRow || randCol != centerCol) &&
-                        tempHex.getTerrainType() != TerrainType.MOUNTAIN) {
+                if ((randRow != centerRow || randCol != centerCol)
+                        && tempHex.getTerrainType() == TerrainType.PLAINS
+                        && !HexUtils.getHexesInRadius(centerRow, centerCol, 4, map).contains(tempHex)) {
 
                     seedHex = tempHex;
                     break;
@@ -67,12 +83,12 @@ public final class MountainGenerator implements TerrainPopulator {
 
             if (seedHex == null) break;
 
-            growMountainRange(seedHex, targetSize, map);
+            growMountainRange(seedHex, targetSize, map, TerrainType.MOUNTAIN_RANGE);
         }
     }
 
-    private void growMountainRange(Hex seedHex, int targetSize, Hex[][] map) {
-        seedHex.setTerrainType(TerrainType.MOUNTAIN);
+    private void growMountainRange(Hex seedHex, int targetSize, Hex[][] map, TerrainType terrainType) {
+        seedHex.setTerrainType(terrainType);
 
         List<Hex> frontiers = new ArrayList<>(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
 
@@ -85,12 +101,12 @@ public final class MountainGenerator implements TerrainPopulator {
             Hex nextMountain = frontiers.get(randomIndex);
             frontiers.remove(randomIndex);
 
-            if (nextMountain.getTerrainType() != TerrainType.MOUNTAIN) {
-                nextMountain.setTerrainType(TerrainType.MOUNTAIN);
+            if (nextMountain.getTerrainType() == TerrainType.PLAINS) {
+                nextMountain.setTerrainType(terrainType);
 
                 List<Hex> newNeighbors = HexUtils.getNeighbors(nextMountain.getRow(), nextMountain.getCol(), map);
                 for (Hex neighbor : newNeighbors) {
-                    if (neighbor.getTerrainType() != TerrainType.MOUNTAIN && !frontiers.contains(neighbor)) {
+                    if (neighbor.getTerrainType() == TerrainType.PLAINS && !frontiers.contains(neighbor)) {
                         frontiers.add(neighbor);
                     }
                 }

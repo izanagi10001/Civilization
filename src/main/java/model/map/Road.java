@@ -40,7 +40,7 @@ public final class Road implements OwnedEntity, Serializable {
     }
 
     boolean canPlaceOn(Hex target) {
-        return active && currentHex == null && target != null;
+        return active && currentHex == null && target != null && target.getTerrainType().isBuildableLand();
     }
 
     @Override

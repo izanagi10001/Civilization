@@ -15,6 +15,13 @@ import java.util.Objects;
 public final class NeutralTribeGenerator {
     private static final int MINIMUM_TOWN_DISTANCE = 7;
     private static final int MINIMUM_CAMP_DISTANCE = 5;
+    private static final List<TribeType> GENERATION_ORDER = List.of(
+            TribeType.MOUNTAIN,
+            TribeType.COASTAL,
+            TribeType.FARMER,
+            TribeType.TRADER,
+            TribeType.WARRIOR
+    );
 
     private final RandomSource randomSource;
 
@@ -27,7 +34,7 @@ public final class NeutralTribeGenerator {
         Objects.requireNonNull(townHex, "townHex");
         List<Tribe> tribes = new ArrayList<>();
         int sequence = 1;
-        for (TribeType type : TribeType.values()) {
+        for (TribeType type : GENERATION_ORDER) {
             List<Hex> candidates = gameMap.getAllHexes().stream()
                     .filter(hex -> isEligible(gameMap, townHex, tribes, hex, type))
                     .toList();
@@ -42,13 +49,14 @@ public final class NeutralTribeGenerator {
         if (hex == null || hex.getBuilding() != null || HexUtils.distance(gameMap, townHex, hex) < MINIMUM_TOWN_DISTANCE) {
             return false;
         }
+        if (!hex.getTerrainType().isBuildableLand()) return false;
         if (tribes.stream().anyMatch(tribe -> HexUtils.distance(gameMap, tribe.getCampHex(), hex)
                 < MINIMUM_CAMP_DISTANCE)) return false;
         return switch (type) {
             case FARMER -> hex.getTerrainType() == TerrainType.PLAINS
                     || hex.getTerrainType() == TerrainType.GRASSLAND;
             case MOUNTAIN -> hex.getTerrainType() == TerrainType.MOUNTAIN;
-            case COASTAL -> isNearMapEdge(gameMap, hex) && hex.getTerrainType() != TerrainType.MOUNTAIN;
+            case COASTAL -> hex.getTerrainType() == TerrainType.COAST || isNearMapEdge(gameMap, hex);
             case TRADER -> hex.getTerrainType() == TerrainType.PLAINS;
             case WARRIOR -> hex.getTerrainType() != TerrainType.MOUNTAIN;
         };

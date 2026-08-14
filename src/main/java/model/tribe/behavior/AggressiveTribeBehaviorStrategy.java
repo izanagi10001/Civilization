@@ -5,7 +5,6 @@ import model.combat.CombatResult;
 import model.game.GameState;
 import model.map.Hex;
 import model.map.HexUtils;
-import model.map.TerrainType;
 import model.notification.GameNotification;
 import model.notification.NotificationType;
 import model.tribe.Tribe;
@@ -51,7 +50,7 @@ public final class AggressiveTribeBehaviorStrategy extends DefensiveTribeBehavio
         if (guardian.canAttackAtDistance(distance)) return attack(tribe, guardian, target, state, endingTurn);
         Hex next = HexUtils.getNeighbors(guardian.getCurrentHex().getRow(), guardian.getCurrentHex().getCol(),
                         state.getGameMap().getGrid()).stream()
-                .filter(hex -> hex.getTerrainType() != TerrainType.MOUNTAIN)
+                .filter(hex -> hex.getTerrainType().isBuildableLand())
                 .filter(hex -> hex.canAcceptUnit(guardian))
                 .filter(hex -> state.getGameMap().getMovementCost(guardian.getCurrentHex(), hex)
                         <= guardian.getActionPoints())

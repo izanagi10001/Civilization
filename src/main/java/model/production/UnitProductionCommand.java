@@ -4,7 +4,6 @@ import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
-import model.map.TerrainType;
 import model.units.Unit;
 import model.units.UnitType;
 import model.units.UnitCategory;
@@ -68,7 +67,7 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
                 centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
         return candidates.stream()
                 .filter(hex -> hex != centerHex)
-                .filter(hex -> hex.getTerrainType() != TerrainType.MOUNTAIN)
+                .filter(hex -> hex.getTerrainType().isBuildableLand())
                 .filter(hex -> hex.canAcceptUnit(unit))
                 .findFirst()
                 .orElse(null);

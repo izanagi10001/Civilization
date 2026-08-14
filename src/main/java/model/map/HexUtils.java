@@ -73,12 +73,23 @@ public final class HexUtils {
     }
 
     public static void revealFogOfWar(Hex centerHex, int radius, Hex[][] map) {
-        if (centerHex == null) return;
-
-        List<Hex> visibleHexes = getHexesInRadius(centerHex.getRow(), centerHex.getCol(), radius, map);
-
-        for (Hex hex : visibleHexes) {
-            hex.setDiscovered(true);
+        if (centerHex == null || radius < 0) return;
+        ArrayDeque<Hex> frontier = new ArrayDeque<>();
+        Map<Hex, Integer> distances = new HashMap<>();
+        frontier.add(centerHex);
+        distances.put(centerHex, 0);
+        while (!frontier.isEmpty()) {
+            Hex current = frontier.removeFirst();
+            int distance = distances.get(current);
+            current.setDiscovered(true);
+            if (distance >= radius || current.getTerrainType() == TerrainType.MOUNTAIN_RANGE && current != centerHex) {
+                continue;
+            }
+            for (Hex neighbor : getNeighbors(current.getRow(), current.getCol(), map)) {
+                if (distances.containsKey(neighbor)) continue;
+                distances.put(neighbor, distance + 1);
+                frontier.addLast(neighbor);
+            }
         }
     }
 

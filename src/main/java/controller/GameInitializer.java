@@ -16,6 +16,7 @@ import model.tribe.TribeType;
 import model.tribe.factory.NeutralTribeGenerator;
 import model.tribe.factory.TribeUnitFactory;
 import model.trade.factory.NeutralTradingPostGenerator;
+import model.generator.RiverGenerator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -51,6 +52,7 @@ public final class GameInitializer {
         OwnerId playerId = OwnerId.create();
         RandomSource randomSource = new DeterministicRandom(seed);
         GameMap gameMap = new GameMap(new MapGenerator(randomSource, mapSettings).generateMap());
+        new RiverGenerator(randomSource, mapSettings).populate(gameMap);
         Hex centerHex = gameMap.getHex(gameMap.getHeight() / 2, gameMap.getWidth() / 2);
         TownHall townHall = new TownHall(playerId, 100, 10);
         if (!townHall.placeOn(centerHex)) {
@@ -71,7 +73,7 @@ public final class GameInitializer {
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
         List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
-        avHexes.removeIf(hex -> hex == centerHex || hex.getTerrainType() == model.map.TerrainType.MOUNTAIN);
+        avHexes.removeIf(hex -> hex == centerHex || !hex.getTerrainType().isBuildableLand());
         Unit[] unitsToSpawn = {
                 new Builder(playerId, null),
                 new Builder(playerId, null),

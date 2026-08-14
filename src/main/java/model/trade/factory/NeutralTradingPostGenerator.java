@@ -43,7 +43,7 @@ public final class NeutralTradingPostGenerator {
 
     private boolean isEligible(GameMap gameMap, Hex townHex, List<Tribe> tribes,
                                List<TradingPost> posts, Hex hex) {
-        if (hex == null || hex.getBuilding() != null || hex.getTerrainType() == TerrainType.MOUNTAIN
+        if (hex == null || hex.getBuilding() != null || !hex.getTerrainType().isBuildableLand()
                 || HexUtils.distance(gameMap, townHex, hex) < MINIMUM_TOWN_DISTANCE) return false;
         if (tribes.stream().anyMatch(tribe -> HexUtils.distance(gameMap, tribe.getCampHex(), hex)
                 < MINIMUM_TARGET_DISTANCE)) return false;

@@ -10,7 +10,12 @@ public record UnitActionCommand(Type type, BuildingType buildingType) {
         STATION_WORKER,
         RELEASE_WORKER,
         EXPAND_BORDER,
-        ATTACK
+        ATTACK,
+        BUILD_ROAD,
+        BUILD_WALL,
+        DEMOLISH_BUILDING,
+        DEMOLISH_ROAD,
+        DEMOLISH_WALL
     }
 
     public UnitActionCommand {

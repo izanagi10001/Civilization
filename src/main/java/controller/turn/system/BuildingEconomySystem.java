@@ -11,6 +11,7 @@ import model.resources.ResourceType;
 import model.resources.Treasury;
 import model.technology.TechnologyManager;
 import model.tribe.TribeType;
+import model.infrastructure.AdjacencyBonusCalculator;
 
 public final class BuildingEconomySystem implements TurnEventListener {
     @Override
@@ -23,6 +24,8 @@ public final class BuildingEconomySystem implements TurnEventListener {
                 processBuilding(building, treasury, technologies, context.state());
             }
         }
+        new AdjacencyBonusCalculator().calculate(context.state().getGameMap(), context.state().getPlayerId())
+                .forEach(treasury::addResource);
     }
 
     private void processBuilding(Building building, Treasury treasury, TechnologyManager technologies,
@@ -34,7 +37,7 @@ public final class BuildingEconomySystem implements TurnEventListener {
             return;
         }
         building.resetMissedUpkeep();
-        int produced = applyAllianceBonus(building, produceResources(building, technologies), state);
+        int produced = applyAllianceBonus(building, produceResources(building, technologies, state), state);
         if (produced > 0 && building.getProducedResourceType() != null) {
             treasury.addResource(building.getProducedResourceType(), produced);
         }
@@ -56,7 +59,8 @@ public final class BuildingEconomySystem implements TurnEventListener {
         return produced;
     }
 
-    private int produceResources(Building building, TechnologyManager technologies) {
+    private int produceResources(Building building, TechnologyManager technologies, GameState state) {
+        if (building instanceof Dock dock) return dock.produceResources(state.getGameMap());
         if (building instanceof ResourceBuilding resourceBuilding && isMine(resourceBuilding)) {
             return resourceBuilding.produceResources(technologies.getMineEfficiencyMultiplier());
         }

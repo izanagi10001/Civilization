@@ -28,6 +28,8 @@ public final class MapGenerator {
             }
         }
 
+        new WaterGenerator(randomSource, settings).populate(map);
+
         MountainGenerator mountainGen = new MountainGenerator(randomSource, settings);
         mountainGen.populate(map);
 
@@ -36,6 +38,10 @@ public final class MapGenerator {
 
         GrasslandGenerator grasslandGen = new GrasslandGenerator(randomSource);
         grasslandGen.populate(map);
+
+        new CoastGenerator().populate(map);
+
+        ensureSafeStartingArea(map);
 
         ResourceAllocator allocator = new ResourceAllocator(randomSource);
         allocator.allocate(map);
@@ -47,6 +53,17 @@ public final class MapGenerator {
         map[centerRow][centerCol].setResourceCapacity(0);
 
         return map;
+    }
+
+    private void ensureSafeStartingArea(Hex[][] map) {
+        int centerRow = settings.height() / 2;
+        int centerCol = settings.width() / 2;
+        for (Hex hex : model.map.HexUtils.getHexesInRadius(centerRow, centerCol, 2, map)) {
+            if (hex.getTerrainType() == TerrainType.SEA
+                    || hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE) {
+                hex.setTerrainType(TerrainType.PLAINS);
+            }
+        }
     }
 
     public MapGenerationSettings getSettings() {

@@ -19,7 +19,7 @@ public final class TribeDefeatService {
         state.getUnitsOwnedBy(tribe.getOwnerId()).forEach(state::removeUnit);
         for (Hex hex : HexUtils.getHexesInRadius(tribe.getCampHex().getRow(), tribe.getCampHex().getCol(),
                 1, state.getGameMap().getGrid())) {
-            if (hex.getTerrainType() != model.map.TerrainType.MOUNTAIN) hex.setInsideBorder(true);
+            if (hex.getTerrainType().isBuildableLand()) hex.setInsideBorder(true);
         }
         if (tribe.getCampHex().getBuilding() == null) {
             new Outpost(state.getPlayerId()).placeOn(tribe.getCampHex());

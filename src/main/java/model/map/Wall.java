@@ -78,7 +78,9 @@ public final class Wall implements OwnedEntity, CombatStructure, Serializable {
         return active
                 && currentEdge == null
                 && targetEdge != null
-                && targetEdge.contains(targetProtectedHex);
+                && targetEdge.contains(targetProtectedHex)
+                && targetEdge.getFirstHex().getTerrainType().isBuildableLand()
+                && targetEdge.getSecondHex().getTerrainType().isBuildableLand();
     }
 
     public boolean protects(Hex hex, OwnerId defenderOwnerId) {

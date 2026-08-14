@@ -33,12 +33,15 @@ public final class ForestGenerator implements TerrainPopulator {
 
         Set<Hex> validHexes = new LinkedHashSet<>();
 
-        List<Hex> radius1 = HexUtils.getNeighbors(centerRow, centerCol, map);
+        List<Hex> radius1 = HexUtils.getNeighbors(centerRow, centerCol, map).stream()
+                .filter(hex -> hex.getTerrainType() == TerrainType.PLAINS)
+                .toList();
         validHexes.addAll(radius1);
 
         for (Hex hex: radius1) {
             List<Hex> radius2 = HexUtils.getNeighbors(hex.getRow(), hex.getCol(), map);
-            validHexes.addAll(radius2);
+            radius2.stream().filter(neighbor -> neighbor.getTerrainType() == TerrainType.PLAINS)
+                    .forEach(validHexes::add);
 
         }
 
@@ -78,7 +81,8 @@ public final class ForestGenerator implements TerrainPopulator {
                 Hex tempHex = map[randRow][randCol];
 
 
-                if (tempHex.getTerrainType() != TerrainType.FOREST && (randRow != centerRow || randCol != centerCol) ) {
+                if (tempHex.getTerrainType() == TerrainType.PLAINS
+                        && (randRow != centerRow || randCol != centerCol)) {
                     seedHex = tempHex;
                     seedHex.setTerrainType(TerrainType.FOREST);
                     break;
@@ -100,12 +104,13 @@ public final class ForestGenerator implements TerrainPopulator {
 
                 frontiers.remove(randomIndex);
 
+                if (nextForest.getTerrainType() != TerrainType.PLAINS) continue;
                 nextForest.setTerrainType(TerrainType.FOREST);
 
 
                 List<Hex> newNeighbors = HexUtils.getNeighbors(nextForest.getRow(), nextForest.getCol(), map);
                 for (Hex neighbor: newNeighbors) {
-                    if (neighbor.getTerrainType() != TerrainType.FOREST && !frontiers.contains(neighbor)) {
+                    if (neighbor.getTerrainType() == TerrainType.PLAINS && !frontiers.contains(neighbor)) {
                         frontiers.add(neighbor);
                     }
                 }

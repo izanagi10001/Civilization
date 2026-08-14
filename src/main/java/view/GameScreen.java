@@ -30,6 +30,8 @@ import model.tribe.Tribe;
 import model.tribe.TribeCamp;
 import model.tribe.relation.TribeRelationStatus;
 import controller.tribe.TribeController;
+import controller.infrastructure.InfrastructureController;
+import model.map.Wall;
 
 import javax.swing.*;
 import java.awt.*;
@@ -49,6 +51,7 @@ public final class GameScreen extends JLayeredPane {
     private final BorderExpanderController borderExpanderController;
     private final CombatController combatController;
     private final TribeController tribeController;
+    private final InfrastructureController infrastructureController;
 
     private Hex selectedHex;
     private Unit selectedUnit;
@@ -58,12 +61,13 @@ public final class GameScreen extends JLayeredPane {
 
     public GameScreen(GameState state, MainFrame mainFrame) {
         this.state = state;
-        movementController = new MovementController(state.getGameMap());
+        movementController = new MovementController(state);
         builderController = new BuilderController(state);
         workerController = new WorkerController();
         borderExpanderController = new BorderExpanderController(state);
         combatController = new CombatController(state);
         tribeController = new TribeController(state);
+        infrastructureController = new InfrastructureController(state);
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         setPreferredSize(screenSize);
@@ -140,7 +144,7 @@ public final class GameScreen extends JLayeredPane {
         }
         draggingUnit = selectedUnit;
         mapPanel.setSelection(hex, selectedUnit,
-                PathFinder.getReachableHexes(state.getGameMap(), selectedUnit));
+                PathFinder.getReachableHexes(state, selectedUnit));
         mapPanel.setDragVisual(draggingUnit, event.getX(), event.getY());
     }
 
@@ -227,7 +231,7 @@ public final class GameScreen extends JLayeredPane {
             return;
         }
         mapPanel.setSelection(hex, selectedUnit,
-                PathFinder.getReachableHexes(state.getGameMap(), selectedUnit));
+                PathFinder.getReachableHexes(state, selectedUnit));
         unitPanel.updatePanel(state, hex, selectedUnit, this::selectUnit,
                 command -> handleUnitAction(hex, command));
     }
@@ -249,6 +253,13 @@ public final class GameScreen extends JLayeredPane {
             }
             case EXPAND_BORDER -> expandBorder(hex);
             case ATTACK -> beginAttack(hex);
+            case BUILD_ROAD -> {
+                if (selectedUnit instanceof Builder builder) infrastructureController.buildRoad(builder);
+            }
+            case BUILD_WALL -> buildWall();
+            case DEMOLISH_BUILDING -> demolishBuilding(hex);
+            case DEMOLISH_ROAD -> demolishRoad();
+            case DEMOLISH_WALL -> demolishWall();
         }
         mapPanel.repaint();
         hudPanel.refreshHUD();
@@ -381,5 +392,75 @@ public final class GameScreen extends JLayeredPane {
                 && !borderExpanderController.expandBorder(expander, 1)) {
             JOptionPane.showMessageDialog(this, "Wait next Turn!");
         }
+    }
+
+    private void buildWall() {
+        if (!(selectedUnit instanceof Builder builder)) return;
+        java.util.List<Hex> targets = infrastructureController.getWallBuildTargets(builder);
+        Hex target = chooseHex("Choose Wall Edge", targets);
+        if (target != null && !infrastructureController.buildWall(builder, target)) {
+            JOptionPane.showMessageDialog(this, "The selected Wall cannot be built.",
+                    "Wall Unavailable", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void demolishBuilding(Hex hex) {
+        if (!(selectedUnit instanceof Builder builder) || hex == null || hex.getBuilding() == null) return;
+        if (!confirmDemolition("building")) return;
+        if (!infrastructureController.demolishBuilding(builder, hex.getBuilding())) {
+            JOptionPane.showMessageDialog(this, "The selected building cannot be demolished.",
+                    "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void demolishRoad() {
+        if (!(selectedUnit instanceof Builder builder) || !confirmDemolition("Road")) return;
+        if (!infrastructureController.demolishRoad(builder)) {
+            JOptionPane.showMessageDialog(this, "The selected Road cannot be demolished.",
+                    "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void demolishWall() {
+        if (!(selectedUnit instanceof Builder builder)) return;
+        java.util.List<Wall> walls = infrastructureController.getWallDemolitionTargets(builder);
+        Wall wall = chooseWall(walls);
+        if (wall == null || !confirmDemolition("Wall")) return;
+        if (!infrastructureController.demolishWall(builder, wall)) {
+            JOptionPane.showMessageDialog(this, "The selected Wall cannot be demolished.",
+                    "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private boolean confirmDemolition(String target) {
+        return JOptionPane.showConfirmDialog(this,
+                "Demolish this " + target + "? This cannot be undone and no resources are refunded.",
+                "Confirm Demolition", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+                == JOptionPane.YES_OPTION;
+    }
+
+    private Hex chooseHex(String title, java.util.List<Hex> targets) {
+        if (targets.isEmpty()) return null;
+        String[] labels = targets.stream().map(hex -> "Hex " + hex.getRow() + ", " + hex.getCol()).toArray(String[]::new);
+        String selected = (String) JOptionPane.showInputDialog(this, "Choose an adjacent hex:", title,
+                JOptionPane.PLAIN_MESSAGE, null, labels, labels[0]);
+        if (selected == null) return null;
+        for (int index = 0; index < labels.length; index++) if (labels[index].equals(selected)) return targets.get(index);
+        return null;
+    }
+
+    private Wall chooseWall(java.util.List<Wall> walls) {
+        if (walls.isEmpty()) return null;
+        String[] labels = walls.stream().map(wall -> {
+            Hex first = wall.getCurrentEdge().getFirstHex();
+            Hex second = wall.getCurrentEdge().getSecondHex();
+            return "Wall " + first.getRow() + "," + first.getCol() + " — "
+                    + second.getRow() + "," + second.getCol();
+        }).toArray(String[]::new);
+        String selected = (String) JOptionPane.showInputDialog(this, "Choose a Wall:", "Demolish Wall",
+                JOptionPane.PLAIN_MESSAGE, null, labels, labels[0]);
+        if (selected == null) return null;
+        for (int index = 0; index < labels.length; index++) if (labels[index].equals(selected)) return walls.get(index);
+        return null;
     }
 }

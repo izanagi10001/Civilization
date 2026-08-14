@@ -4,17 +4,34 @@ import model.map.Hex;
 import model.map.HexUtils;
 import model.units.Explorer;
 import model.units.Unit;
+import model.game.GameState;
+import model.movement.TerrainTraversalRules;
+import model.technology.TechnologyType;
 
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.function.Predicate;
 
 public final class PathFinder {
     private PathFinder() {
     }
 
     public static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit) {
+        return getReachableHexes(gameMap, unit, hex -> TerrainTraversalRules.canEnter(unit, hex, false));
+    }
+
+    public static Map<Hex, Integer> getReachableHexes(GameState state, Unit unit) {
+        if (state == null) return new HashMap<>();
+        boolean sailingUnlocked = state.isPlayerOwned(unit)
+                && state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.SAILING);
+        return getReachableHexes(state.getGameMap(), unit,
+                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked));
+    }
+
+    private static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit,
+                                                        Predicate<Hex> traversalRule) {
         Map<Hex, Integer> cost = new HashMap<>();
         if (gameMap == null || unit == null || !unit.isAlive() || unit.getCurrentHex() == null
                 || unit.getActionPoints() <= 0 || !unit.getCurrentHex().containsUnit(unit)) {
@@ -28,9 +45,12 @@ public final class PathFinder {
         while (!frontier.isEmpty()) {
             Node current = frontier.poll();
             if (current.cost() > cost.getOrDefault(current.hex(), Integer.MAX_VALUE)) continue;
+            if (startHex.getTerrainType() != model.map.TerrainType.SEA
+                    && current.hex().getTerrainType() == model.map.TerrainType.SEA) continue;
             for (Hex neighbor : HexUtils.getNeighbors(
                     current.hex().getRow(), current.hex().getCol(), gameMap.getGrid())) {
                 if (!neighbor.isDiscovered() && !isExplorer) continue;
+                if (!traversalRule.test(neighbor)) continue;
                 if (neighbor != startHex && !neighbor.canAcceptUnit(unit)) continue;
                 int nextCost = current.cost() + gameMap.getMovementCost(current.hex(), neighbor);
                 if (nextCost <= unit.getActionPoints()

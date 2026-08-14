@@ -10,6 +10,8 @@ import model.units.Unit;
 import model.units.MilitaryUnit;
 import model.units.Worker;
 import view.assets.AssetManager;
+import controller.infrastructure.InfrastructureAvailability;
+import controller.infrastructure.InfrastructureController;
 
 import javax.swing.*;
 import java.awt.*;
@@ -98,6 +100,24 @@ public final class UnitActionPanel extends JPanel {
         charges.setFont(new Font("SansSerif", Font.BOLD, 12));
         charges.setForeground(Color.WHITE);
         buttonContainer.add(charges);
+        InfrastructureController infrastructureController = new InfrastructureController(state);
+        if (hex.getBuilding() != null) {
+            addInfrastructureAction("Demolish Building",
+                    infrastructureController.getBuildingDemolitionAvailability(builder, hex.getBuilding()),
+                    UnitActionCommand.Type.DEMOLISH_BUILDING, callback);
+        }
+        InfrastructureAvailability roadBuild = infrastructureController.getRoadBuildAvailability(builder);
+        InfrastructureAvailability roadDemolition = infrastructureController.getRoadDemolitionAvailability(builder);
+        addInfrastructureAction("Build Road", roadBuild, UnitActionCommand.Type.BUILD_ROAD, callback);
+        addInfrastructureAction("Demolish Road", roadDemolition, UnitActionCommand.Type.DEMOLISH_ROAD, callback);
+        InfrastructureAvailability wallBuild = infrastructureController.getWallBuildTargets(builder).isEmpty()
+                ? InfrastructureAvailability.unavailable("No eligible adjacent edge is available for a Wall.")
+                : InfrastructureAvailability.available("Choose an adjacent edge for the Wall.");
+        InfrastructureAvailability wallDemolition = infrastructureController.getWallDemolitionTargets(builder).isEmpty()
+                ? InfrastructureAvailability.unavailable("No player-owned adjacent Wall is available.")
+                : InfrastructureAvailability.available("Choose an adjacent Wall to demolish.");
+        addInfrastructureAction("Build Wall", wallBuild, UnitActionCommand.Type.BUILD_WALL, callback);
+        addInfrastructureAction("Demolish Wall", wallDemolition, UnitActionCommand.Type.DEMOLISH_WALL, callback);
         if (hex.getBuilding() != null) return;
         if (!hex.isInsideBorder()) {
             JLabel warning = new JLabel("Outside Territory!");
@@ -113,6 +133,14 @@ public final class UnitActionPanel extends JPanel {
                         () -> callback.accept(UnitActionCommand.build(type))));
             }
         }
+    }
+
+    private void addInfrastructureAction(String title, InfrastructureAvailability availability,
+                                         UnitActionCommand.Type type, Consumer<UnitActionCommand> callback) {
+        CustomButton button = actionButton(title, () -> callback.accept(UnitActionCommand.of(type)));
+        button.setEnabled(availability.available());
+        button.setToolTipText(availability.message());
+        buttonContainer.add(button);
     }
 
     private void addWorkerActions(Hex hex, Worker worker, Consumer<UnitActionCommand> callback) {
