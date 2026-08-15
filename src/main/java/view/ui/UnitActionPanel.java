@@ -12,6 +12,8 @@ import model.units.Worker;
 import view.assets.AssetManager;
 import controller.infrastructure.InfrastructureAvailability;
 import controller.infrastructure.InfrastructureController;
+import controller.unit.BuildingAvailability;
+import controller.unit.BuilderController;
 
 import javax.swing.*;
 import java.awt.*;
@@ -22,15 +24,23 @@ import java.util.function.Consumer;
 public final class UnitActionPanel extends JPanel {
     private final BufferedImage background;
     private final JPanel buttonContainer;
+    private final JScrollPane scrollPane;
 
     public UnitActionPanel() {
         background = AssetManager.getAsset("UNIT_PANEL_BG");
         setLayout(new BorderLayout());
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(30, 25, 25, 25));
-        buttonContainer = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 8));
+        setBorder(BorderFactory.createEmptyBorder(24, 18, 18, 18));
+        buttonContainer = new JPanel();
+        buttonContainer.setLayout(new BoxLayout(buttonContainer, BoxLayout.Y_AXIS));
         buttonContainer.setOpaque(false);
-        add(buttonContainer, BorderLayout.CENTER);
+        scrollPane = new JScrollPane(buttonContainer,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setBorder(null);
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(18);
+        add(scrollPane, BorderLayout.CENTER);
         setVisible(false);
     }
 
@@ -56,9 +66,14 @@ public final class UnitActionPanel extends JPanel {
             addBuilderActions(state, hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
             addWorkerActions(hex, worker, actionCallback);
-        } else if (selectedUnit instanceof BorderExpander && hex.getBuilding() == null) {
-            buttonContainer.add(actionButton("Expand Borders",
-                    () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER))));
+        } else if (selectedUnit instanceof BorderExpander borderExpander && hex.getBuilding() == null) {
+            CustomButton expand = actionButton("Expand Borders",
+                    () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER)));
+            expand.setEnabled(borderExpander.canExpand(1));
+            expand.setToolTipText(expand.isEnabled()
+                    ? "Claim this hex and its neighboring hexes"
+                    : "Border Expander needs 1 Action Point");
+            addActionComponent(expand);
         }
         setVisible(true);
         refreshLayout();
@@ -69,38 +84,42 @@ public final class UnitActionPanel extends JPanel {
                 + "  AP: " + unit.getActionPoints());
         health.setFont(new Font("SansSerif", Font.BOLD, 12));
         health.setForeground(Color.WHITE);
-        buttonContainer.add(health);
+        addActionComponent(health);
         CustomButton attack = actionButton("Attack", () -> callback.accept(
                 UnitActionCommand.of(UnitActionCommand.Type.ATTACK)));
         attack.setEnabled(unit.getActionPoints() >= MilitaryUnit.ATTACK_ACTION_POINT_COST);
         if (!attack.isEnabled()) attack.setToolTipText("This unit has no Attack Point remaining");
-        buttonContainer.add(attack);
+        addActionComponent(attack);
     }
 
     private void addUnitTitle(Hex hex, Unit selectedUnit, Consumer<Unit> selectionCallback) {
         List<Unit> units = hex.getUnits();
         int selectedIndex = units.indexOf(selectedUnit);
+        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 0));
+        titleRow.setOpaque(false);
         if (units.size() > 1) {
-            buttonContainer.add(selectionButton("<", () -> selectionCallback.accept(
+            titleRow.add(selectionButton("<", () -> selectionCallback.accept(
                     units.get(Math.floorMod(selectedIndex - 1, units.size())))));
         }
         JLabel title = new JLabel(selectedUnit.getClass().getSimpleName().toUpperCase()
                 + "  " + (selectedIndex + 1) + "/" + units.size());
         title.setFont(new Font("Serif", Font.BOLD, 18));
         title.setForeground(new Color(250, 220, 100));
-        buttonContainer.add(title);
+        titleRow.add(title);
         if (units.size() > 1) {
-            buttonContainer.add(selectionButton(">", () -> selectionCallback.accept(
+            titleRow.add(selectionButton(">", () -> selectionCallback.accept(
                     units.get((selectedIndex + 1) % units.size()))));
         }
+        addActionComponent(titleRow);
     }
 
     private void addBuilderActions(GameState state, Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
         JLabel charges = new JLabel("Charges: " + builder.getCharges());
         charges.setFont(new Font("SansSerif", Font.BOLD, 12));
         charges.setForeground(Color.WHITE);
-        buttonContainer.add(charges);
+        addActionComponent(charges);
         InfrastructureController infrastructureController = new InfrastructureController(state);
+        addSectionTitle("Infrastructure");
         if (hex.getBuilding() != null) {
             addInfrastructureAction("Demolish Building",
                     infrastructureController.getBuildingDemolitionAvailability(builder, hex.getBuilding()),
@@ -119,19 +138,21 @@ public final class UnitActionPanel extends JPanel {
         addInfrastructureAction("Build Wall", wallBuild, UnitActionCommand.Type.BUILD_WALL, callback);
         addInfrastructureAction("Demolish Wall", wallDemolition, UnitActionCommand.Type.DEMOLISH_WALL, callback);
         if (hex.getBuilding() != null) return;
+        addSectionTitle("Buildings");
         if (!hex.isInsideBorder()) {
             JLabel warning = new JLabel("Outside Territory!");
             warning.setFont(new Font("SansSerif", Font.BOLD, 12));
             warning.setForeground(new Color(250, 100, 100));
-            buttonContainer.add(warning);
-            return;
+            addActionComponent(warning);
         }
+        BuilderController builderController = new BuilderController(state);
         for (BuildingType type : BuildingType.values()) {
-            if (type.canBuildOn(hex, state.getPlayerTownHall().getTechnologyManager(),
-                    state.getPlayerTownHall().getLevel())) {
-                buttonContainer.add(actionButton(type.getDisplayName(),
-                        () -> callback.accept(UnitActionCommand.build(type))));
-            }
+            BuildingAvailability availability = builderController.getBuildAvailability(builder, type);
+            CustomButton button = actionButton(type.getDisplayName(),
+                    () -> callback.accept(UnitActionCommand.build(type)));
+            button.setEnabled(availability.available());
+            button.setToolTipText(availability.message());
+            addActionComponent(button);
         }
     }
 
@@ -140,19 +161,32 @@ public final class UnitActionPanel extends JPanel {
         CustomButton button = actionButton(title, () -> callback.accept(UnitActionCommand.of(type)));
         button.setEnabled(availability.available());
         button.setToolTipText(availability.message());
-        buttonContainer.add(button);
+        addActionComponent(button);
     }
 
     private void addWorkerActions(Hex hex, Worker worker, Consumer<UnitActionCommand> callback) {
         if (hex.getBuilding() == null || hex.getBuilding() instanceof TownHall) return;
         if (worker.isWorking()) {
-            buttonContainer.add(actionButton("Leave Facility",
+            addActionComponent(actionButton("Leave Facility",
                     () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.RELEASE_WORKER))));
         } else if (worker.getActionPoints() > 0
                 && hex.getBuilding().getStationedWorkers().size() < hex.getBuilding().getWorkerCapacity()) {
-            buttonContainer.add(actionButton("Station",
+            addActionComponent(actionButton("Station",
                     () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.STATION_WORKER))));
         }
+    }
+
+    private void addSectionTitle(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(new Font("SansSerif", Font.BOLD, 12));
+        label.setForeground(new Color(180, 215, 245));
+        addActionComponent(label);
+    }
+
+    private void addActionComponent(JComponent component) {
+        component.setAlignmentX(Component.CENTER_ALIGNMENT);
+        buttonContainer.add(component);
+        buttonContainer.add(Box.createVerticalStrut(6));
     }
 
     private CustomButton actionButton(String title, Runnable action) {
@@ -171,6 +205,7 @@ public final class UnitActionPanel extends JPanel {
     private void refreshLayout() {
         revalidate();
         repaint();
+        SwingUtilities.invokeLater(() -> scrollPane.getVerticalScrollBar().setValue(0));
     }
 
     @Override

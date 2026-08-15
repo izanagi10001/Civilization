@@ -11,6 +11,7 @@ import controller.movement.MovementController;
 import controller.movement.PathFinder;
 import controller.unit.BorderExpanderController;
 import controller.unit.BuilderController;
+import controller.unit.BuildingAvailability;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Bazaar;
@@ -86,7 +87,9 @@ public final class GameScreen extends JLayeredPane {
         sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
         unitPanel = new UnitActionPanel();
-        unitPanel.setBounds(screenSize.width - 250, screenSize.height - 270, 230, 230);
+        int actionPanelHeight = Math.min(520, Math.max(300, screenSize.height - 160));
+        unitPanel.setBounds(screenSize.width - 270, screenSize.height - actionPanelHeight - 20,
+                250, actionPanelHeight);
 
         installMapInputHandlers();
         add(mapPanel, JLayeredPane.DEFAULT_LAYER);
@@ -390,6 +393,12 @@ public final class GameScreen extends JLayeredPane {
 
     private void buildOn(Hex hex, BuildingType buildingType) {
         if (!(selectedUnit instanceof Builder builder) || builder.getCurrentHex() != hex) return;
+        BuildingAvailability availability = builderController.getBuildAvailability(builder, buildingType);
+        if (!availability.available()) {
+            JOptionPane.showMessageDialog(this, availability.message(), "Construction Unavailable",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         boolean built = builderController.constructBuilding(
                 builder,
                 buildingType,
@@ -398,7 +407,10 @@ public final class GameScreen extends JLayeredPane {
                 state.getPlayerTownHall().getLevel(),
                 1
         );
-        if (!built) JOptionPane.showMessageDialog(this, "Building requirements are not met.");
+        if (!built) {
+            JOptionPane.showMessageDialog(this, "Construction could not be completed safely.",
+                    "Construction Failed", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void expandBorder(Hex hex) {

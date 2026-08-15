@@ -8,12 +8,14 @@ import model.game.GameState;
 import model.entity.OwnerId;
 import view.assets.AssetManager;
 import view.math.HexGeometry;
+import view.math.TerritoryBorderGeometry;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.Map;
@@ -26,6 +28,7 @@ public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
     private final HexGeometry hexGeometry;
     private final Polygon[][] hexPolygons;
+    private final TerritoryBorderGeometry territoryBorderGeometry;
     private final OwnerId playerId;
     private final GameState state;
     private double cameraX, cameraY;
@@ -56,6 +59,7 @@ public class GameMapPanel extends JPanel {
         this.state = state;
         this.hexGeometry = new HexGeometry(85.0);
         this.hexPolygons = createHexPolygons(gameMap, hexGeometry);
+        this.territoryBorderGeometry = new TerritoryBorderGeometry();
         setBackground(new Color(25, 35, 45));
         int centerRow = gameMap.getGrid().length / 2, centerCol = gameMap.getGrid()[0].length / 2;
         this.cameraX = hexGeometry.getPixelX(centerCol, centerRow); this.cameraY = hexGeometry.getPixelY(centerCol, centerRow);
@@ -125,13 +129,13 @@ public class GameMapPanel extends JPanel {
             BufferedImage tileImage = AssetManager.getAsset(hex.getTerrainType().name()); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
             if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 45)); g2d.fillPolygon(poly); } g2d.setClip(clip);
             g2d.setColor(new Color(30, 25, 20, 160)); g2d.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 200)); g2d.setStroke(new BasicStroke(3.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)); }
             g2d.drawPolygon(poly);
             if (hex.getResourceType() != null && hex.getResourceType() != ResourceType.NONE) { BufferedImage resIcon = AssetManager.getAsset("ICON_" + hex.getResourceType().name()); if (resIcon != null) g2d.drawImage(resIcon, cx - 12, (int)(cy - (hexGeometry.getHeight() * 0.45)) + 4, 24, 24, null); }
             if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
             if (hex == selectedHex) { g2d.setColor(new Color(255, 215, 50, 230)); g2d.setStroke(new BasicStroke(4.5f)); g2d.drawPolygon(poly); }
         }
 
+        drawTerritoryBorder(g2d);
         drawInfrastructure(g2d);
 
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
@@ -237,7 +241,20 @@ public class GameMapPanel extends JPanel {
         String building = hex.getBuilding() == null ? "None" : hex.getBuilding().getClass().getSimpleName();
         return "<html><b>" + hex.getTerrainType().getDisplayName() + "</b><br>"
                 + hex.getTerrainType().getTraversalDescription() + "<br>Resource: " + resource
+                + "<br>Territory: " + (hex.isInsideBorder() ? "Yours" : "Unclaimed")
                 + "<br>Building: " + building + "<br>Road: " + (hex.hasRoad() ? "Yes" : "No") + "</html>";
+    }
+
+    private void drawTerritoryBorder(Graphics2D graphics) {
+        List<Line2D.Double> boundary = territoryBorderGeometry.calculate(gameMap, hexPolygons);
+        Stroke previousStroke = graphics.getStroke();
+        graphics.setColor(new Color(0, 35, 55, 210));
+        graphics.setStroke(new BasicStroke(10f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        boundary.forEach(graphics::draw);
+        graphics.setColor(new Color(20, 225, 255, 245));
+        graphics.setStroke(new BasicStroke(5.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        boundary.forEach(graphics::draw);
+        graphics.setStroke(previousStroke);
     }
 
     private void drawInfrastructure(Graphics2D graphics) {
