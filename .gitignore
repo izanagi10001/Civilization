@@ -9,4 +9,7 @@ out/
 *.tmp
 savegame.dat
 *.save
+*.civsave
+*.civsave.bak
+*.civsave.tmp
 src/All_Java_Codes.txt

@@ -31,19 +31,9 @@ public class MainMenuPanel extends JPanel {
             mainFrame.launchGame();
         });
 
-        if (mainFrame.getSaveManager().hasSave()) {
-            CustomButton continueBtn = new CustomButton("CONTINUE", buttonBg, btnWidth, btnHeight);
-            continueBtn.addActionListener(e -> {
-                var loaded = mainFrame.getSaveManager().load();
-                if (loaded.isPresent()) {
-                    mainFrame.setGameState(loaded.get());
-                    mainFrame.launchGame();
-                } else {
-                    JOptionPane.showMessageDialog(this, "Failed to load corrupted Save!", "Error", JOptionPane.ERROR_MESSAGE);
-                }
-            });
-            buttonContainer.add(continueBtn);
-        }
+        CustomButton loadGameBtn = new CustomButton("LOAD GAME", buttonBg, btnWidth, btnHeight);
+        loadGameBtn.addActionListener(e -> mainFrame.loadGameFromMenu(this));
+        buttonContainer.add(loadGameBtn);
 
         buttonContainer.add(newGameBtn);
 

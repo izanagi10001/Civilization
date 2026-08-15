@@ -162,7 +162,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
         return appliedDamage;
     }
 
-    public abstract int produceResources();
+    public int produceResources() { return 0; }
 
     @Override
     public EntityId getId() { return id; }

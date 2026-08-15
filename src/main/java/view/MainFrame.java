@@ -3,9 +3,12 @@ package view;
 import controller.GameInitializer;
 import model.game.GameState;
 import util.GameSaveManager;
+import view.save.SaveSlotDialogs;
 import view.ui.MainMenuPanel;
 
 import javax.swing.*;
+import java.awt.Component;
+import java.util.Optional;
 
 public class MainFrame extends JFrame {
 
@@ -13,7 +16,7 @@ public class MainFrame extends JFrame {
     private final GameSaveManager saveManager;
 
     public MainFrame() {
-        this(new GameSaveManager(GameSaveManager.defaultSavePath()));
+        this(GameSaveManager.createDefault());
     }
 
     public MainFrame(GameSaveManager saveManager) {
@@ -52,6 +55,37 @@ public class MainFrame extends JFrame {
     public void restartGame() {
         GameInitializer initializer = new GameInitializer();
         this.gameState = initializer.setupNewGame();
+        launchGame();
+    }
+
+    public boolean saveGame(Component parent, GameState state) {
+        return SaveSlotDialogs.saveGame(parent, saveManager, state);
+    }
+
+    public void loadGameFromMenu(Component parent) {
+        SaveSlotDialogs.loadGame(parent, saveManager).ifPresent(loaded -> {
+            setGameState(loaded);
+            launchGame();
+        });
+    }
+
+    public void loadGameFromPause(Component parent, GameState currentState) {
+        Optional<GameState> selectedSave = SaveSlotDialogs.loadGame(parent, saveManager);
+        if (selectedSave.isEmpty()) return;
+        Object[] options = {"Save Current Game First", "Load Without Saving", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(
+                parent,
+                "Loading replaces the current game and discards unsaved progress.",
+                "Confirm Load",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+        if (choice == 0 && !saveGame(parent, currentState)) return;
+        if (choice != 0 && choice != 1) return;
+        setGameState(selectedSave.get());
         launchGame();
     }
 }

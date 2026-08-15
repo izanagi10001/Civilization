@@ -14,6 +14,7 @@ import model.tribe.TribeType;
 import model.infrastructure.AdjacencyBonusCalculator;
 import model.buildings.Farm;
 import model.buildings.Stable;
+import model.buildings.MultiResourceProducer;
 import model.climate.Season;
 
 public final class BuildingEconomySystem implements TurnEventListener {
@@ -40,6 +41,13 @@ public final class BuildingEconomySystem implements TurnEventListener {
             return;
         }
         building.resetMissedUpkeep();
+        if (building instanceof MultiResourceProducer producer) {
+            producer.getBaseProduction().forEach((resourceType, amount) -> {
+                int adjustedAmount = state.getHappiness().getStatus().adjustProduction(amount);
+                if (adjustedAmount > 0) treasury.addResource(resourceType, adjustedAmount);
+            });
+            return;
+        }
         int produced = applySeasonModifier(building, produceResources(building, technologies, state),
                 state.getClimateState().getSeason());
         produced = applyAllianceBonus(building, produced, state);

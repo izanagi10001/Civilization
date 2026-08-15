@@ -1,6 +1,11 @@
 package view;
 
 import controller.TurnController;
+import controller.save.SaveAvailability;
+import controller.turn.TurnEventBus;
+import controller.turn.TurnEventBusFactory;
+import controller.turn.TurnPhase;
+import controller.turn.system.AutosaveSystem;
 import controller.combat.CombatController;
 import controller.movement.MovementController;
 import controller.movement.PathFinder;
@@ -73,8 +78,10 @@ public final class GameScreen extends JLayeredPane {
         setPreferredSize(screenSize);
         mapPanel = new GameMapPanel(state);
         mapPanel.setBounds(0, 0, screenSize.width, screenSize.height);
-        hudPanel = new HUDPanel(state, new TurnController(state), mainFrame,
-                this::handleTurnEnd, this::showKnownTribes);
+        TurnEventBus turnEventBus = TurnEventBusFactory.createDefault();
+        turnEventBus.subscribe(TurnPhase.AUTOSAVE, new AutosaveSystem(mainFrame.getSaveManager()));
+        hudPanel = new HUDPanel(state, new TurnController(state, turnEventBus), mainFrame,
+                this::handleTurnEnd, this::showKnownTribes, this::getSaveAvailability);
         hudPanel.setBounds(0, 0, screenSize.width, 110);
         sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
@@ -86,6 +93,13 @@ public final class GameScreen extends JLayeredPane {
         add(hudPanel, JLayeredPane.PALETTE_LAYER);
         add(sideMenu, JLayeredPane.POPUP_LAYER);
         add(unitPanel, JLayeredPane.MODAL_LAYER);
+    }
+
+    private SaveAvailability getSaveAvailability() {
+        if (mapPanel.isAnimating()) return SaveAvailability.blocked("Unit movement animation is still running");
+        if (draggingUnit != null) return SaveAvailability.blocked("Finish the current unit movement first");
+        if (attackingHex != null) return SaveAvailability.blocked("Finish or cancel the current attack first");
+        return SaveAvailability.allowed();
     }
 
     private void installMapInputHandlers() {

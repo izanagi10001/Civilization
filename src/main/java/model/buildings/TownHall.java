@@ -8,12 +8,17 @@ import model.resources.Treasury;
 import model.technology.TechnologyManager;
 
 import java.io.Serial;
+import java.util.Map;
 
-public final class TownHall extends Building {
+public final class TownHall extends Building implements MultiResourceProducer {
     @Serial
     private static final long serialVersionUID = 3L;
     private static final int BASE_HEALTH = 200;
     private static final int BASE_DEFENSE = 10;
+    private static final Map<ResourceType, Integer> BASE_PRODUCTION = Map.of(
+            ResourceType.FOOD, 1,
+            ResourceType.WOOD, 1
+    );
 
     private final Treasury treasury;
     private int baseUnitCap;
@@ -32,12 +37,8 @@ public final class TownHall extends Building {
     }
 
     @Override
-    public int produceResources() {
-        if (isActive()) {
-            treasury.addResource(ResourceType.WOOD, 1);
-            treasury.addResource(ResourceType.FOOD, 1);
-        }
-        return 0;
+    public Map<ResourceType, Integer> getBaseProduction() {
+        return BASE_PRODUCTION;
     }
 
     public void progressProduction(GameState state) {
