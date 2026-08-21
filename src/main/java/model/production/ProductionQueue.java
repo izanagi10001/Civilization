@@ -1,45 +1,42 @@
 package model.production;
 
-import model.buildings.TownHall;
-import model.map.GameMap;
-import model.units.Unit;
+import model.game.GameState;
 
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Queue;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Objects;
+import java.util.Optional;
 
-public class ProductionQueue {
+public final class ProductionQueue implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 2L;
 
-    private Queue<ProductionTask> tasks;
+    private ProductionCommand activeCommand;
 
-    public ProductionQueue() {
-        this.tasks = new LinkedList<>();
+    public boolean submit(ProductionCommand command, GameState state) {
+        Objects.requireNonNull(state, "state");
+        if (activeCommand != null || command == null || !command.start(state)) return false;
+        activeCommand = command;
+        return true;
     }
 
-    public void addTask(ProductionTask task) {
-        if (task != null) {
-            tasks.add(task);
-        }
+    public void progressTurn(GameState state) {
+        if (activeCommand == null) return;
+        activeCommand.progress(state);
+        if (activeCommand.getStatus() == ProductionCommandStatus.COMPLETED) activeCommand = null;
     }
 
-    public void progressTurn(TownHall townHall, GameMap gameMap, List<Unit> activeUnits) {
-        ProductionTask currentTask = tasks.peek();
-
-        if (currentTask != null) {
-            currentTask.progress();
-
-            if (currentTask.isFinished()) {
-                currentTask.onCompletion(townHall, gameMap, activeUnits);
-                tasks.poll();
-            }
-        }
+    public boolean cancelActiveCommand() {
+        if (activeCommand == null || !activeCommand.cancel()) return false;
+        activeCommand = null;
+        return true;
     }
 
-    public ProductionTask getCurrentTask() {
-        return tasks.peek();
+    public Optional<ProductionCommand> getActiveCommand() {
+        return Optional.ofNullable(activeCommand);
     }
 
-    public boolean isEmpty() {
-        return tasks.isEmpty();
+    public boolean canAcceptCommand() {
+        return activeCommand == null;
     }
 }

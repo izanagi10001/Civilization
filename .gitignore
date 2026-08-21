@@ -1,0 +1,15 @@
+.gradle/
+.gradle-user/
+.gradle-user-home/
+build/
+out/
+.idea/
+*.iml
+*.log
+*.tmp
+savegame.dat
+*.save
+*.civsave
+*.civsave.bak
+*.civsave.tmp
+src/All_Java_Codes.txt

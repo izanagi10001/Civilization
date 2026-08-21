@@ -18,8 +18,11 @@ public class AssetManager {
                 assets.put(key, ImageIO.read(file));
                 return;
             }
-            InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename);
-            if (is != null) {
+            try (InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename)) {
+                if (is == null) {
+                    System.err.println("Missing asset: " + filename);
+                    return;
+                }
                 assets.put(key, ImageIO.read(is));
             }
         } catch (Exception e) {
@@ -37,8 +40,8 @@ public class AssetManager {
     }
 
     public static void loadGameAssets() {
-        loadAsset("FOREST", "forest.png");
-        loadAsset("PLAINS", "plain.png");
+        loadAsset("FOREST", "Forest.png");
+        loadAsset("PLAINS", "Plain.png");
         loadAsset("MOUNTAIN", "mountain.png");
         loadAsset("GRASSLAND", "grassland.png");
 
@@ -55,7 +58,7 @@ public class AssetManager {
         loadAsset("BUTTON_END_TURN", "button_end_turn.png");
         loadAsset("HUD_BG", "hud_bg.png");
         loadAsset("PANEL_BG", "panel_bg.png");
-        loadAsset("TOWNHALL", "townhall.png");
+        loadAsset("TOWNHALL", "townHall.png");
 
         loadAsset("UNIT_PANEL_BG", "unit_panel_bg.png");
         loadAsset("PROD_BTN_BG", "prod_btn_bg.png");

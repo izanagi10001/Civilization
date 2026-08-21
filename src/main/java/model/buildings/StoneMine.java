@@ -1,39 +1,15 @@
 package model.buildings;
 
+import model.entity.OwnerId;
 import model.resources.ResourceType;
-import model.map.Hex;
 
-public class StoneMine extends Building {
+import java.io.Serial;
 
-    private final int baseProductionRate;
-    private int lastTurnYield;
+public final class StoneMine extends ResourceBuilding {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    public StoneMine(Hex currentHex) {
-        super(currentHex, 2, 1, ResourceType.WOOD, 1, ResourceType.STONE);
-        this.baseProductionRate = 2;
-        this.lastTurnYield = 0;
-    }
-
-    @Override
-    public void produceResources() {
-        if (!isActive) {
-            lastTurnYield = 0;
-            return;
-        }
-
-        int potentialYield = stationedWorkers.size() * baseProductionRate;
-        double availableResource = currentHex.getResourceCapacity();
-
-        if (availableResource >= potentialYield) {
-            currentHex.decreaseResource(potentialYield);
-            lastTurnYield = potentialYield;
-        } else {
-            lastTurnYield = (int) availableResource;
-            currentHex.decreaseResource(lastTurnYield);
-        }
-    }
-
-    public int getLastTurnYield() {
-        return lastTurnYield;
+    public StoneMine(OwnerId ownerId) {
+        super(ownerId, 2, 1, ResourceType.WOOD, 1, ResourceType.STONE, 2);
     }
 }

@@ -1,41 +1,39 @@
 package model.technology;
 
-import java.util.HashSet;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Set;
 
-public class TechnologyManager {
+public final class TechnologyManager implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    private Set<TechnologyType> unlockedTechnologies;
+    private final Set<TechnologyType> unlockedTechnologies = EnumSet.noneOf(TechnologyType.class);
 
-    public TechnologyManager() {
-        this.unlockedTechnologies = new HashSet<>();
-    }
+    public static final double BASE_MINE_EFFICIENCY = 1.0;
+    public static final double STEEL_TOOLS_MINE_EFFICIENCY = 1.5;
 
     public void unlockTechnology(TechnologyType type) {
-        if (type != null) {
-            unlockedTechnologies.add(type);
-        }
+        if (type != null) unlockedTechnologies.add(type);
     }
 
     public boolean isUnlocked(TechnologyType type) {
         return unlockedTechnologies.contains(type);
     }
 
-    public boolean canResearch(TechnologyType type) {
-        if (isUnlocked(type)) {
-            return false;
-        }
-
-        for (TechnologyType prerequisite : type.getPrerequisites()) {
-            if (!isUnlocked(prerequisite)) {
-                return false;
-            }
-        }
-
-        return true;
+    public boolean hasPrerequisitesFor(TechnologyType type) {
+        return type != null && type.getPrerequisites().stream().allMatch(this::isUnlocked);
     }
 
     public Set<TechnologyType> getUnlockedTechnologies() {
-        return unlockedTechnologies;
+        return Collections.unmodifiableSet(unlockedTechnologies);
+    }
+
+    public double getMineEfficiencyMultiplier() {
+        return isUnlocked(TechnologyType.STEEL_TOOLS)
+                ? STEEL_TOOLS_MINE_EFFICIENCY
+                : BASE_MINE_EFFICIENCY;
     }
 }

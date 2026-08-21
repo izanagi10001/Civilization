@@ -1,77 +1,76 @@
 package controller.movement;
-
 import model.map.GameMap;
 import model.map.Hex;
-import java.util.*;
+import model.map.HexUtils;
+import model.units.Explorer;
+import model.units.Unit;
+import model.game.GameState;
+import model.movement.TerrainTraversalRules;
+import model.technology.TechnologyType;
 
-public class PathFinder {
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.function.Predicate;
 
-    public static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Hex startHex, int availableAP) {
-        Map<Hex, Integer> costSoFar = new HashMap<>();
-        if (startHex == null || availableAP <= 0) return costSoFar;
+public final class PathFinder {
+    private PathFinder() {
+    }
 
-        PriorityQueue<HexNode> frontier = new PriorityQueue<>(Comparator.comparingInt(n -> n.cost));
-        frontier.add(new HexNode(startHex, 0));
-        costSoFar.put(startHex, 0);
+    public static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit) {
+        return getReachableHexes(gameMap, unit, hex -> TerrainTraversalRules.canEnter(unit, hex, false));
+    }
 
+    public static Map<Hex, Integer> getReachableHexes(GameState state, Unit unit) {
+        if (state == null) return new HashMap<>();
+        boolean sailingUnlocked = state.isPlayerOwned(unit)
+                && state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.SAILING);
+        return getReachableHexes(state.getGameMap(), unit,
+                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked),
+                hex -> state.getClimateState().getSeason().movementPenalty(hex.getTerrainType()));
+    }
+
+    private static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit,
+                                                        Predicate<Hex> traversalRule) {
+        return getReachableHexes(gameMap, unit, traversalRule, ignored -> 0);
+    }
+
+    private static Map<Hex, Integer> getReachableHexes(GameMap gameMap, Unit unit,
+                                                        Predicate<Hex> traversalRule,
+                                                        java.util.function.ToIntFunction<Hex> movementPenalty) {
+        Map<Hex, Integer> cost = new HashMap<>();
+        if (gameMap == null || unit == null || !unit.isAlive() || unit.getCurrentHex() == null
+                || unit.getActionPoints() <= 0 || !unit.getCurrentHex().containsUnit(unit)) {
+            return cost;
+        }
+        Hex startHex = unit.getCurrentHex();
+        boolean isExplorer = unit instanceof Explorer;
+        PriorityQueue<Node> frontier = new PriorityQueue<>(Comparator.comparingInt(Node::cost));
+        frontier.add(new Node(startHex, 0));
+        cost.put(startHex, 0);
         while (!frontier.isEmpty()) {
-            HexNode current = frontier.poll();
-
-            for (Hex next : getNeighbors(gameMap, current.hex)) {
-                int stepCost = getTerrainCost(next);
-                int newCost = costSoFar.get(current.hex) + stepCost;
-
-                if (newCost <= availableAP) {
-                    if (!costSoFar.containsKey(next) || newCost < costSoFar.get(next)) {
-                        costSoFar.put(next, newCost);
-                        frontier.add(new HexNode(next, newCost));
-                    }
+            Node current = frontier.poll();
+            if (current.cost() > cost.getOrDefault(current.hex(), Integer.MAX_VALUE)) continue;
+            if (startHex.getTerrainType() != model.map.TerrainType.SEA
+                    && current.hex().getTerrainType() == model.map.TerrainType.SEA) continue;
+            for (Hex neighbor : HexUtils.getNeighbors(
+                    current.hex().getRow(), current.hex().getCol(), gameMap.getGrid())) {
+                if (!neighbor.isDiscovered() && !isExplorer) continue;
+                if (!traversalRule.test(neighbor)) continue;
+                if (neighbor != startHex && !neighbor.canAcceptUnit(unit)) continue;
+                int nextCost = current.cost() + gameMap.getMovementCost(current.hex(), neighbor)
+                        + movementPenalty.applyAsInt(neighbor);
+                if (nextCost <= unit.getActionPoints()
+                        && (!cost.containsKey(neighbor) || nextCost < cost.get(neighbor))) {
+                    cost.put(neighbor, nextCost);
+                    frontier.add(new Node(neighbor, nextCost));
                 }
             }
         }
-        return costSoFar;
+        return cost;
     }
 
-    private static List<Hex> getNeighbors(GameMap gameMap, Hex hex) {
-        List<Hex> neighbors = new ArrayList<>();
-        Hex[][] grid = gameMap.getGrid();
-        int row = hex.getRow();
-        int col = hex.getCol();
-
-        for (int r = 0; r < grid.length; r++) {
-            for (int c = 0; c < grid[r].length; c++) {
-                Hex other = grid[r][c];
-                if (other != null && isNeighbor(row, col, r, c)) {
-                    neighbors.add(other);
-                }
-            }
-        }
-        return neighbors;
-    }
-
-    private static boolean isNeighbor(int r1, int c1, int r2, int c2) {
-        int dc = Math.abs(c1 - c2);
-        int dr = Math.abs(r1 - r2);
-        if (dc == 0 && dr == 1) return true;
-        if (dc == 1) {
-            if (c1 % 2 == 0) return r2 == r1 || r2 == r1 - 1;
-            else return r2 == r1 || r2 == r1 + 1;
-        }
-        return false;
-    }
-
-    private static int getTerrainCost(Hex hex) {
-        if (hex.getTerrainType() == null) return 1;
-        switch (hex.getTerrainType().name()) {
-            case "MOUNTAIN": return 4;
-            case "FOREST": return 2;
-            default: return 1;
-        }
-    }
-
-    private static class HexNode {
-        Hex hex;
-        int cost;
-        HexNode(Hex hex, int cost) { this.hex = hex; this.cost = cost; }
+    private record Node(Hex hex, int cost) {
     }
 }

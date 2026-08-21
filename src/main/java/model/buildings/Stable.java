@@ -1,39 +1,20 @@
 package model.buildings;
 
+import model.entity.OwnerId;
 import model.resources.ResourceType;
-import model.map.Hex;
 
-public class Stable extends Building {
+import java.io.Serial;
 
-    private final int baseProductionRate;
-    private int lastTurnYield;
+public final class Stable extends Building {
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-    public Stable(Hex currentHex) {
-        super(currentHex, 2, 1, ResourceType.WOOD, 1, ResourceType.FOOD);
-        this.baseProductionRate = 2;
-        this.lastTurnYield = 0;
+    public Stable(OwnerId ownerId) {
+        super(ownerId, 0, 1, null, 0, ResourceType.FOOD, 120, 5);
     }
 
     @Override
-    public void produceResources() {
-        if (!isActive) {
-            lastTurnYield = 0;
-            return;
-        }
-
-        int potentialYield = stationedWorkers.size() * baseProductionRate;
-        double availableResource = currentHex.getResourceCapacity();
-
-        if (availableResource >= potentialYield) {
-            currentHex.decreaseResource(potentialYield);
-            lastTurnYield = potentialYield;
-        } else {
-            lastTurnYield = (int) availableResource;
-            currentHex.decreaseResource(lastTurnYield);
-        }
-    }
-
-    public int getLastTurnYield() {
-        return lastTurnYield;
+    public int produceResources() {
+        return 0;
     }
 }

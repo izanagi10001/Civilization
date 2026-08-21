@@ -1,44 +1,41 @@
 package model.resources;
 
-public abstract class Inventory {
-    protected int amount;
-    protected int maxCapacity;
-    protected final ResourceType resourceType;
+import java.io.Serial;
+import java.io.Serializable;
+
+public final class Inventory implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private int amount;
+    private int maxCapacity;
+    private final ResourceType resourceType;
 
     public Inventory(ResourceType resourceType, int maxCapacity) {
+        if (resourceType == null || maxCapacity < 0) throw new IllegalArgumentException("Invalid inventory");
         this.resourceType = resourceType;
         this.maxCapacity = maxCapacity;
-        this.amount = 0;
     }
 
     public void add(int amount) {
-        this.amount += amount;
-        if (this.amount > this.maxCapacity) {
-            this.amount = this.maxCapacity;
-        }
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        this.amount = (int) Math.min((long) this.amount + amount, maxCapacity);
     }
 
     public boolean consume(int amount) {
-        if (this.amount >= amount) {
-            this.amount -= amount;
-            return true;
-        }
-        return false;
-    }
-
-    public int getAmount() {
-        return amount;
-    }
-
-    public int getMaxCapacity() {
-        return maxCapacity;
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        if (this.amount < amount) return false;
+        this.amount -= amount;
+        return true;
     }
 
     public void setMaxCapacity(int maxCapacity) {
+        if (maxCapacity < 0) throw new IllegalArgumentException("maxCapacity");
         this.maxCapacity = maxCapacity;
+        amount = Math.min(amount, maxCapacity);
     }
 
-    public ResourceType getResourceType() {
-        return resourceType;
-    }
+    public int getAmount() { return amount; }
+    public int getMaxCapacity() { return maxCapacity; }
+    public ResourceType getResourceType() { return resourceType; }
 }

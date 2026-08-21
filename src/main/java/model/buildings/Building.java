@@ -1,87 +1,184 @@
 package model.buildings;
 
+import model.entity.EntityId;
+import model.entity.OwnedEntity;
+import model.entity.OwnerId;
+import model.combat.CombatStructure;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Worker;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-public abstract class Building {
+public abstract class Building implements OwnedEntity, CombatStructure, Serializable {
+    @Serial
+    private static final long serialVersionUID = 4L;
+    private static final int DEFAULT_MAX_HIT_POINTS = 100;
 
-    protected Hex currentHex;
-    protected boolean isActive;
-    protected int missedUpkeepTurns;
-    protected List<Worker> stationedWorkers;
+    private final EntityId id;
+    private final OwnerId ownerId;
+    private Hex currentHex;
+    private boolean active;
+    private int missedUpkeepTurns;
+    private final List<Worker> stationedWorkers;
 
-    protected final int workerCapacity;
-    protected final int visionRadius;
-    protected final ResourceType upkeepResourceType;
-    protected final int upkeepCost;
-    protected final ResourceType producedResourceType;
+    private final int workerCapacity;
+    private final int visionRadius;
+    private final ResourceType upkeepResourceType;
+    private final int upkeepCost;
+    private final ResourceType producedResourceType;
+    private int hitPoints;
+    private int maxHitPoints;
+    private int defense;
+    private int disabledThroughTurn;
 
-    public Building(Hex currentHex, int workerCapacity, int visionRadius, ResourceType upkeepResourceType, int upkeepCost, ResourceType producedResourceType) {
-        this.currentHex = currentHex;
+    protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
+                       int upkeepCost, ResourceType producedResourceType) {
+        this(ownerId, workerCapacity, visionRadius, upkeepResourceType, upkeepCost, producedResourceType,
+                DEFAULT_MAX_HIT_POINTS, 0);
+    }
+
+    protected Building(OwnerId ownerId, int workerCapacity, int visionRadius, ResourceType upkeepResourceType,
+                       int upkeepCost, ResourceType producedResourceType, int maxHitPoints, int defense) {
+        if (workerCapacity < 0 || visionRadius < 0 || upkeepCost < 0) {
+            throw new IllegalArgumentException("Building values cannot be negative");
+        }
+        if (maxHitPoints <= 0 || defense < 0) throw new IllegalArgumentException("Invalid combat values");
+        this.id = EntityId.create();
+        this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.workerCapacity = workerCapacity;
         this.visionRadius = visionRadius;
         this.upkeepResourceType = upkeepResourceType;
         this.upkeepCost = upkeepCost;
         this.producedResourceType = producedResourceType;
+        this.maxHitPoints = maxHitPoints;
+        this.hitPoints = maxHitPoints;
+        this.defense = defense;
+        active = true;
+        stationedWorkers = new ArrayList<>();
+    }
 
-        this.isActive = true;
-        this.missedUpkeepTurns = 0;
-        this.stationedWorkers = new ArrayList<>();
+    public final boolean placeOn(Hex target) {
+        if (!active || currentHex != null || target == null || target.getBuilding() != null) {
+            return false;
+        }
+        currentHex = target;
+        target.setBuilding(this);
+        return true;
+    }
 
+    public final boolean stationWorker(Worker worker, int actionPointCost) {
+        if (!active || worker == null || !worker.isOwnedBy(ownerId) || currentHex == null
+                || worker.getCurrentHex() != currentHex
+                || stationedWorkers.size() >= workerCapacity || stationedWorkers.contains(worker)) {
+            return false;
+        }
+        if (!worker.startWorkingAt(this, actionPointCost)) {
+            return false;
+        }
+        stationedWorkers.add(worker);
+        return true;
+    }
+
+    public final boolean removeWorker(Worker worker) {
+        if (worker == null || !stationedWorkers.remove(worker)) {
+            return false;
+        }
+        worker.stopWorkingAt(this);
+        return true;
+    }
+
+    public final void handleMissedUpkeep() {
+        missedUpkeepTurns++;
+        if (missedUpkeepTurns >= 3) destroy();
+    }
+
+    public final void resetMissedUpkeep() {
+        missedUpkeepTurns = 0;
+    }
+
+    public final void disableThroughTurn(int turn) {
+        disabledThroughTurn = Math.max(disabledThroughTurn, turn);
+    }
+
+    public final boolean isOperationalAt(int turn) {
+        return active && turn > disabledThroughTurn;
+    }
+
+    public final int getDisabledThroughTurn() {
+        return disabledThroughTurn;
+    }
+
+    public final void destroy() {
+        if (!active) return;
+        active = false;
+        hitPoints = 0;
+        for (Worker worker : List.copyOf(stationedWorkers)) removeWorker(worker);
         if (currentHex != null) {
-            currentHex.setBuilding(this);
+            currentHex.setBuilding(null);
+            currentHex = null;
         }
     }
 
-    public boolean stationWorker(Worker worker) {
-        if (isActive && stationedWorkers.size() < workerCapacity) {
-            stationedWorkers.add(worker);
-            return true;
+    @Override
+    public int applyDamage(int incomingDamage) {
+        if (incomingDamage < 0) throw new IllegalArgumentException("incomingDamage");
+        return applyRawDamage(Math.max(0, incomingDamage - defense));
+    }
+
+    @Override
+    public int applySiegeDamage(int incomingDamage) {
+        if (incomingDamage < 0) throw new IllegalArgumentException("incomingDamage");
+        return applyRawDamage(incomingDamage);
+    }
+
+    public int heal(int amount) {
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        if (!active) return 0;
+        int previousHitPoints = hitPoints;
+        hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+        return hitPoints - previousHitPoints;
+    }
+
+    protected final void improveDefenses(int improvedMaxHitPoints, int improvedDefense, int healing) {
+        if (improvedMaxHitPoints < maxHitPoints || improvedDefense < defense || healing < 0) {
+            throw new IllegalArgumentException("Defensive improvements cannot reduce existing values");
         }
-        return false;
+        maxHitPoints = improvedMaxHitPoints;
+        defense = improvedDefense;
+        heal(healing);
     }
 
-    public void removeWorker(Worker worker) {
-        stationedWorkers.remove(worker);
+    private int applyRawDamage(int damage) {
+        if (!active || damage == 0) return 0;
+        int appliedDamage = Math.min(hitPoints, damage);
+        hitPoints -= appliedDamage;
+        if (hitPoints == 0) destroy();
+        return appliedDamage;
     }
 
-    public void handleMissedUpkeep() {
-        this.missedUpkeepTurns++;
-        if (this.missedUpkeepTurns >= 3) {
-            this.destroy();
-        }
-    }
+    public int produceResources() { return 0; }
 
-    public void resetMissedUpkeep() {
-        this.missedUpkeepTurns = 0;
-    }
-
-    public void destroy() {
-        this.isActive = false;
-
-        for (Worker worker : stationedWorkers) {
-            worker.leave();
-        }
-        stationedWorkers.clear();
-
-        if (this.currentHex != null) {
-            this.currentHex.setBuilding(null);
-            this.currentHex = null;
-        }
-    }
-
-    public abstract void produceResources();
-
-    public boolean isActive() { return isActive; }
+    @Override
+    public EntityId getId() { return id; }
+    @Override
+    public OwnerId getOwnerId() { return ownerId; }
+    public boolean isActive() { return active; }
     public Hex getCurrentHex() { return currentHex; }
     public int getWorkerCapacity() { return workerCapacity; }
-    public List<Worker> getStationedWorkers() { return stationedWorkers; }
+    public List<Worker> getStationedWorkers() { return Collections.unmodifiableList(stationedWorkers); }
     public ResourceType getUpkeepResourceType() { return upkeepResourceType; }
     public int getUpkeepCost() { return upkeepCost; }
     public int getVisionRadius() { return visionRadius; }
     public ResourceType getProducedResourceType() { return producedResourceType; }
+    @Override
+    public int getHitPoints() { return hitPoints; }
+    @Override
+    public int getMaxHitPoints() { return maxHitPoints; }
+    public int getDefense() { return defense; }
 }

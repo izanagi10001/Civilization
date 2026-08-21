@@ -1,6 +1,8 @@
 package view.ui;
 
+import view.MainFrame;
 import view.assets.AssetManager;
+import view.scenario.EvaluationScenarioDialog;
 
 import javax.swing.*;
 import java.awt.*;
@@ -9,43 +11,59 @@ import java.awt.image.BufferedImage;
 public class MainMenuPanel extends JPanel {
 
     private final BufferedImage background;
-    private final Runnable onStartGame;
 
-    public MainMenuPanel(Runnable onStartGame) {
-        this.onStartGame = onStartGame;
+    public MainMenuPanel(MainFrame mainFrame) {
         this.background = AssetManager.getAsset("MENU_BG");
-
         setLayout(new BorderLayout());
 
-        JPanel buttonContainer = new JPanel();
+        JPanel buttonContainer = new JPanel(new GridBagLayout());
         buttonContainer.setOpaque(false);
-        buttonContainer.setLayout(new FlowLayout(FlowLayout.CENTER, 40, 0));
-        buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 70, 0));
+        buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 55, 0));
+        JPanel buttonGrid = new JPanel(new GridBagLayout());
+        buttonGrid.setOpaque(false);
 
         BufferedImage buttonBg = AssetManager.getAsset("BUTTON_BG");
 
-        int btnWidth = 300;
-        int btnHeight = 75;
+        int btnWidth = 290, btnHeight = 68;
 
-        CustomButton startBtn = new CustomButton("START GAME", buttonBg, btnWidth, btnHeight);
+        CustomButton newGameBtn = new CustomButton("NEW GAME", buttonBg, btnWidth, btnHeight);
+        newGameBtn.setToolTipText("Start a new game with a fresh random seed.");
+        newGameBtn.addActionListener(e -> mainFrame.startNewGame());
+
+        CustomButton loadGameBtn = new CustomButton("LOAD GAME", buttonBg, btnWidth, btnHeight);
+        loadGameBtn.setToolTipText("Load a manual save slot or Autosave.");
+        loadGameBtn.addActionListener(e -> mainFrame.loadGameFromMenu(this));
+
+        CustomButton scenariosBtn = new CustomButton("EVALUATION", buttonBg, btnWidth, btnHeight);
+        scenariosBtn.setToolTipText("Launch a small deterministic scenario for project presentation.");
+        scenariosBtn.addActionListener(e -> EvaluationScenarioDialog.choose(this)
+                .ifPresent(mainFrame::launchEvaluationScenario));
+
         CustomButton settingsBtn = new CustomButton("SETTINGS", buttonBg, btnWidth, btnHeight);
+        settingsBtn.setToolTipText("Adjust background music volume and mute state.");
+        settingsBtn.addActionListener(e -> mainFrame.showSettings(this));
+
         CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
+        exitBtn.setToolTipText("Close the game.");
+        exitBtn.addActionListener(e -> mainFrame.exitApplication());
 
-        startBtn.addActionListener(e -> {
-            if (this.onStartGame != null) {
-                this.onStartGame.run();
-            }
-        });
-
-        settingsBtn.addActionListener(e -> {
-            JOptionPane.showMessageDialog(this, "Settings functionality coming soon!", "Settings", JOptionPane.INFORMATION_MESSAGE);
-        });
-
-        exitBtn.addActionListener(e -> System.exit(0));
-
-        buttonContainer.add(startBtn);
-        buttonContainer.add(settingsBtn);
-        buttonContainer.add(exitBtn);
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(8, 12, 8, 12);
+        constraints.gridx = 0;
+        constraints.gridy = 0;
+        buttonGrid.add(newGameBtn, constraints);
+        constraints.gridx = 1;
+        buttonGrid.add(loadGameBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 1;
+        buttonGrid.add(scenariosBtn, constraints);
+        constraints.gridx = 1;
+        buttonGrid.add(settingsBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 2;
+        constraints.gridwidth = 2;
+        buttonGrid.add(exitBtn, constraints);
+        buttonContainer.add(buttonGrid);
 
         add(buttonContainer, BorderLayout.SOUTH);
     }
@@ -54,9 +72,8 @@ public class MainMenuPanel extends JPanel {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         if (background != null) {
-            Graphics2D g2d = (Graphics2D) g;
-            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2d.drawImage(background, 0, 0, getWidth(), getHeight(), null);
+            ((Graphics2D)g).setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(background, 0, 0, getWidth(), getHeight(), null);
         } else {
             g.setColor(Color.BLACK);
             g.fillRect(0, 0, getWidth(), getHeight());

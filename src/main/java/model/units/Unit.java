@@ -1,102 +1,132 @@
 package model.units;
 
+import model.entity.EntityId;
+import model.entity.OwnedEntity;
+import model.entity.OwnerId;
 import model.map.Hex;
 import model.map.HexUtils;
 
-public abstract class Unit {
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.Objects;
 
+public abstract class Unit implements OwnedEntity, Serializable {
+    @Serial
+    private static final long serialVersionUID = 4L;
+    private static final int DEFAULT_MAX_HIT_POINTS = 100;
+
+    private final EntityId id;
+    private final OwnerId ownerId;
     protected int actionPoints;
     protected final int maxActionPoints;
     protected final int foodUpkeep;
     protected Hex currentHex;
     protected boolean isAlive;
-    protected int visionRadius;
+    protected final int visionRadius;
+    private final int maxHitPoints;
+    private int hitPoints;
 
-    public Unit(int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
+    protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
+        this(ownerId, maxActionPoints, visionRadius, startHex, foodUpkeep, DEFAULT_MAX_HIT_POINTS);
+    }
+
+    protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep,
+                   int maxHitPoints) {
+        if (maxActionPoints <= 0 || visionRadius < 0 || foodUpkeep < 0) {
+            throw new IllegalArgumentException("Invalid unit values");
+        }
+        if (maxHitPoints <= 0) throw new IllegalArgumentException("maxHitPoints");
+        this.id = EntityId.create();
+        this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.maxActionPoints = maxActionPoints;
         this.actionPoints = maxActionPoints;
         this.visionRadius = visionRadius;
-        this.currentHex = startHex;
         this.foodUpkeep = foodUpkeep;
         this.isAlive = true;
-
-        if (startHex != null) {
-            startHex.setUnit(this);
+        this.maxHitPoints = maxHitPoints;
+        this.hitPoints = maxHitPoints;
+        if (startHex != null && !placeAt(startHex)) {
+            throw new IllegalArgumentException("Start hex cannot accept this unit");
         }
     }
 
-    public boolean move(Hex targetHex, int apCost, Hex[][] map) {
-        if (!isAlive || this.actionPoints < apCost || targetHex.getUnit() != null) {
+    public boolean move(Hex target, int actionPointCost, Hex[][] map) {
+        if (!canMoveTo(target, actionPointCost) || map == null) return false;
+        Hex origin = currentHex;
+        if (!origin.removeUnit(this)) return false;
+        if (!target.addUnit(this)) {
+            origin.addUnit(this);
             return false;
         }
+        currentHex = target;
+        decreaseActionPoints(actionPointCost);
+        HexUtils.revealFogOfWar(currentHex, visionRadius, map);
+        return true;
+    }
 
-        if (this.currentHex != null) {
-            this.currentHex.setUnit(null);
-        }
-
-        this.currentHex = targetHex;
-        this.currentHex.setUnit(this);
-        this.decreaseActionPoints(apCost);
-
-        HexUtils.revealFogOfWar(this.currentHex, this.visionRadius, map);
-
+    public boolean placeAt(Hex target) {
+        if (!isAlive || currentHex != null || target == null || !target.addUnit(this)) return false;
+        currentHex = target;
         return true;
     }
 
     public void applyStarvationPenalty() {
-        if (isAlive) {
-            this.actionPoints = this.actionPoints / 2;
-        }
-    }
-
-    public boolean isAlive() {
-        return isAlive;
-    }
-
-    public Hex getCurrentHex() {
-        return currentHex;
-    }
-
-    public int getFoodUpkeep() {
-        return foodUpkeep;
-    }
-
-    public int getMaxActionPoints() {
-        return maxActionPoints;
-    }
-
-    public int getActionPoints() {
-        return actionPoints;
-    }
-
-    public void setCurrentHex(Hex newHex) {
-        this.currentHex = newHex;
+        if (isAlive) actionPoints /= 2;
     }
 
     public void decreaseActionPoints(int amount) {
-        this.actionPoints -= amount;
-        if (this.actionPoints < 0) {
-            this.actionPoints = 0;
-        }
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        actionPoints = Math.max(0, actionPoints - amount);
     }
 
     public void resetActionPoints() {
-        this.actionPoints = maxActionPoints;
-    }
-
-    public int getVisionRadius() {
-        return visionRadius;
+        actionPoints = maxActionPoints;
     }
 
     public void consume() {
-        this.isAlive = false;
-        if (currentHex != null) {
-            this.currentHex.setUnit(null);
-        }
-        this.setCurrentHex(null);
+        isAlive = false;
+        hitPoints = 0;
+        if (currentHex != null) currentHex.removeUnit(this);
+        currentHex = null;
     }
 
-    public void setHex(Hex targetHex) {
-        this.currentHex = targetHex;
+    public int applyDamage(int damage) {
+        if (damage < 0) throw new IllegalArgumentException("damage");
+        if (!isAlive || damage == 0) return 0;
+        int appliedDamage = Math.min(hitPoints, damage);
+        hitPoints -= appliedDamage;
+        if (hitPoints == 0) consume();
+        return appliedDamage;
+    }
+
+    public int heal(int amount) {
+        if (amount < 0) throw new IllegalArgumentException("amount");
+        if (!isAlive) return 0;
+        int previousHitPoints = hitPoints;
+        hitPoints = Math.min(maxHitPoints, hitPoints + amount);
+        return hitPoints - previousHitPoints;
+    }
+
+    @Override
+    public EntityId getId() { return id; }
+    @Override
+    public OwnerId getOwnerId() { return ownerId; }
+    public boolean isAlive() { return isAlive; }
+    public Hex getCurrentHex() { return currentHex; }
+    public int getFoodUpkeep() { return foodUpkeep; }
+    public int getMaxActionPoints() { return maxActionPoints; }
+    public int getActionPoints() { return actionPoints; }
+    public int getVisionRadius() { return visionRadius; }
+    public int getHitPoints() { return hitPoints; }
+    public int getMaxHitPoints() { return maxHitPoints; }
+
+    private boolean canMoveTo(Hex target, int actionPointCost) {
+        return isAlive
+                && currentHex != null
+                && target != null
+                && target != currentHex
+                && target.canAcceptUnit(this)
+                && actionPointCost > 0
+                && actionPoints >= actionPointCost;
     }
 }

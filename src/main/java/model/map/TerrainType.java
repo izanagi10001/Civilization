@@ -4,7 +4,10 @@ public enum TerrainType {
     PLAINS("Plains", 1),
     FOREST("Forest", 2),
     MOUNTAIN("Mountain", 4),
-    GRASSLAND("Grassland", 1);
+    MOUNTAIN_RANGE("Mountain Range", 999),
+    GRASSLAND("Grassland", 1),
+    COAST("Coast", 1),
+    SEA("Sea", 1);
 
     private final String displayName;
     private final int movementCost;
@@ -20,6 +23,24 @@ public enum TerrainType {
 
     public int getMovementCost() {
         return movementCost;
+    }
+
+    public boolean isWater() {
+        return this == SEA;
+    }
+
+    public boolean isImpassable() {
+        return this == MOUNTAIN_RANGE;
+    }
+
+    public boolean isBuildableLand() {
+        return this != SEA && this != MOUNTAIN_RANGE;
+    }
+
+    public String getTraversalDescription() {
+        if (this == MOUNTAIN_RANGE) return "Impassable";
+        if (this == SEA) return "Requires Sailing";
+        return "Movement cost: " + movementCost;
     }
 
 }

@@ -1,71 +1,109 @@
 package controller;
-
 import model.buildings.TownHall;
+import model.entity.OwnerId;
+import model.generator.MapGenerator;
+import model.generator.MapGenerationSettings;
+import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexUtils;
 import model.resources.ResourceType;
+import model.random.DeterministicRandom;
+import model.random.RandomSource;
 import model.units.*;
-
+import model.tribe.Tribe;
+import model.tribe.TribeType;
+import model.tribe.factory.NeutralTribeGenerator;
+import model.tribe.factory.TribeUnitFactory;
+import model.trade.factory.NeutralTradingPostGenerator;
+import model.generator.RiverGenerator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongSupplier;
 
-import static model.generator.MapGenerator.MAP_HEIGHT;
-import static model.generator.MapGenerator.MAP_WIDTH;
+public final class GameInitializer {
+    private final LongSupplier seedSupplier;
+    private final MapGenerationSettings mapSettings;
 
-public class GameInitializer {
-
-    private static final int INITIAL_FOOD = 50;
-    private static final int INITIAL_WOOD = 50;
-    private static final int INITIAL_STONE = 20;
-    private static final int INITIAL_STORAGE_CAPACITY = 100;
-    private static final int INITIAL_UNIT_CAP = 10;
-    private static final int FOG_REVEAL_RADIUS = 3;
-
-    public GameController setupNewGame() {
-        GameMap gameMap = new GameMap();
-        int centerRow = MAP_HEIGHT / 2;
-        int centerCol = MAP_WIDTH / 2;
-        Hex centerHex = gameMap.getHex(centerRow, centerCol);
-
-        TownHall townHall = new TownHall(centerHex, INITIAL_STORAGE_CAPACITY, INITIAL_UNIT_CAP);
-        centerHex.setBuilding(townHall);
-
-        townHall.getTreasury().addResource(ResourceType.FOOD, INITIAL_FOOD);
-        townHall.getTreasury().addResource(ResourceType.WOOD, INITIAL_WOOD);
-        townHall.getTreasury().addResource(ResourceType.STONE, INITIAL_STONE);
-
-        List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex);
-
-        HexUtils.revealFogOfWar(centerHex, FOG_REVEAL_RADIUS, gameMap.getGrid());
-
-        return new GameController(gameMap, townHall, startingUnits);
+    public GameInitializer() {
+        this(() -> ThreadLocalRandom.current().nextLong(), MapGenerationSettings.STANDARD);
     }
 
-    private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex) {
+    public GameInitializer(LongSupplier seedSupplier) {
+        this(seedSupplier, MapGenerationSettings.STANDARD);
+    }
+
+    public GameInitializer(MapGenerationSettings mapSettings) {
+        this(() -> ThreadLocalRandom.current().nextLong(), mapSettings);
+    }
+
+    public GameInitializer(LongSupplier seedSupplier, MapGenerationSettings mapSettings) {
+        this.seedSupplier = Objects.requireNonNull(seedSupplier, "seedSupplier");
+        this.mapSettings = Objects.requireNonNull(mapSettings, "mapSettings");
+    }
+
+    public GameState setupNewGame() {
+        return setupNewGame(seedSupplier.getAsLong());
+    }
+
+    public GameState setupNewGame(long seed) {
+        OwnerId playerId = OwnerId.create();
+        RandomSource randomSource = new DeterministicRandom(seed);
+        GameMap gameMap = new GameMap(new MapGenerator(randomSource, mapSettings).generateMap());
+        new RiverGenerator(randomSource, mapSettings).populate(gameMap);
+        Hex centerHex = gameMap.getHex(gameMap.getHeight() / 2, gameMap.getWidth() / 2);
+        TownHall townHall = new TownHall(playerId, 100, 10);
+        if (!townHall.placeOn(centerHex)) {
+            throw new IllegalStateException("Could not place the town hall");
+        }
+        centerHex.setInsideBorder(true);
+        townHall.getTreasury().addResource(ResourceType.FOOD, 50);
+        townHall.getTreasury().addResource(ResourceType.WOOD, 50);
+        townHall.getTreasury().addResource(ResourceType.STONE, 20);
+        List<Unit> startingUnits = spawnInitialUnits(gameMap, centerHex, playerId);
+        List<Tribe> tribes = new NeutralTribeGenerator(randomSource).generate(gameMap, centerHex);
+        new NeutralTradingPostGenerator(randomSource).generate(gameMap, centerHex, tribes);
+        startingUnits.addAll(spawnTribeGuardians(tribes));
+        for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
+        HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());
+        return new GameState(gameMap, playerId, randomSource, townHall, startingUnits, tribes);
+    }
+    private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
-        List<Hex> availableHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
-
-        availableHexes.removeIf(hex -> hex == centerHex || (hex.getTerrainType() != null && hex.getTerrainType().name().equals("MOUNTAIN")));
-
+        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
+        avHexes.removeIf(hex -> hex == centerHex || !hex.getTerrainType().isBuildableLand());
         Unit[] unitsToSpawn = {
-                new Builder(null),
-                new Builder(null),
-                new Worker(null),
-                new Worker(null),
-                new Explorer(null)
+                new Builder(playerId, null),
+                new Builder(playerId, null),
+                new Worker(playerId, null),
+                new Worker(playerId, null),
+                new Explorer(playerId, null)
         };
-
-        int hexIndex = 0;
+        int idx = 0;
         for (Unit u : unitsToSpawn) {
-            if (hexIndex < availableHexes.size()) {
-                Hex targetHex = availableHexes.get(hexIndex);
-                u.setCurrentHex(targetHex);
-                targetHex.setUnit(u);
+            if (idx < avHexes.size()) {
+                Hex t = avHexes.get(idx);
+                if (!u.placeAt(t)) continue;
                 units.add(u);
-                hexIndex++;
+                idx++;
             }
         }
         return units;
+    }
+
+    private List<Unit> spawnTribeGuardians(List<Tribe> tribes) {
+        List<Unit> guardians = new ArrayList<>();
+        for (Tribe tribe : tribes) {
+            int initialCount = tribe.getType() == TribeType.WARRIOR ? 2 : 1;
+            for (int sequence = 1; sequence <= initialCount; sequence++) {
+                try {
+                    guardians.add(TribeUnitFactory.createGuardian(tribe, tribe.getCampHex(), sequence));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return guardians;
     }
 }
