@@ -3,7 +3,8 @@ import model.map.GameMap;
 import model.map.Hex;
 import model.resources.ResourceType;
 import model.units.Unit;
-import model.units.MilitaryUnit;
+import model.buildings.Building;
+import model.buildings.TownHall;
 import model.game.GameState;
 import model.entity.OwnerId;
 import view.assets.AssetManager;
@@ -44,6 +45,10 @@ public class GameMapPanel extends JPanel {
     private Runnable onAnimComplete;
     private Unit draggedUnitVisual = null;
     private int dragMouseX = 0, dragMouseY = 0;
+    private final MapEffectOverlay effectOverlay = new MapEffectOverlay();
+    private String statusMessage;
+    private boolean statusWarning;
+    private long statusMessageExpiresAt;
 
     public GameMapPanel(GameMap gameMap) {
         this(gameMap, null, null);
@@ -87,6 +92,17 @@ public class GameMapPanel extends JPanel {
         } return null;
     }
     public void setDragVisual(Unit u, int mx, int my) { this.draggedUnitVisual = u; this.dragMouseX = mx; this.dragMouseY = my; repaint(); }
+    public void showEffect(Hex hex, MapEffectType type, String label) {
+        effectOverlay.add(hex, type, label);
+        repaint();
+    }
+    public void showStatusMessage(String message, boolean warning) {
+        if (message == null || message.isBlank()) return;
+        statusMessage = message;
+        statusWarning = warning;
+        statusMessageExpiresAt = System.currentTimeMillis() + 2_800L;
+        repaint();
+    }
     public void animateMovement(Unit u, Hex st, Hex en, Runnable oc) {
         this.animatingUnit = u; this.onAnimComplete = oc;
         this.animX = hexGeometry.getPixelX(st.getCol(), st.getRow()); this.animY = hexGeometry.getPixelY(st.getCol(), st.getRow());
@@ -132,7 +148,12 @@ public class GameMapPanel extends JPanel {
             g2d.drawPolygon(poly);
             if (hex.getResourceType() != null && hex.getResourceType() != ResourceType.NONE) { BufferedImage resIcon = AssetManager.getAsset("ICON_" + hex.getResourceType().name()); if (resIcon != null) g2d.drawImage(resIcon, cx - 12, (int)(cy - (hexGeometry.getHeight() * 0.45)) + 4, 24, 24, null); }
             if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
-            if (hex == selectedHex) { g2d.setColor(new Color(255, 215, 50, 230)); g2d.setStroke(new BasicStroke(4.5f)); g2d.drawPolygon(poly); }
+            if (hex == selectedHex) {
+                int selectionAlpha = 170 + (int) (Math.abs(System.currentTimeMillis() / 80L % 10 - 5) * 14);
+                g2d.setColor(new Color(255, 215, 50, Math.min(245, selectionAlpha)));
+                g2d.setStroke(new BasicStroke(4.0f + (selectionAlpha - 170) / 70f));
+                g2d.drawPolygon(poly);
+            }
         }
 
         drawTerritoryBorder(g2d);
@@ -143,18 +164,22 @@ public class GameMapPanel extends JPanel {
             if (!visibleWorldBounds.intersects(hexPolygons[row][col].getBounds2D())) continue;
             int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
             if (hex.getBuilding() != null) {
-                String bK = hex.getBuilding().getClass().getSimpleName().toUpperCase();
+                Building building = hex.getBuilding();
+                String bK = building.getClass().getSimpleName().toUpperCase();
                 BufferedImage bImg = AssetManager.getAsset(bK);
                 if (bImg != null) { if (bK.equals("TOWNHALL")) g2d.drawImage(bImg, cx - 50, cy - 50, 100, 100, null); else g2d.drawImage(bImg, cx - 40, cy - 35, 80, 60, null);
                 } else if (!bK.equals("TOWNHALL")) { g2d.setColor(new Color(150, 80, 40)); g2d.fillRect(cx - 20, cy - 15, 40, 30); g2d.setColor(Color.WHITE); g2d.drawString(bK.substring(0,3), cx - 12, cy + 5); }
+                drawBuildingHealth(g2d, building, cx, cy);
             }
             drawUnitStack(g2d, hex, cx, cy);
         }
         if (animatingUnit != null) { g2d.setColor(new Color(250, 200, 50, 250)); g2d.fillOval((int)animX - 16, (int)animY - 16, 32, 32); g2d.setColor(Color.BLACK); g2d.setStroke(new BasicStroke(2)); g2d.drawOval((int)animX - 16, (int)animY - 16, 32, 32); }
         drawDisasterEffect(g2d);
+        effectOverlay.paint(g2d, hexGeometry);
         g2d.setTransform(ot);
         drawSeasonEffect(g2d);
         if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
+        drawStatusMessage(g2d);
     }
 
     @Override
@@ -195,6 +220,20 @@ public class GameMapPanel extends JPanel {
                                     centerX - 5 + shake, centerY + 2);
                             graphics.drawLine(centerX - 5 + shake, centerY + 2,
                                     centerX + 18 + shake, centerY + 24);
+                        } else if (event.type() == DisasterType.BEAR_ATTACK) {
+                            int alpha = 55 + (int) (Math.abs(frame % 10 - 5) * 14);
+                            graphics.setColor(new Color(230, 85, 45, alpha));
+                            graphics.fillPolygon(polygon);
+                            if (position.equals(event.center())) {
+                                graphics.setColor(new Color(255, 210, 145, 235));
+                                graphics.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND,
+                                        BasicStroke.JOIN_ROUND));
+                                for (int slash = -1; slash <= 1; slash++) {
+                                    int offset = slash * 9;
+                                    graphics.drawLine(centerX - 22 + offset, centerY - 25,
+                                            centerX + 10 + offset, centerY + 22);
+                                }
+                            }
                         }
                     }
                 });
@@ -340,15 +379,8 @@ public class GameMapPanel extends JPanel {
             String initial = unit.getClass().getSimpleName().substring(0, 1);
             graphics.drawString(initial, x - graphics.getFontMetrics().stringWidth(initial) / 2,
                     y + graphics.getFontMetrics().getAscent() / 2 - 2);
-            if (unit instanceof MilitaryUnit militaryUnit) {
-                int barWidth = 28;
-                int filledWidth = (int) Math.round(barWidth
-                        * ((double) militaryUnit.getHitPoints() / militaryUnit.getMaxHitPoints()));
-                graphics.setColor(new Color(35, 35, 35, 220));
-                graphics.fillRect(x - 14, y + 17, barWidth, 4);
-                graphics.setColor(new Color(90, 220, 100));
-                graphics.fillRect(x - 14, y + 17, filledWidth, 4);
-            }
+            drawHealthBar(graphics, x - 14, y + 17, 28, 4,
+                    unit.getHitPoints(), unit.getMaxHitPoints());
         }
         if (visibleUnits.size() > renderedCount) {
             String remaining = "+" + (visibleUnits.size() - renderedCount);
@@ -358,5 +390,62 @@ public class GameMapPanel extends JPanel {
             graphics.setFont(new Font("Arial", Font.BOLD, 11));
             graphics.drawString(remaining, centerX + 23, centerY + 25);
         }
+    }
+
+    private void drawBuildingHealth(Graphics2D graphics, Building building, int centerX, int centerY) {
+        if (!(building instanceof TownHall) && building.getHitPoints() == building.getMaxHitPoints()) return;
+        int y = centerY + (building instanceof TownHall ? 47 : 33);
+        drawHealthBar(graphics, centerX - 34, y, 68, 7,
+                building.getHitPoints(), building.getMaxHitPoints());
+        if (building instanceof TownHall) {
+            String health = "HP " + building.getHitPoints() + "/" + building.getMaxHitPoints();
+            graphics.setFont(new Font("SansSerif", Font.BOLD, 10));
+            int width = graphics.getFontMetrics().stringWidth(health);
+            graphics.setColor(new Color(15, 20, 28, 220));
+            graphics.fillRoundRect(centerX - width / 2 - 4, y + 9, width + 8, 15, 7, 7);
+            graphics.setColor(Color.WHITE);
+            graphics.drawString(health, centerX - width / 2, y + 20);
+        }
+    }
+
+    private void drawHealthBar(Graphics2D graphics, int x, int y, int width, int height,
+                               int hitPoints, int maxHitPoints) {
+        double ratio = maxHitPoints <= 0 ? 0.0 : (double) hitPoints / maxHitPoints;
+        int filledWidth = (int) Math.round(width * ratio);
+        graphics.setColor(new Color(25, 28, 32, 230));
+        graphics.fillRoundRect(x - 1, y - 1, width + 2, height + 2, height, height);
+        Color healthColor = ratio > 0.6 ? new Color(75, 220, 100)
+                : ratio > 0.3 ? new Color(245, 190, 55) : new Color(235, 70, 60);
+        graphics.setColor(healthColor);
+        graphics.fillRoundRect(x, y, filledWidth, height, height, height);
+    }
+
+    private void drawStatusMessage(Graphics2D graphics) {
+        long remaining = statusMessageExpiresAt - System.currentTimeMillis();
+        if (statusMessage == null || remaining <= 0) return;
+        float opacity = remaining < 350 ? remaining / 350f : 1f;
+        Composite previousComposite = graphics.getComposite();
+        graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity));
+        graphics.setFont(new Font("SansSerif", Font.BOLD, 15));
+        int width = Math.min(getWidth() - 40, graphics.getFontMetrics().stringWidth(statusMessage) + 34);
+        int x = (getWidth() - width) / 2;
+        int y = getHeight() - 92;
+        graphics.setColor(statusWarning ? new Color(125, 35, 30, 235) : new Color(25, 90, 65, 235));
+        graphics.fillRoundRect(x, y, width, 42, 18, 18);
+        graphics.setColor(statusWarning ? new Color(255, 205, 195) : new Color(205, 255, 220));
+        String rendered = fitMessage(graphics, statusMessage, width - 24);
+        int textWidth = graphics.getFontMetrics().stringWidth(rendered);
+        graphics.drawString(rendered, (getWidth() - textWidth) / 2, y + 27);
+        graphics.setComposite(previousComposite);
+    }
+
+    private String fitMessage(Graphics2D graphics, String message, int maxWidth) {
+        if (graphics.getFontMetrics().stringWidth(message) <= maxWidth) return message;
+        String shortened = message;
+        while (shortened.length() > 4
+                && graphics.getFontMetrics().stringWidth(shortened + "…") > maxWidth) {
+            shortened = shortened.substring(0, shortened.length() - 1);
+        }
+        return shortened.stripTrailing() + "…";
     }
 }

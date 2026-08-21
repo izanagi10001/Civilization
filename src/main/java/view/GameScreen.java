@@ -8,6 +8,7 @@ import controller.turn.TurnPhase;
 import controller.turn.system.AutosaveSystem;
 import controller.combat.CombatController;
 import controller.movement.MovementController;
+import controller.movement.MovementAvailability;
 import controller.movement.PathFinder;
 import controller.unit.BorderExpanderController;
 import controller.unit.BuilderController;
@@ -18,6 +19,8 @@ import model.buildings.BuildingType;
 import model.buildings.Bazaar;
 import model.buildings.TownHall;
 import model.buildings.TradingPost;
+import model.buildings.ResourceBuilding;
+import model.buildings.Dock;
 import model.combat.CombatResult;
 import model.game.GameState;
 import model.map.Hex;
@@ -25,7 +28,9 @@ import model.units.BorderExpander;
 import model.units.Builder;
 import model.units.Unit;
 import model.units.Worker;
+import model.entity.EntityId;
 import view.map.GameMapPanel;
+import view.map.MapEffectType;
 import view.ui.HUDPanel;
 import view.ui.SlidingMenuPanel;
 import view.ui.UnitActionCommand;
@@ -47,6 +52,8 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class GameScreen extends JLayeredPane {
     private final GameState state;
@@ -61,6 +68,7 @@ public final class GameScreen extends JLayeredPane {
     private final CombatController combatController;
     private final TribeController tribeController;
     private final InfrastructureController infrastructureController;
+    private final Set<EntityId> knownPlayerUnitIds;
 
     private Hex selectedHex;
     private Unit selectedUnit;
@@ -77,6 +85,8 @@ public final class GameScreen extends JLayeredPane {
         combatController = new CombatController(state);
         tribeController = new TribeController(state);
         infrastructureController = new InfrastructureController(state);
+        knownPlayerUnitIds = new HashSet<>();
+        state.getPlayerUnits().forEach(unit -> knownPlayerUnitIds.add(unit.getId()));
 
         Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
         setPreferredSize(screenSize);
@@ -85,7 +95,8 @@ public final class GameScreen extends JLayeredPane {
         TurnEventBus turnEventBus = TurnEventBusFactory.createDefault();
         turnEventBus.subscribe(TurnPhase.AUTOSAVE, new AutosaveSystem(mainFrame.getSaveManager()));
         hudPanel = new HUDPanel(state, new TurnController(state, turnEventBus), mainFrame,
-                this::handleTurnEnd, this::showKnownTribes, this::showEventHistory, this::getSaveAvailability);
+                this::handleTurnEnd, this::showKnownTribes, this::showEventHistory,
+                this::showProductionMenu, this::getSaveAvailability);
         hudPanel.setBounds(0, 0, screenSize.width, 110);
         sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
@@ -157,6 +168,7 @@ public final class GameScreen extends JLayeredPane {
             TradeDialog.openTradingPost(this, state, post, this::refreshAfterTrade);
             return;
         }
+        if (tryMoveSelectedUnitByClick(hex)) return;
         selectHex(hex);
         if (selectedUnit == null || !selectedUnit.isAlive() || !state.isPlayerOwned(selectedUnit)
                 || selectedUnit instanceof Worker worker && worker.isWorking()) {
@@ -176,22 +188,79 @@ public final class GameScreen extends JLayeredPane {
         draggingUnit = null;
         mapPanel.setDragVisual(null, 0, 0);
 
-        if (destination == null || destination == origin || !movementController.moveUnit(unit, destination)) {
+        if (destination == null || destination == origin) {
             mapPanel.repaint();
             return;
         }
-        mapPanel.animateMovement(unit, origin, destination, () -> {
-            tribeController.refreshDiscoveries();
-            selectHex(destination);
-            hudPanel.refreshHUD();
-        });
+        executeMovement(unit, origin, destination);
     }
 
     private void handleTurnEnd() {
         sideMenu.refreshProductionList();
         if (selectedHex != null) selectHex(selectedHex);
         mapPanel.repaint();
+        showTurnEffects();
         showTurnNotifications();
+    }
+
+    private boolean tryMoveSelectedUnitByClick(Hex destination) {
+        if (selectedUnit == null || selectedHex == null || destination == null || destination == selectedHex
+                || !selectedUnit.isAlive() || !state.isPlayerOwned(selectedUnit)
+                || selectedUnit.getCurrentHex() != selectedHex
+                || destination.getBuilding() instanceof TownHall
+                || destination.getUnits().stream().anyMatch(state::isPlayerOwned)) {
+            return false;
+        }
+        executeMovement(selectedUnit, selectedHex, destination);
+        return true;
+    }
+
+    private boolean executeMovement(Unit unit, Hex origin, Hex destination) {
+        MovementAvailability availability = movementController.getMovementAvailability(unit, destination);
+        if (!availability.available()) {
+            mapPanel.showStatusMessage(availability.message(), true);
+            return false;
+        }
+        if (!movementController.moveUnit(unit, destination)) {
+            mapPanel.showStatusMessage("Movement could not be completed safely.", true);
+            return false;
+        }
+        mapPanel.animateMovement(unit, origin, destination, () -> {
+            tribeController.refreshDiscoveries();
+            selectHex(destination);
+            hudPanel.refreshHUD();
+        });
+        return true;
+    }
+
+    private void showProductionMenu() {
+        sideMenu.toggleMenu(true);
+        mapPanel.showStatusMessage("Town Hall production opened · Border Expander is available under Units.", false);
+    }
+
+    private void showTurnEffects() {
+        for (Unit unit : state.getPlayerUnits()) {
+            if (!knownPlayerUnitIds.contains(unit.getId())) {
+                mapPanel.showEffect(unit.getCurrentHex(), MapEffectType.PRODUCTION,
+                        unit.getClass().getSimpleName() + " Ready");
+            }
+        }
+        knownPlayerUnitIds.clear();
+        state.getPlayerUnits().forEach(unit -> knownPlayerUnitIds.add(unit.getId()));
+        for (Hex hex : state.getGameMap().getAllHexes()) {
+            if (!state.isPlayerOwned(hex.getBuilding())) continue;
+            int yield = hex.getBuilding() instanceof ResourceBuilding resourceBuilding
+                    ? resourceBuilding.getLastTurnYield()
+                    : hex.getBuilding() instanceof Dock dock ? dock.getLastTurnYield() : 0;
+            if (yield > 0) {
+                mapPanel.showEffect(hex, MapEffectType.RESOURCE_GAIN,
+                        "+" + yield + " " + hex.getBuilding().getProducedResourceType());
+            }
+        }
+        if (state.getFoodSecurityState().isStarving()) {
+            mapPanel.showStatusMessage("STARVATION: Food upkeep was short by "
+                    + state.getFoodSecurityState().getFoodDeficit() + " · Unit AP is halved.", true);
+        }
     }
 
     private void showKnownTribes() {
@@ -275,7 +344,9 @@ public final class GameScreen extends JLayeredPane {
             case EXPAND_BORDER -> expandBorder(hex);
             case ATTACK -> beginAttack(hex);
             case BUILD_ROAD -> {
-                if (selectedUnit instanceof Builder builder) infrastructureController.buildRoad(builder);
+                if (selectedUnit instanceof Builder builder && infrastructureController.buildRoad(builder)) {
+                    mapPanel.showEffect(hex, MapEffectType.CONSTRUCTION, "Road Built");
+                }
             }
             case BUILD_WALL -> buildWall();
             case DEMOLISH_BUILDING -> demolishBuilding(hex);
@@ -330,6 +401,12 @@ public final class GameScreen extends JLayeredPane {
             result = CombatResult.rejected("The selected hex has no valid combat target");
         }
         showCombatResult(result);
+        if (result.successful()) {
+            int damage = result.targetType() == model.combat.CombatTargetType.UNIT_STACK
+                    ? result.defenderHitsTaken() : result.structureDamage();
+            mapPanel.showEffect(defenderHex, MapEffectType.COMBAT,
+                    damage > 0 ? "Hit " + damage : "Blocked");
+        }
         selectedUnit = attackerHex.getFirstUnit().orElse(null);
         selectHex(attackerHex);
         mapPanel.repaint();
@@ -383,6 +460,11 @@ public final class GameScreen extends JLayeredPane {
         if (!built) {
             JOptionPane.showMessageDialog(this, "Construction could not be completed safely.",
                     "Construction Failed", JOptionPane.ERROR_MESSAGE);
+        } else {
+            mapPanel.showEffect(hex, MapEffectType.CONSTRUCTION,
+                    buildingType.getDisplayName() + " Built");
+            mapPanel.showStatusMessage(buildingType.getDisplayName()
+                    + " completed instantly. One Builder charge was consumed.", false);
         }
     }
 
@@ -397,6 +479,9 @@ public final class GameScreen extends JLayeredPane {
         if (!borderExpanderController.expandBorder(expander, 1)) {
             JOptionPane.showMessageDialog(this, "Territory expansion could not be completed safely.",
                     "Expansion Failed", JOptionPane.ERROR_MESSAGE);
+        } else {
+            mapPanel.showEffect(hex, MapEffectType.TERRITORY_EXPANSION, "Territory Expanded");
+            mapPanel.showStatusMessage("The center and eligible adjacent hexes were claimed. Border Expander consumed.", false);
         }
     }
 
@@ -404,18 +489,25 @@ public final class GameScreen extends JLayeredPane {
         if (!(selectedUnit instanceof Builder builder)) return;
         java.util.List<Hex> targets = infrastructureController.getWallBuildTargets(builder);
         Hex target = chooseHex("Choose Wall Edge", targets);
-        if (target != null && !infrastructureController.buildWall(builder, target)) {
-            JOptionPane.showMessageDialog(this, "The selected Wall cannot be built.",
-                    "Wall Unavailable", JOptionPane.WARNING_MESSAGE);
+        if (target != null) {
+            if (!infrastructureController.buildWall(builder, target)) {
+                JOptionPane.showMessageDialog(this, "The selected Wall cannot be built.",
+                        "Wall Unavailable", JOptionPane.WARNING_MESSAGE);
+            } else {
+                mapPanel.showEffect(target, MapEffectType.CONSTRUCTION, "Wall Built");
+            }
         }
     }
 
     private void demolishBuilding(Hex hex) {
         if (!(selectedUnit instanceof Builder builder) || hex == null || hex.getBuilding() == null) return;
         if (!confirmDemolition("building")) return;
+        String buildingName = hex.getBuilding().getClass().getSimpleName();
         if (!infrastructureController.demolishBuilding(builder, hex.getBuilding())) {
             JOptionPane.showMessageDialog(this, "The selected building cannot be demolished.",
                     "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        } else {
+            mapPanel.showEffect(hex, MapEffectType.DEMOLITION, buildingName + " Removed");
         }
     }
 
@@ -424,6 +516,8 @@ public final class GameScreen extends JLayeredPane {
         if (!infrastructureController.demolishRoad(builder)) {
             JOptionPane.showMessageDialog(this, "The selected Road cannot be demolished.",
                     "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        } else {
+            mapPanel.showEffect(builder.getCurrentHex(), MapEffectType.DEMOLITION, "Road Removed");
         }
     }
 
@@ -432,9 +526,12 @@ public final class GameScreen extends JLayeredPane {
         java.util.List<Wall> walls = infrastructureController.getWallDemolitionTargets(builder);
         Wall wall = chooseWall(walls);
         if (wall == null || !confirmDemolition("Wall")) return;
+        Hex effectHex = wall.getProtectedHex();
         if (!infrastructureController.demolishWall(builder, wall)) {
             JOptionPane.showMessageDialog(this, "The selected Wall cannot be demolished.",
                     "Demolition Unavailable", JOptionPane.WARNING_MESSAGE);
+        } else {
+            mapPanel.showEffect(effectHex, MapEffectType.DEMOLITION, "Wall Removed");
         }
     }
 

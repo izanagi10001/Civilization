@@ -7,6 +7,7 @@ import model.game.GameState;
 import model.resources.Inventory;
 import model.resources.ResourceType;
 import model.climate.Season;
+import model.economy.ResourceFlowReport;
 import view.MainFrame;
 import view.assets.AssetManager;
 
@@ -28,6 +29,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Window;
 import java.awt.image.BufferedImage;
@@ -45,17 +47,21 @@ public final class HUDPanel extends JPanel {
     private final JLabel unitLabel;
     private final JLabel happinessLabel;
     private final JLabel seasonLabel;
+    private final JLabel townHallHealthLabel;
+    private final JLabel crisisLabel;
     private final Map<ResourceType, JLabel> resourceLabels = new EnumMap<>(ResourceType.class);
     private final BufferedImage background;
     private final Runnable onTurnEnded;
     private final Runnable onTribesRequested;
     private final Runnable onEventsRequested;
+    private final Runnable onProductionRequested;
     private final Supplier<SaveAvailability> saveAvailabilitySupplier;
     private final Timer liveRefreshTimer;
     private boolean turnProcessing;
 
     public HUDPanel(GameState gameState, TurnController turnController, MainFrame mainFrame,
                     Runnable onTurnEnded, Runnable onTribesRequested, Runnable onEventsRequested,
+                    Runnable onProductionRequested,
                     Supplier<SaveAvailability> saveAvailabilitySupplier) {
         this.gameState = gameState;
         this.turnController = turnController;
@@ -63,9 +69,10 @@ public final class HUDPanel extends JPanel {
         this.onTurnEnded = onTurnEnded;
         this.onTribesRequested = onTribesRequested;
         this.onEventsRequested = onEventsRequested;
+        this.onProductionRequested = onProductionRequested;
         this.saveAvailabilitySupplier = saveAvailabilitySupplier;
         this.background = AssetManager.getAsset("HUD_BG");
-        this.liveRefreshTimer = new Timer(LIVE_REFRESH_INTERVAL_MILLIS, event -> refreshResourceValues());
+        this.liveRefreshTimer = new Timer(LIVE_REFRESH_INTERVAL_MILLIS, event -> refreshLiveStatus());
 
         setOpaque(false);
         setLayout(new BorderLayout(12, 0));
@@ -80,15 +87,20 @@ public final class HUDPanel extends JPanel {
         unitLabel = createTextLabel("Military: 0 / 0", 16);
         happinessLabel = createTextLabel("Happiness: 0", 15);
         seasonLabel = createTextLabel("Season: Spring", 15);
+        townHallHealthLabel = createTextLabel("Town Hall HP: 0 / 0", 15);
+        crisisLabel = createTextLabel("Food: Secure", 14);
         primaryStatus.add(turnLabel);
         primaryStatus.add(unitLabel);
         secondaryStatus.add(happinessLabel);
         secondaryStatus.add(seasonLabel);
+        secondaryStatus.add(townHallHealthLabel);
         statusPanel.add(primaryStatus);
         statusPanel.add(secondaryStatus);
+        statusPanel.add(crisisLabel);
         add(statusPanel, BorderLayout.WEST);
 
-        JPanel resourcesPanel = transparentFlow(FlowLayout.CENTER, 12, 10);
+        JPanel resourcesPanel = new JPanel(new GridLayout(2, 2, 12, 0));
+        resourcesPanel.setOpaque(false);
         resourcesPanel.add(createResourceComponent(ResourceType.FOOD, "ICON_FOOD"));
         resourcesPanel.add(createResourceComponent(ResourceType.WOOD, "ICON_WOOD"));
         resourcesPanel.add(createResourceComponent(ResourceType.STONE, "ICON_STONE"));
@@ -105,11 +117,15 @@ public final class HUDPanel extends JPanel {
         CustomButton eventsButton = new CustomButton("EVENTS", AssetManager.getAsset("BUTTON_BG"), 92, 45);
         eventsButton.setToolTipText("Open the complete Turn event history.");
         eventsButton.addActionListener(event -> this.onEventsRequested.run());
+        CustomButton productionButton = new CustomButton("PRODUCE", AssetManager.getAsset("BUTTON_BG"), 102, 45);
+        productionButton.setToolTipText("Open Town Hall production for units, technologies, and Border Expanders.");
+        productionButton.addActionListener(event -> this.onProductionRequested.run());
         CustomButton endTurnButton = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 150, 52);
         endTurnButton.setToolTipText("Resolve production, tribes, happiness, climate, notifications, and Autosave.");
         endTurnButton.addActionListener(event -> endTurn());
         buttonPanel.add(tribesButton);
         buttonPanel.add(eventsButton);
+        buttonPanel.add(productionButton);
         buttonPanel.add(systemButton);
         buttonPanel.add(endTurnButton);
         add(buttonPanel, BorderLayout.EAST);
@@ -243,14 +259,23 @@ public final class HUDPanel extends JPanel {
         turnLabel.setText("Turn: " + gameState.getCurrentTurn());
         int militaryUnits = gameState.getPlayerMilitaryUnits().size();
         int militaryCap = gameState.getPlayerTownHall().getMilitaryUnitCap();
-        unitLabel.setText("Military: " + militaryUnits + " / " + militaryCap);
+        unitLabel.setText("Units: " + gameState.getPlayerUnits().size() + " / "
+                + gameState.getPlayerTownHall().getBaseUnitCap() + " · Army: "
+                + militaryUnits + " / " + militaryCap);
         happinessLabel.setText("Happiness: " + gameState.getHappiness().getScore()
                 + " (" + gameState.getHappiness().getStatus().getDisplayName() + ")");
         seasonLabel.setText("Season: " + gameState.getClimateState().getSeason().getDisplayName());
+        int townHallHealth = gameState.getPlayerTownHall().getHitPoints();
+        int townHallMaxHealth = gameState.getPlayerTownHall().getMaxHitPoints();
+        townHallHealthLabel.setText("Town Hall HP: " + townHallHealth + " / " + townHallMaxHealth);
+        double healthRatio = townHallMaxHealth == 0 ? 0.0 : (double) townHallHealth / townHallMaxHealth;
+        townHallHealthLabel.setForeground(healthRatio > 0.6 ? new Color(105, 225, 120)
+                : healthRatio > 0.3 ? new Color(245, 190, 65) : new Color(255, 85, 75));
         unitLabel.setToolTipText("Military capacity affects global Happiness when exceeded.");
         happinessLabel.setToolTipText(happinessTooltip());
         seasonLabel.setToolTipText(seasonTooltip());
-        refreshResourceValues();
+        townHallHealthLabel.setToolTipText("Town Hall health and defensive integrity.");
+        refreshLiveStatus();
     }
 
     private String happinessTooltip() {
@@ -277,18 +302,53 @@ public final class HUDPanel extends JPanel {
 
     private void refreshResourceValues() {
         int foodUpkeep = gameState.getPlayerUnits().stream().mapToInt(unit -> unit.getFoodUpkeep()).sum();
+        ResourceFlowReport report = gameState.getResourceFlowReport();
         for (ResourceType type : resourceLabels.keySet()) {
             Inventory inventory = gameState.getPlayerTownHall().getTreasury().getInventory(type);
             JLabel label = resourceLabels.get(type);
-            label.setText(typeLabel(type) + " " + inventory.getAmount() + " / " + inventory.getMaxCapacity());
+            int netChange = report.turn() == 0 ? initialFlowEstimate(type, foodUpkeep) : report.getNetChange(type);
+            label.setText(typeLabel(type) + " " + inventory.getAmount() + "/" + inventory.getMaxCapacity()
+                    + "  (" + signed(netChange) + "/T)");
+            label.setForeground(netChange < 0 ? new Color(255, 100, 90)
+                    : netChange > 0 ? new Color(120, 235, 135) : new Color(245, 235, 200));
             if (type == ResourceType.FOOD) {
-                label.setToolTipText("Town Hall: +1 each Turn · Unit upkeep: -" + foodUpkeep + " each Turn");
+                label.setToolTipText("Last Turn net: " + signed(netChange)
+                        + " · Current unit upkeep: -" + foodUpkeep
+                        + " · Starvation begins when full upkeep cannot be paid.");
             } else if (type == ResourceType.WOOD) {
                 label.setToolTipText("Town Hall: +1 each Turn");
             } else {
                 label.setToolTipText("Current storage and maximum capacity");
             }
         }
+    }
+
+    private void refreshLiveStatus() {
+        refreshResourceValues();
+        if (!gameState.getFoodSecurityState().isStarving()) {
+            crisisLabel.setText("Food: Secure");
+            crisisLabel.setForeground(new Color(120, 225, 135));
+            crisisLabel.setToolTipText("All Food upkeep was paid on the last evaluated Turn.");
+            return;
+        }
+        int pulse = (int) (Math.abs(System.currentTimeMillis() / 250L % 8 - 4) * 16);
+        crisisLabel.setText("STARVATION · " + gameState.getFoodSecurityState().getFoodDeficit()
+                + " FOOD SHORT · UNIT AP HALVED");
+        crisisLabel.setForeground(new Color(255, Math.min(150, 70 + pulse), 65));
+        crisisLabel.setToolTipText("Required " + gameState.getFoodSecurityState().getRequiredFood()
+                + " Food but paid " + gameState.getFoodSecurityState().getPaidFood() + ".");
+    }
+
+    private int initialFlowEstimate(ResourceType type, int foodUpkeep) {
+        return switch (type) {
+            case FOOD -> 1 - foodUpkeep;
+            case WOOD -> 1;
+            case STONE, IRON, ANIMAL, NONE -> 0;
+        };
+    }
+
+    private String signed(int value) {
+        return value > 0 ? "+" + value : Integer.toString(value);
     }
 
     private String typeLabel(ResourceType type) {

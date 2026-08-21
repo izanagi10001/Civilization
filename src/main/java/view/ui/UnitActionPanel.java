@@ -56,11 +56,17 @@ public final class UnitActionPanel extends JPanel {
         }
 
         addUnitTitle(hex, selectedUnit, unitSelectionCallback);
+        addUnitVitals(selectedUnit);
         if (!state.isPlayerOwned(selectedUnit)) {
             setVisible(true);
             refreshLayout();
             return;
         }
+        JLabel movementHint = new JLabel("Click or drag to a highlighted hex");
+        movementHint.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        movementHint.setForeground(new Color(175, 210, 235));
+        movementHint.setToolTipText("Forest costs 2 AP. Rivers and seasonal penalties can increase that cost.");
+        addActionComponent(movementHint);
         if (selectedUnit instanceof MilitaryUnit militaryUnit) {
             addMilitaryActions(militaryUnit, actionCallback);
         }
@@ -68,7 +74,7 @@ public final class UnitActionPanel extends JPanel {
             addBuilderActions(state, hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
             addWorkerActions(worker, actionCallback);
-        } else if (selectedUnit instanceof BorderExpander borderExpander && hex.getBuilding() == null) {
+        } else if (selectedUnit instanceof BorderExpander borderExpander) {
             var availability = new BorderExpanderController(state).getExpansionAvailability(borderExpander, 1);
             CustomButton expand = actionButton("Expand Borders",
                     () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER)));
@@ -81,16 +87,35 @@ public final class UnitActionPanel extends JPanel {
     }
 
     private void addMilitaryActions(MilitaryUnit unit, Consumer<UnitActionCommand> callback) {
-        JLabel health = new JLabel("HP: " + unit.getHitPoints() + "/" + unit.getMaxHitPoints()
-                + "  AP: " + unit.getActionPoints());
-        health.setFont(new Font("SansSerif", Font.BOLD, 12));
-        health.setForeground(Color.WHITE);
-        addActionComponent(health);
         CustomButton attack = actionButton("Attack", () -> callback.accept(
                 UnitActionCommand.of(UnitActionCommand.Type.ATTACK)));
         attack.setEnabled(unit.getActionPoints() >= MilitaryUnit.ATTACK_ACTION_POINT_COST);
         if (!attack.isEnabled()) attack.setToolTipText("This unit has no Attack Point remaining");
         addActionComponent(attack);
+    }
+
+    private void addUnitVitals(Unit unit) {
+        JProgressBar healthBar = new JProgressBar(0, unit.getMaxHitPoints());
+        healthBar.setValue(unit.getHitPoints());
+        healthBar.setString("HP " + unit.getHitPoints() + " / " + unit.getMaxHitPoints());
+        healthBar.setStringPainted(true);
+        healthBar.setForeground(healthColor(unit));
+        healthBar.setMaximumSize(new Dimension(165, 20));
+        addActionComponent(healthBar);
+
+        JLabel actionPoints = new JLabel("Action Points: " + unit.getActionPoints()
+                + " / " + unit.getMaxActionPoints());
+        actionPoints.setFont(new Font("SansSerif", Font.BOLD, 12));
+        actionPoints.setForeground(unit.getActionPoints() == 0
+                ? new Color(245, 110, 95) : Color.WHITE);
+        addActionComponent(actionPoints);
+    }
+
+    private Color healthColor(Unit unit) {
+        double ratio = (double) unit.getHitPoints() / unit.getMaxHitPoints();
+        if (ratio > 0.6) return new Color(70, 205, 90);
+        if (ratio > 0.3) return new Color(235, 175, 45);
+        return new Color(225, 65, 55);
     }
 
     private void addUnitTitle(Hex hex, Unit selectedUnit, Consumer<Unit> selectionCallback) {

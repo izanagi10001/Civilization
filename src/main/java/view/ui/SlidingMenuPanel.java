@@ -149,9 +149,16 @@ public final class SlidingMenuPanel extends JPanel {
 
     private void addUnitOption(UnitType type) {
         String label = type.getDisplayName() + optionDetails(type.getRequiredTurns(), type.getCost());
-        listPanel.add(createRow(label, productionController.getUnitAvailability(type), () -> {
+        ProductionAvailability availability = productionController.getUnitAvailability(type);
+        Component row = createRow(label, availability, () -> {
             if (productionController.queueUnit(type)) onChange.run();
-        }));
+        });
+        if (type == UnitType.BORDER_EXPANDER && availability.available()
+                && row instanceof JComponent component) {
+            component.setToolTipText("Completes after " + type.getRequiredTurns()
+                    + " Turns, spawns near Town Hall, claims its hex plus eligible neighbors, then is consumed.");
+        }
+        listPanel.add(row);
         listPanel.add(Box.createVerticalStrut(5));
     }
 
