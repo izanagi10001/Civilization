@@ -100,7 +100,7 @@ public final class NotificationHistoryDialog {
     private static Color typeColor(NotificationType type) {
         return switch (type) {
             case EVALUATION_SCENARIO -> new Color(115, 80, 190);
-            case NATURAL_DISASTER, TRIBE_ATTACK, WAR_DECLARED, MISSION_FAILED, SAVE_FAILED ->
+            case NATURAL_DISASTER, TRIBE_ATTACK, WAR_DECLARED, MISSION_FAILED, SAVE_FAILED, RESOURCE_CRISIS ->
                     new Color(190, 65, 60);
             case ALLIANCE_FORMED, MISSION_COMPLETED, TRADE_COMPLETED, INFRASTRUCTURE_BUILT ->
                     new Color(45, 140, 85);

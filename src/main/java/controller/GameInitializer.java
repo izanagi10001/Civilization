@@ -72,7 +72,7 @@ public final class GameInitializer {
     }
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
-        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 1, gameMap.getGrid());
+        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
         avHexes.removeIf(hex -> hex == centerHex || !hex.getTerrainType().isBuildableLand());
         Unit[] unitsToSpawn = {
                 new Builder(playerId, null),

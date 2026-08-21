@@ -9,6 +9,7 @@ import controller.turn.system.UnitUpkeepSystem;
 import controller.turn.system.TribeTurnSystem;
 import controller.turn.system.HappinessSystem;
 import controller.turn.system.SeasonAndDisasterSystem;
+import controller.turn.system.ResourceFlowTrackingSystem;
 
 public final class TurnEventBusFactory {
     private TurnEventBusFactory() {
@@ -17,12 +18,17 @@ public final class TurnEventBusFactory {
     public static TurnEventBus createDefault() {
         TurnEventBus eventBus = new TurnEventBus();
         DeadUnitCleanupSystem cleanupSystem = new DeadUnitCleanupSystem();
+        ResourceFlowTrackingSystem resourceFlowTrackingSystem = new ResourceFlowTrackingSystem();
         eventBus.subscribe(TurnPhase.CLEANUP_BEFORE_TURN_END, cleanupSystem);
+        eventBus.subscribe(TurnPhase.CLEANUP_BEFORE_TURN_END, 100,
+                resourceFlowTrackingSystem::captureBaseline);
         eventBus.subscribe(TurnPhase.UPDATE_HAPPINESS, new HappinessSystem());
         eventBus.subscribe(TurnPhase.REFRESH_UNITS, new UnitRefreshSystem());
         eventBus.subscribe(TurnPhase.PROCESS_BUILDINGS, new BuildingEconomySystem());
         eventBus.subscribe(TurnPhase.PROGRESS_PRODUCTION, new ProductionProgressSystem());
         eventBus.subscribe(TurnPhase.PAY_UNIT_UPKEEP, new UnitUpkeepSystem());
+        eventBus.subscribe(TurnPhase.PAY_UNIT_UPKEEP, 100,
+                resourceFlowTrackingSystem::publishReport);
         eventBus.subscribe(TurnPhase.PROCESS_TRIBES, new TribeTurnSystem());
         eventBus.subscribe(TurnPhase.PROCESS_SEASONS_AND_DISASTERS, new SeasonAndDisasterSystem());
         eventBus.subscribe(TurnPhase.CLEANUP_AFTER_EFFECTS, cleanupSystem);

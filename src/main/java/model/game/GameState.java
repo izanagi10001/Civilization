@@ -18,6 +18,8 @@ import model.units.Unit;
 import model.units.MilitaryUnit;
 import model.climate.ClimateState;
 import model.happiness.EmpireHappiness;
+import model.economy.FoodSecurityState;
+import model.economy.ResourceFlowReport;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -42,6 +44,8 @@ public final class GameState implements Serializable {
     private final TradeLedger tradeLedger;
     private final EmpireHappiness happiness;
     private final ClimateState climateState;
+    private FoodSecurityState foodSecurityState;
+    private ResourceFlowReport resourceFlowReport;
     private int currentTurn;
 
     public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
@@ -64,6 +68,8 @@ public final class GameState implements Serializable {
         this.tradeLedger = new TradeLedger();
         this.happiness = new EmpireHappiness();
         this.climateState = new ClimateState();
+        this.foodSecurityState = new FoodSecurityState();
+        this.resourceFlowReport = ResourceFlowReport.empty();
         this.currentTurn = 1;
     }
 
@@ -113,6 +119,20 @@ public final class GameState implements Serializable {
 
     public ClimateState getClimateState() {
         return climateState;
+    }
+
+    public FoodSecurityState getFoodSecurityState() {
+        if (foodSecurityState == null) foodSecurityState = new FoodSecurityState();
+        return foodSecurityState;
+    }
+
+    public ResourceFlowReport getResourceFlowReport() {
+        if (resourceFlowReport == null) resourceFlowReport = ResourceFlowReport.empty();
+        return resourceFlowReport;
+    }
+
+    public void setResourceFlowReport(ResourceFlowReport resourceFlowReport) {
+        this.resourceFlowReport = Objects.requireNonNull(resourceFlowReport, "resourceFlowReport");
     }
 
     public List<Unit> getUnitsOwnedBy(OwnerId ownerId) {
