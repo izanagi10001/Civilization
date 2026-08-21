@@ -12,13 +12,13 @@ import controller.movement.PathFinder;
 import controller.unit.BorderExpanderController;
 import controller.unit.BuilderController;
 import controller.unit.BuildingAvailability;
+import controller.unit.BorderExpansionAvailability;
 import controller.unit.WorkerController;
 import model.buildings.BuildingType;
 import model.buildings.Bazaar;
 import model.buildings.TownHall;
 import model.buildings.TradingPost;
 import model.combat.CombatResult;
-import model.combat.CombatTargetType;
 import model.game.GameState;
 import model.map.Hex;
 import model.units.BorderExpander;
@@ -31,6 +31,9 @@ import view.ui.SlidingMenuPanel;
 import view.ui.UnitActionCommand;
 import view.ui.UnitActionPanel;
 import view.tribe.TribeInteractionDialog;
+import view.tribe.KnownTribesDialog;
+import view.combat.CombatResultDialog;
+import view.event.NotificationHistoryDialog;
 import view.trade.TradeDialog;
 import model.tribe.Tribe;
 import model.tribe.TribeCamp;
@@ -82,7 +85,7 @@ public final class GameScreen extends JLayeredPane {
         TurnEventBus turnEventBus = TurnEventBusFactory.createDefault();
         turnEventBus.subscribe(TurnPhase.AUTOSAVE, new AutosaveSystem(mainFrame.getSaveManager()));
         hudPanel = new HUDPanel(state, new TurnController(state, turnEventBus), mainFrame,
-                this::handleTurnEnd, this::showKnownTribes, this::getSaveAvailability);
+                this::handleTurnEnd, this::showKnownTribes, this::showEventHistory, this::getSaveAvailability);
         hudPanel.setBounds(0, 0, screenSize.width, 110);
         sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
@@ -199,9 +202,7 @@ public final class GameScreen extends JLayeredPane {
                     "Known Tribes", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        Tribe selected = (Tribe) JOptionPane.showInputDialog(this, "Choose a tribe:", "Known Tribes",
-                JOptionPane.PLAIN_MESSAGE, null, knownTribes.toArray(), knownTribes.get(0));
-        if (selected != null) showTribe(selected);
+        KnownTribesDialog.open(this, knownTribes, this::showTribe);
     }
 
     private void showTribe(Tribe tribe) {
@@ -220,9 +221,12 @@ public final class GameScreen extends JLayeredPane {
         java.util.List<model.notification.GameNotification> notifications = state.getNotificationCenter()
                 .getNotificationsForTurn(Math.max(1, state.getCurrentTurn() - 1));
         if (notifications.isEmpty()) return;
-        String message = notifications.stream().map(model.notification.GameNotification::message)
-                .collect(java.util.stream.Collectors.joining("\n"));
-        JOptionPane.showMessageDialog(this, message, "Turn Events", JOptionPane.INFORMATION_MESSAGE);
+        NotificationHistoryDialog.open(this, "Turn Events", notifications);
+    }
+
+    private void showEventHistory() {
+        NotificationHistoryDialog.open(this, "Event History",
+                state.getNotificationCenter().getNotifications());
     }
 
     private void selectHex(Hex hex) {
@@ -357,38 +361,7 @@ public final class GameScreen extends JLayeredPane {
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
-        StringBuilder message = new StringBuilder(result.message());
-        if (result.targetType() == CombatTargetType.UNIT_STACK) {
-            message.append("\nAttacker dice: ").append(formatRolls(result.attackerRolls()));
-            message.append("\nDefender dice: ").append(formatRolls(result.defenderRolls()));
-            if (!result.comparisons().isEmpty()) {
-                message.append("\nComparisons:");
-                for (int index = 0; index < result.comparisons().size(); index++) {
-                    model.combat.CombatDiceComparison comparison = result.comparisons().get(index);
-                    message.append("\n  ").append(index + 1).append(") ")
-                            .append(comparison.attackerRoll().value())
-                            .append(" vs ").append(comparison.defenderRoll().value())
-                            .append(" -> ").append(comparison.winner().name());
-                }
-            }
-            message.append("\nHits on attacker: ").append(result.attackerHitsTaken());
-            message.append("\nHits on defender: ").append(result.defenderHitsTaken());
-            message.append("\nDefeated units: ").append(result.defeatedUnitIds().size());
-        } else {
-            message.append("\nStructure damage: ").append(result.structureDamage());
-            message.append("\nDestroyed: ").append(result.structureDestroyed() ? "Yes" : "No");
-        }
-        JOptionPane.showMessageDialog(this, message.toString(), "Combat Result",
-                JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private String formatRolls(java.util.List<model.combat.CombatDieRoll> rolls) {
-        if (rolls.isEmpty()) return "None";
-        return rolls.stream()
-                .map(roll -> roll.unitKind().name() + "=" + roll.naturalValue()
-                        + (roll.modifier() == 0 ? "" : "+" + roll.modifier())
-                        + "->" + roll.value())
-                .collect(java.util.stream.Collectors.joining(", "));
+        CombatResultDialog.open(this, result);
     }
 
     private void buildOn(Hex hex, BuildingType buildingType) {
@@ -414,9 +387,16 @@ public final class GameScreen extends JLayeredPane {
     }
 
     private void expandBorder(Hex hex) {
-        if (selectedUnit instanceof BorderExpander expander && expander.getCurrentHex() == hex
-                && !borderExpanderController.expandBorder(expander, 1)) {
-            JOptionPane.showMessageDialog(this, "Wait next Turn!");
+        if (!(selectedUnit instanceof BorderExpander expander) || expander.getCurrentHex() != hex) return;
+        BorderExpansionAvailability availability = borderExpanderController.getExpansionAvailability(expander, 1);
+        if (!availability.available()) {
+            JOptionPane.showMessageDialog(this, availability.message(), "Expansion Unavailable",
+                    JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (!borderExpanderController.expandBorder(expander, 1)) {
+            JOptionPane.showMessageDialog(this, "Territory expansion could not be completed safely.",
+                    "Expansion Failed", JOptionPane.ERROR_MESSAGE);
         }
     }
 

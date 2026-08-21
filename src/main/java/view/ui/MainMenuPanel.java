@@ -2,7 +2,7 @@ package view.ui;
 
 import view.MainFrame;
 import view.assets.AssetManager;
-import controller.GameInitializer;
+import view.scenario.EvaluationScenarioDialog;
 
 import javax.swing.*;
 import java.awt.*;
@@ -16,30 +16,38 @@ public class MainMenuPanel extends JPanel {
         this.background = AssetManager.getAsset("MENU_BG");
         setLayout(new BorderLayout());
 
-        JPanel buttonContainer = new JPanel();
+        JPanel buttonContainer = new JPanel(new GridBagLayout());
         buttonContainer.setOpaque(false);
-        buttonContainer.setLayout(new FlowLayout(FlowLayout.CENTER, 40, 0));
-        buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 70, 0));
+        buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 55, 0));
+        JPanel buttonGrid = new JPanel(new GridLayout(2, 2, 24, 16));
+        buttonGrid.setOpaque(false);
 
         BufferedImage buttonBg = AssetManager.getAsset("BUTTON_BG");
 
-        int btnWidth = 300, btnHeight = 75;
+        int btnWidth = 290, btnHeight = 68;
 
         CustomButton newGameBtn = new CustomButton("NEW GAME", buttonBg, btnWidth, btnHeight);
-        newGameBtn.addActionListener(e -> {
-            mainFrame.setGameState(new GameInitializer().setupNewGame());
-            mainFrame.launchGame();
-        });
+        newGameBtn.setToolTipText("Start a new game with a fresh random seed.");
+        newGameBtn.addActionListener(e -> mainFrame.startNewGame());
 
         CustomButton loadGameBtn = new CustomButton("LOAD GAME", buttonBg, btnWidth, btnHeight);
+        loadGameBtn.setToolTipText("Load a manual save slot or Autosave.");
         loadGameBtn.addActionListener(e -> mainFrame.loadGameFromMenu(this));
-        buttonContainer.add(loadGameBtn);
 
-        buttonContainer.add(newGameBtn);
+        CustomButton scenariosBtn = new CustomButton("EVALUATION", buttonBg, btnWidth, btnHeight);
+        scenariosBtn.setToolTipText("Launch a small deterministic scenario for project presentation.");
+        scenariosBtn.addActionListener(e -> EvaluationScenarioDialog.choose(this)
+                .ifPresent(mainFrame::launchEvaluationScenario));
 
         CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
+        exitBtn.setToolTipText("Close the game.");
         exitBtn.addActionListener(e -> System.exit(0));
-        buttonContainer.add(exitBtn);
+
+        buttonGrid.add(newGameBtn);
+        buttonGrid.add(loadGameBtn);
+        buttonGrid.add(scenariosBtn);
+        buttonGrid.add(exitBtn);
+        buttonContainer.add(buttonGrid);
 
         add(buttonContainer, BorderLayout.SOUTH);
     }

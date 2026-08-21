@@ -6,6 +6,7 @@ import controller.turn.TurnPhaseExecutionException;
 import model.game.GameState;
 import model.resources.Inventory;
 import model.resources.ResourceType;
+import model.climate.Season;
 import view.MainFrame;
 import view.assets.AssetManager;
 
@@ -48,18 +49,20 @@ public final class HUDPanel extends JPanel {
     private final BufferedImage background;
     private final Runnable onTurnEnded;
     private final Runnable onTribesRequested;
+    private final Runnable onEventsRequested;
     private final Supplier<SaveAvailability> saveAvailabilitySupplier;
     private final Timer liveRefreshTimer;
     private boolean turnProcessing;
 
     public HUDPanel(GameState gameState, TurnController turnController, MainFrame mainFrame,
-                    Runnable onTurnEnded, Runnable onTribesRequested,
+                    Runnable onTurnEnded, Runnable onTribesRequested, Runnable onEventsRequested,
                     Supplier<SaveAvailability> saveAvailabilitySupplier) {
         this.gameState = gameState;
         this.turnController = turnController;
         this.mainFrame = mainFrame;
         this.onTurnEnded = onTurnEnded;
         this.onTribesRequested = onTribesRequested;
+        this.onEventsRequested = onEventsRequested;
         this.saveAvailabilitySupplier = saveAvailabilitySupplier;
         this.background = AssetManager.getAsset("HUD_BG");
         this.liveRefreshTimer = new Timer(LIVE_REFRESH_INTERVAL_MILLIS, event -> refreshResourceValues());
@@ -94,12 +97,19 @@ public final class HUDPanel extends JPanel {
 
         JPanel buttonPanel = transparentFlow(FlowLayout.RIGHT, 8, 7);
         CustomButton systemButton = new CustomButton("MENU", AssetManager.getAsset("BUTTON_BG"), 92, 45);
+        systemButton.setToolTipText("Save, load, restart, or leave the current game.");
         systemButton.addActionListener(event -> showSystemMenu());
         CustomButton tribesButton = new CustomButton("TRIBES", AssetManager.getAsset("BUTTON_BG"), 92, 45);
+        tribesButton.setToolTipText("Review discovered tribes, relations, missions, and diplomacy.");
         tribesButton.addActionListener(event -> this.onTribesRequested.run());
+        CustomButton eventsButton = new CustomButton("EVENTS", AssetManager.getAsset("BUTTON_BG"), 92, 45);
+        eventsButton.setToolTipText("Open the complete Turn event history.");
+        eventsButton.addActionListener(event -> this.onEventsRequested.run());
         CustomButton endTurnButton = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 150, 52);
+        endTurnButton.setToolTipText("Resolve production, tribes, happiness, climate, notifications, and Autosave.");
         endTurnButton.addActionListener(event -> endTurn());
         buttonPanel.add(tribesButton);
+        buttonPanel.add(eventsButton);
         buttonPanel.add(systemButton);
         buttonPanel.add(endTurnButton);
         add(buttonPanel, BorderLayout.EAST);
@@ -234,7 +244,32 @@ public final class HUDPanel extends JPanel {
         happinessLabel.setText("Happiness: " + gameState.getHappiness().getScore()
                 + " (" + gameState.getHappiness().getStatus().getDisplayName() + ")");
         seasonLabel.setText("Season: " + gameState.getClimateState().getSeason().getDisplayName());
+        unitLabel.setToolTipText("Military capacity affects global Happiness when exceeded.");
+        happinessLabel.setToolTipText(happinessTooltip());
+        seasonLabel.setToolTipText(seasonTooltip());
         refreshResourceValues();
+    }
+
+    private String happinessTooltip() {
+        return switch (gameState.getHappiness().getStatus()) {
+            case GOLDEN_AGE -> "Golden Age: building production receives a 10% bonus.";
+            case CONTENT -> "Content: no production or Action Point modifier.";
+            case UNREST -> "Unrest: productive buildings lose 1 unit of output.";
+            case REBELLION -> "Rebellion: production loses 1 and player units lose 1 Action Point.";
+        };
+    }
+
+    private String seasonTooltip() {
+        int turnsRemaining = Season.LENGTH_IN_TURNS
+                - Math.floorMod(gameState.getCurrentTurn() - 1, Season.LENGTH_IN_TURNS);
+        String effect = switch (gameState.getClimateState().getSeason()) {
+            case SPRING -> "No movement penalty.";
+            case SUMMER -> "No movement penalty.";
+            case AUTUMN -> "Sea movement costs 1 additional Action Point.";
+            case WINTER -> "Buildable land movement costs 1 additional Action Point.";
+        };
+        return effect + " Next season in " + turnsRemaining + " Turn"
+                + (turnsRemaining == 1 ? "." : "s.");
     }
 
     private void refreshResourceValues() {

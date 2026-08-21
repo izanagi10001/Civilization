@@ -1,9 +1,12 @@
 package view;
 
 import controller.GameInitializer;
+import controller.scenario.EvaluationScenarioFactory;
 import model.game.GameState;
+import model.scenario.EvaluationScenario;
 import util.GameSaveManager;
 import view.save.SaveSlotDialogs;
+import view.scenario.EvaluationScenarioDialog;
 import view.ui.MainMenuPanel;
 
 import javax.swing.*;
@@ -14,6 +17,7 @@ public class MainFrame extends JFrame {
 
     private GameState gameState;
     private final GameSaveManager saveManager;
+    private EvaluationScenario activeScenario;
 
     public MainFrame() {
         this(GameSaveManager.createDefault());
@@ -30,6 +34,8 @@ public class MainFrame extends JFrame {
 
     public void setGameState(GameState gameState) {
         this.gameState = gameState;
+        activeScenario = null;
+        setTitle("Civilization VI - Java Version");
     }
 
     public GameSaveManager getSaveManager() {
@@ -52,10 +58,26 @@ public class MainFrame extends JFrame {
         repaint();
     }
 
-    public void restartGame() {
-        GameInitializer initializer = new GameInitializer();
-        this.gameState = initializer.setupNewGame();
+    public void startNewGame() {
+        setGameState(new GameInitializer().setupNewGame());
         launchGame();
+    }
+
+    public void launchEvaluationScenario(EvaluationScenario scenario) {
+        GameState scenarioState = new EvaluationScenarioFactory().create(scenario);
+        activeScenario = scenario;
+        gameState = scenarioState;
+        setTitle("Civilization VI - " + scenario.getDisplayName());
+        launchGame();
+        SwingUtilities.invokeLater(() -> EvaluationScenarioDialog.showBriefing(this, scenario));
+    }
+
+    public void restartGame() {
+        if (activeScenario != null) {
+            launchEvaluationScenario(activeScenario);
+        } else {
+            startNewGame();
+        }
     }
 
     public boolean saveGame(Component parent, GameState state) {

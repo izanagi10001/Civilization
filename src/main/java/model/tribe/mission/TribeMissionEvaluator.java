@@ -12,16 +12,19 @@ import java.util.Set;
 
 public final class TribeMissionEvaluator {
     public boolean evaluateAutomaticObjective(GameState state, Tribe tribe, TribeMission mission) {
+        return isAutomaticObjectiveSatisfied(state, tribe, mission) && mission.markReady();
+    }
+
+    public boolean isAutomaticObjectiveSatisfied(GameState state, Tribe tribe, TribeMission mission) {
         if (state == null || tribe == null || mission == null || mission.getStatus() != MissionStatus.ACTIVE) {
             return false;
         }
-        boolean satisfied = switch (mission.getType()) {
+        return switch (mission.getType()) {
             case TRADE_ROUTE_CONNECTION -> hasRoadConnection(state, tribe);
             case COASTAL_DEVELOPMENT -> hasNearbyDock(state, tribe);
             case MILITARY_AID -> mission.getProgress() >= mission.getType().getRequiredProgress();
             case FOOD_STORAGE_SUPPORT, MINING_TOOLS -> false;
         };
-        return satisfied && mission.markReady();
     }
 
     public boolean hasRoadConnection(GameState state, Tribe tribe) {

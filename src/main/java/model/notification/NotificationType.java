@@ -1,6 +1,7 @@
 package model.notification;
 
 public enum NotificationType {
+    EVALUATION_SCENARIO,
     TRIBE_DISCOVERED,
     RELATION_CHANGED,
     TERRITORY_WARNING,

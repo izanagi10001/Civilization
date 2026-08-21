@@ -1,7 +1,6 @@
 package view.ui;
 
 import model.buildings.BuildingType;
-import model.buildings.TownHall;
 import model.game.GameState;
 import model.map.Hex;
 import model.units.BorderExpander;
@@ -14,6 +13,9 @@ import controller.infrastructure.InfrastructureAvailability;
 import controller.infrastructure.InfrastructureController;
 import controller.unit.BuildingAvailability;
 import controller.unit.BuilderController;
+import controller.unit.BorderExpanderController;
+import controller.unit.WorkerAvailability;
+import controller.unit.WorkerController;
 
 import javax.swing.*;
 import java.awt.*;
@@ -65,14 +67,13 @@ public final class UnitActionPanel extends JPanel {
         if (selectedUnit instanceof Builder builder) {
             addBuilderActions(state, hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
-            addWorkerActions(hex, worker, actionCallback);
+            addWorkerActions(worker, actionCallback);
         } else if (selectedUnit instanceof BorderExpander borderExpander && hex.getBuilding() == null) {
+            var availability = new BorderExpanderController(state).getExpansionAvailability(borderExpander, 1);
             CustomButton expand = actionButton("Expand Borders",
                     () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER)));
-            expand.setEnabled(borderExpander.canExpand(1));
-            expand.setToolTipText(expand.isEnabled()
-                    ? "Claim this hex and its neighboring hexes"
-                    : "Border Expander needs 1 Action Point");
+            expand.setEnabled(availability.available());
+            expand.setToolTipText(availability.message());
             addActionComponent(expand);
         }
         setVisible(true);
@@ -164,15 +165,22 @@ public final class UnitActionPanel extends JPanel {
         addActionComponent(button);
     }
 
-    private void addWorkerActions(Hex hex, Worker worker, Consumer<UnitActionCommand> callback) {
-        if (hex.getBuilding() == null || hex.getBuilding() instanceof TownHall) return;
+    private void addWorkerActions(Worker worker, Consumer<UnitActionCommand> callback) {
+        WorkerController controller = new WorkerController();
         if (worker.isWorking()) {
-            addActionComponent(actionButton("Leave Facility",
-                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.RELEASE_WORKER))));
-        } else if (worker.getActionPoints() > 0
-                && hex.getBuilding().getStationedWorkers().size() < hex.getBuilding().getWorkerCapacity()) {
-            addActionComponent(actionButton("Station",
-                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.STATION_WORKER))));
+            WorkerAvailability availability = controller.getReleaseAvailability(worker);
+            CustomButton release = actionButton("Leave Facility",
+                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.RELEASE_WORKER)));
+            release.setEnabled(availability.available());
+            release.setToolTipText(availability.message());
+            addActionComponent(release);
+        } else {
+            WorkerAvailability availability = controller.getStationAvailability(worker, 1);
+            CustomButton station = actionButton("Station Worker",
+                    () -> callback.accept(UnitActionCommand.of(UnitActionCommand.Type.STATION_WORKER)));
+            station.setEnabled(availability.available());
+            station.setToolTipText(availability.message());
+            addActionComponent(station);
         }
     }
 

@@ -1,6 +1,7 @@
 package view.tribe;
 
 import controller.tribe.TribeController;
+import controller.tribe.TribeActionAvailability;
 import controller.tribe.TribeInteractionResult;
 import controller.trade.TradeAvailability;
 import controller.trade.TradeController;
@@ -9,7 +10,6 @@ import model.resources.ResourceType;
 import model.tribe.Tribe;
 import model.tribe.mission.MissionStatus;
 import model.tribe.mission.TribeMission;
-import model.tribe.relation.TribeRelationStatus;
 import view.trade.TradeDialog;
 
 import javax.swing.*;
@@ -75,16 +75,23 @@ public final class TribeInteractionDialog extends JDialog {
         }
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         if (mission.getStatus() == MissionStatus.AVAILABLE) {
-            buttons.add(actionButton("Accept Mission", () -> controller.acceptMission(tribe.getId())));
+            buttons.add(actionButton("Accept Mission", controller.getMissionAcceptAvailability(tribe.getId()),
+                    () -> controller.acceptMission(tribe.getId())));
         }
         if (mission.getStatus() == MissionStatus.ACTIVE) {
-            buttons.add(actionButton("Complete Objective", () -> controller.fulfillMissionObjective(tribe.getId())));
+            buttons.add(actionButton("Submit Objective",
+                    controller.getMissionObjectiveAvailability(tribe.getId()),
+                    () -> controller.fulfillMissionObjective(tribe.getId())));
         }
         if (mission.getStatus() == MissionStatus.READY_TO_TURN_IN) {
-            buttons.add(actionButton("Turn In Mission", () -> controller.turnInMission(tribe.getId())));
+            buttons.add(actionButton("Turn In Mission",
+                    controller.getMissionTurnInAvailability(tribe.getId()),
+                    () -> controller.turnInMission(tribe.getId())));
         }
         if (mission.isOpen() && mission.getStatus() != MissionStatus.AVAILABLE) {
-            buttons.add(actionButton("Cancel Mission", () -> controller.cancelMission(tribe.getId())));
+            buttons.add(actionButton("Cancel Mission",
+                    controller.getMissionCancellationAvailability(tribe.getId()),
+                    () -> controller.cancelMission(tribe.getId())));
         }
         panel.add(buttons);
         return panel;
@@ -94,9 +101,7 @@ public final class TribeInteractionDialog extends JDialog {
         JPanel panel = section("Diplomacy");
         JPanel buttons = new JPanel(new GridLayout(0, 2, 8, 8));
         JButton gift = new JButton("Send Gift");
-        gift.setEnabled(tribe.getRelationState().allowsGift());
-        gift.setToolTipText(gift.isEnabled() ? "Send resources in multiples of 10."
-                : "Enemy tribes do not accept gifts.");
+        applyAvailability(gift, controller.getGiftAvailability(tribe.getId()));
         gift.addActionListener(event -> sendGift());
         buttons.add(gift);
 
@@ -111,23 +116,16 @@ public final class TribeInteractionDialog extends JDialog {
         buttons.add(trade);
 
         JButton war = new JButton("Declare War");
-        war.setEnabled(tribe.getRelationState().allowsWarDeclaration());
-        war.setToolTipText(war.isEnabled() ? "Irreversibly sets relation to -100."
-                : "The player is already at war with this tribe.");
+        applyAvailability(war, controller.getWarDeclarationAvailability(tribe.getId()));
         war.addActionListener(event -> declareWar());
         buttons.add(war);
 
-        JButton peace = actionButton("Request Peace", () -> controller.requestPeace(tribe.getId()));
-        peace.setEnabled(tribe.getRelationState().allowsPeaceRequest());
-        peace.setToolTipText(peace.isEnabled() ? "Costs 30 Food, 30 Wood, and 30 Iron."
-                : "Peace can only be requested during war.");
+        JButton peace = actionButton("Request Peace", controller.getPeaceAvailability(tribe.getId()),
+                () -> controller.requestPeace(tribe.getId()));
         buttons.add(peace);
 
-        JButton alliance = actionButton("Request Alliance", () -> controller.requestAlliance(tribe.getId()));
-        alliance.setEnabled(tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY
-                && tribe.getRelationScore() >= 70);
-        alliance.setToolTipText(alliance.isEnabled() ? "Form a permanent alliance."
-                : "Alliance requires a Friendly relation score of at least 70.");
+        JButton alliance = actionButton("Request Alliance", controller.getAllianceAvailability(tribe.getId()),
+                () -> controller.requestAlliance(tribe.getId()));
         buttons.add(alliance);
         panel.add(buttons);
         return panel;
@@ -159,6 +157,18 @@ public final class TribeInteractionDialog extends JDialog {
         JButton button = new JButton(text);
         button.addActionListener(event -> runAction(action.get()));
         return button;
+    }
+
+    private JButton actionButton(String text, TribeActionAvailability availability,
+                                 java.util.function.Supplier<TribeInteractionResult> action) {
+        JButton button = actionButton(text, action);
+        applyAvailability(button, availability);
+        return button;
+    }
+
+    private void applyAvailability(JButton button, TribeActionAvailability availability) {
+        button.setEnabled(availability.available());
+        button.setToolTipText(availability.message());
     }
 
     private void runAction(TribeInteractionResult result) {
