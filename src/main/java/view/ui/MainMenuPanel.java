@@ -19,7 +19,7 @@ public class MainMenuPanel extends JPanel {
         JPanel buttonContainer = new JPanel(new GridBagLayout());
         buttonContainer.setOpaque(false);
         buttonContainer.setBorder(BorderFactory.createEmptyBorder(0, 0, 55, 0));
-        JPanel buttonGrid = new JPanel(new GridLayout(2, 2, 24, 16));
+        JPanel buttonGrid = new JPanel(new GridBagLayout());
         buttonGrid.setOpaque(false);
 
         BufferedImage buttonBg = AssetManager.getAsset("BUTTON_BG");
@@ -39,14 +39,30 @@ public class MainMenuPanel extends JPanel {
         scenariosBtn.addActionListener(e -> EvaluationScenarioDialog.choose(this)
                 .ifPresent(mainFrame::launchEvaluationScenario));
 
+        CustomButton settingsBtn = new CustomButton("SETTINGS", buttonBg, btnWidth, btnHeight);
+        settingsBtn.setToolTipText("Adjust background music volume and mute state.");
+        settingsBtn.addActionListener(e -> mainFrame.showSettings(this));
+
         CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
         exitBtn.setToolTipText("Close the game.");
-        exitBtn.addActionListener(e -> System.exit(0));
+        exitBtn.addActionListener(e -> mainFrame.exitApplication());
 
-        buttonGrid.add(newGameBtn);
-        buttonGrid.add(loadGameBtn);
-        buttonGrid.add(scenariosBtn);
-        buttonGrid.add(exitBtn);
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.insets = new Insets(8, 12, 8, 12);
+        constraints.gridx = 0;
+        constraints.gridy = 0;
+        buttonGrid.add(newGameBtn, constraints);
+        constraints.gridx = 1;
+        buttonGrid.add(loadGameBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 1;
+        buttonGrid.add(scenariosBtn, constraints);
+        constraints.gridx = 1;
+        buttonGrid.add(settingsBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 2;
+        constraints.gridwidth = 2;
+        buttonGrid.add(exitBtn, constraints);
         buttonContainer.add(buttonGrid);
 
         add(buttonContainer, BorderLayout.SOUTH);

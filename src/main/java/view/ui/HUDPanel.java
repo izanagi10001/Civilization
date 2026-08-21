@@ -158,6 +158,9 @@ public final class HUDPanel extends JPanel {
             }
         });
 
+        JButton settingsButton = menuButton("Settings");
+        settingsButton.addActionListener(event -> mainFrame.showSettings(dialog));
+
         JButton mainMenuButton = menuButton("Main Menu");
         mainMenuButton.addActionListener(event -> {
             if (confirm("Return to the main menu? Unsaved progress will be lost.")) {
@@ -168,13 +171,13 @@ public final class HUDPanel extends JPanel {
 
         JButton exitButton = menuButton("Exit to Desktop");
         exitButton.addActionListener(event -> {
-            if (confirm("Exit the game? Unsaved progress will be lost.")) System.exit(0);
+            if (confirm("Exit the game? Unsaved progress will be lost.")) mainFrame.exitApplication();
         });
 
         JButton resumeButton = menuButton("Resume");
         resumeButton.addActionListener(event -> dialog.dispose());
 
-        for (JButton button : new JButton[]{saveButton, loadButton, restartButton,
+        for (JButton button : new JButton[]{saveButton, loadButton, restartButton, settingsButton,
                 mainMenuButton, exitButton, resumeButton}) {
             button.setAlignmentX(Component.CENTER_ALIGNMENT);
             content.add(button);

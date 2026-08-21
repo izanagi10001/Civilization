@@ -1,22 +1,30 @@
 package view;
 
+import audio.ClipBackgroundMusicService;
+import audio.PreferencesAudioSettingsStore;
 import controller.GameInitializer;
+import controller.audio.AudioController;
 import controller.scenario.EvaluationScenarioFactory;
 import model.game.GameState;
 import model.scenario.EvaluationScenario;
 import util.GameSaveManager;
 import view.save.SaveSlotDialogs;
 import view.scenario.EvaluationScenarioDialog;
+import view.settings.AudioSettingsDialog;
 import view.ui.MainMenuPanel;
 
 import javax.swing.*;
 import java.awt.Component;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Optional;
 
 public class MainFrame extends JFrame {
+    private static final String BACKGROUND_MUSIC_RESOURCE = "/audio/background_music.wav";
 
     private GameState gameState;
     private final GameSaveManager saveManager;
+    private final AudioController audioController;
     private EvaluationScenario activeScenario;
 
     public MainFrame() {
@@ -24,12 +32,25 @@ public class MainFrame extends JFrame {
     }
 
     public MainFrame(GameSaveManager saveManager) {
+        this(saveManager, new AudioController(
+                new PreferencesAudioSettingsStore(),
+                new ClipBackgroundMusicService(BACKGROUND_MUSIC_RESOURCE)));
+    }
+
+    MainFrame(GameSaveManager saveManager, AudioController audioController) {
         this.saveManager = saveManager;
+        this.audioController = audioController;
         setTitle("Civilization VI - Java Version");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
         setExtendedState(JFrame.MAXIMIZED_BOTH);
         setResizable(false);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                exitApplication();
+            }
+        });
     }
 
     public void setGameState(GameState gameState) {
@@ -43,6 +64,7 @@ public class MainFrame extends JFrame {
     }
 
     public void startMenu() {
+        audioController.start();
         MainMenuPanel mainMenuPanel = new MainMenuPanel(this);
         setContentPane(mainMenuPanel);
         revalidate();
@@ -52,6 +74,7 @@ public class MainFrame extends JFrame {
 
     public void launchGame() {
         if (gameState == null) throw new IllegalStateException("No game has been initialized");
+        audioController.start();
         GameScreen gameScreen = new GameScreen(gameState, this);
         setContentPane(gameScreen);
         revalidate();
@@ -82,6 +105,16 @@ public class MainFrame extends JFrame {
 
     public boolean saveGame(Component parent, GameState state) {
         return SaveSlotDialogs.saveGame(parent, saveManager, state);
+    }
+
+    public void showSettings(Component parent) {
+        AudioSettingsDialog.open(parent, audioController);
+    }
+
+    public void exitApplication() {
+        audioController.close();
+        dispose();
+        System.exit(0);
     }
 
     public void loadGameFromMenu(Component parent) {
