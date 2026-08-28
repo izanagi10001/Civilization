@@ -8,6 +8,8 @@ import model.map.HexUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.util.Objects;
 
 public abstract class Unit implements OwnedEntity, Serializable {
@@ -119,6 +121,12 @@ public abstract class Unit implements OwnedEntity, Serializable {
     public int getVisionRadius() { return visionRadius; }
     public int getHitPoints() { return hitPoints; }
     public int getMaxHitPoints() { return maxHitPoints; }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        actionPoints = Math.max(0, Math.min(actionPoints, getMaxActionPoints()));
+    }
 
     private boolean canMoveTo(Hex target, int actionPointCost) {
         return isAlive

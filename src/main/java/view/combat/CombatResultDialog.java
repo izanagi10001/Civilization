@@ -53,6 +53,10 @@ public final class CombatResultDialog {
                     "Defeated units", Integer.toString(result.defeatedUnitIds().size()),
                     "Distance", Integer.toString(result.distance())
             )));
+        } else if (result.targetType() == CombatTargetType.CIVILIAN) {
+            content.add(summaryGrid(List.of("Target", "Civilian", "HP damage", Integer.toString(result.defenderHitsTaken()),
+                    "Defeated units", Integer.toString(result.defeatedUnitIds().size()),
+                    "AP spent", "1 per attacking unit")));
         } else {
             content.add(summaryGrid(List.of(
                     "Target", displayName(result.targetType()),

@@ -17,7 +17,7 @@ public enum BuildingType {
             hex -> (hex.getTerrainType() == TerrainType.GRASSLAND || hex.getTerrainType() == TerrainType.PLAINS)
                     && hex.getResourceType() == ResourceType.FOOD,
             Farm::new),
-    LUMBER_MILL("Lumber Mill", "Requires Wood on a Forest hex", Map.of(ResourceType.STONE, 5), TownHallLevel.BASE_CAMP, null,
+    LUMBER_MILL("Lumber Mill", "Requires Wood on a Forest hex", Map.of(ResourceType.WOOD, 5), TownHallLevel.BASE_CAMP, null,
             hex -> hex.getTerrainType() == TerrainType.FOREST && hex.getResourceType() == ResourceType.WOOD,
             LumberMill::new),
     STONE_MINE("Stone Mine", "Requires Stone on a Mountain hex", Map.of(ResourceType.WOOD, 15), TownHallLevel.BASE_CAMP,

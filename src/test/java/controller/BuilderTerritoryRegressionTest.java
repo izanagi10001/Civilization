@@ -31,7 +31,7 @@ class BuilderTerritoryRegressionTest {
     @Test
     void lumberMillBuildsOnOwnedForestContainingWood() {
         ConstructionFixture fixture = constructionFixture(TerrainType.FOREST, ResourceType.WOOD);
-        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.STONE, 5);
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 5);
         BuilderController controller = new BuilderController(fixture.state());
 
         assertTrue(controller.getBuildAvailability(fixture.builder(), BuildingType.LUMBER_MILL).available());
@@ -45,6 +45,7 @@ class BuilderTerritoryRegressionTest {
         ));
 
         assertInstanceOf(LumberMill.class, fixture.target().getBuilding());
+        assertEquals(0, fixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(0, fixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.STONE));
     }
 
@@ -106,7 +107,7 @@ class BuilderTerritoryRegressionTest {
     void resourceBuildingOutsidePlayerTerritoryIsRejectedWithReason() {
         ConstructionFixture fixture = constructionFixture(TerrainType.FOREST, ResourceType.WOOD);
         fixture.target().setInsideBorder(false);
-        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.STONE, 5);
+        fixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 5);
 
         var availability = new BuilderController(fixture.state())
                 .getBuildAvailability(fixture.builder(), BuildingType.LUMBER_MILL);

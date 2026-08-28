@@ -15,10 +15,12 @@ public final class StartingAreaResources {
 
     public void ensureAvailable(Hex[][] map, Hex townHex) {
         List<Hex> territory = HexUtils.getNeighbors(townHex.getRow(), townHex.getCol(), map);
-        if (territory.size() < 2) throw new IllegalArgumentException("Starting territory is too small");
+        if (territory.size() < 4) throw new IllegalArgumentException("Starting territory needs four resource sites");
         Set<Hex> reserved = new HashSet<>();
         reserve(territory, reserved, BuildingType.FARM, TerrainType.GRASSLAND, ResourceType.FOOD);
         reserve(territory, reserved, BuildingType.LUMBER_MILL, TerrainType.FOREST, ResourceType.WOOD);
+        reserve(territory, reserved, BuildingType.STONE_MINE, TerrainType.MOUNTAIN, ResourceType.STONE);
+        reserve(territory, reserved, BuildingType.IRON_MINE, TerrainType.MOUNTAIN, ResourceType.IRON);
     }
 
     private void reserve(List<Hex> territory, Set<Hex> reserved, BuildingType building,

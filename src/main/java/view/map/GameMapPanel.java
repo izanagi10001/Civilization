@@ -1,13 +1,11 @@
 package view.map;
 import model.map.GameMap;
 import model.map.Hex;
-import model.resources.ResourceType;
 import model.units.Unit;
 import model.buildings.Building;
 import model.buildings.TownHall;
 import model.game.GameState;
 import model.entity.OwnerId;
-import view.assets.AssetManager;
 import view.math.HexGeometry;
 import view.math.TerritoryBorderGeometry;
 import javax.swing.*;
@@ -18,7 +16,6 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
-import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
@@ -46,6 +43,8 @@ public class GameMapPanel extends JPanel {
     private Unit draggedUnitVisual = null;
     private int dragMouseX = 0, dragMouseY = 0;
     private final MapEffectOverlay effectOverlay = new MapEffectOverlay();
+    private final HexTileRenderer tileRenderer = new HexTileRenderer();
+    private final BuildingRenderer buildingRenderer = new BuildingRenderer();
     private String statusMessage;
     private boolean statusWarning;
     private long statusMessageExpiresAt;
@@ -138,15 +137,7 @@ public class GameMapPanel extends JPanel {
                 continue;
             }
             int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
-            int rW = (int) (hexGeometry.getWidth() * 1.45), rH = (int) (hexGeometry.getHeight() * 1.45);
-            Shape clip = g2d.getClip(); g2d.clip(poly);
-            Color bC = switch (hex.getTerrainType().name()) { case "MOUNTAIN" -> new Color(110, 115, 120); case "MOUNTAIN_RANGE" -> new Color(65, 70, 78); case "FOREST" -> new Color(30, 65, 30); case "GRASSLAND" -> new Color(55, 120, 50); case "COAST" -> new Color(210, 185, 105); case "SEA" -> new Color(30, 105, 165); default -> new Color(155, 140, 75); };
-            g2d.setColor(bC); g2d.fillPolygon(poly);
-            BufferedImage tileImage = AssetManager.getTerrainAsset(hex); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
-            if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 45)); g2d.fillPolygon(poly); } g2d.setClip(clip);
-            g2d.setColor(new Color(30, 25, 20, 160)); g2d.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g2d.drawPolygon(poly);
-            if (hex.getResourceType() != null && hex.getResourceType() != ResourceType.NONE) { BufferedImage resIcon = AssetManager.getAsset("ICON_" + hex.getResourceType().name()); if (resIcon != null) g2d.drawImage(resIcon, cx - 12, (int)(cy - (hexGeometry.getHeight() * 0.45)) + 4, 24, 24, null); }
+            tileRenderer.paint(g2d, hex, poly, cx, cy);
             if (reachableHexes.containsKey(hex) && canShowMovementTarget(hex)) { g2d.setColor(new Color(150, 250, 200, 70)); g2d.fillPolygon(poly); }
             if (hex == selectedHex) {
                 int selectionAlpha = 170 + (int) (Math.abs(System.currentTimeMillis() / 80L % 10 - 5) * 14);
@@ -165,10 +156,7 @@ public class GameMapPanel extends JPanel {
             int cx = (int) hexGeometry.getPixelX(col, row), cy = (int) hexGeometry.getPixelY(col, row);
             if (hex.getBuilding() != null) {
                 Building building = hex.getBuilding();
-                String bK = building.getClass().getSimpleName().toUpperCase();
-                BufferedImage bImg = AssetManager.getAsset(bK);
-                if (bImg != null) { if (bK.equals("TOWNHALL")) g2d.drawImage(bImg, cx - 50, cy - 50, 100, 100, null); else g2d.drawImage(bImg, cx - 40, cy - 35, 80, 60, null);
-                } else if (!bK.equals("TOWNHALL")) { g2d.setColor(new Color(150, 80, 40)); g2d.fillRect(cx - 20, cy - 15, 40, 30); g2d.setColor(Color.WHITE); g2d.drawString(bK.substring(0,3), cx - 12, cy + 5); }
+                buildingRenderer.paint(g2d, building, cx, cy);
                 drawBuildingHealth(g2d, building, cx, cy);
             }
             drawUnitStack(g2d, hex, cx, cy);
@@ -178,6 +166,7 @@ public class GameMapPanel extends JPanel {
         effectOverlay.paint(g2d, hexGeometry);
         g2d.setTransform(ot);
         drawSeasonEffect(g2d);
+        drawSelectedHexDetails(g2d);
         if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
         drawStatusMessage(g2d);
     }
@@ -267,21 +256,35 @@ public class GameMapPanel extends JPanel {
         }
     }
 
-    private boolean canShowMovementTarget(Hex hex) {
-        return draggedUnitVisual != null && hex.canAcceptUnit(draggedUnitVisual);
+    boolean canShowMovementTarget(Hex hex) {
+        Unit movingUnit = draggedUnitVisual != null ? draggedUnitVisual : selectedUnit;
+        return movingUnit != null && movingUnit.isAlive()
+                && (playerId == null || movingUnit.isOwnedBy(playerId))
+                && hex != movingUnit.getCurrentHex() && hex.canAcceptUnit(movingUnit);
     }
 
     @Override
     public String getToolTipText(MouseEvent event) {
         Hex hex = getHexAtScreen(event.getX(), event.getY());
         if (hex == null || !hex.isDiscovered()) return null;
-        String resource = hex.getResourceType() == null || hex.getResourceType() == ResourceType.NONE
-                ? "None" : hex.getResourceType() + " (" + (int) hex.getResourceCapacity() + ")";
-        String building = hex.getBuilding() == null ? "None" : hex.getBuilding().getClass().getSimpleName();
-        return "<html><b>" + hex.getTerrainType().getDisplayName() + "</b><br>"
-                + hex.getTerrainType().getTraversalDescription() + "<br>Resource: " + resource
-                + "<br>Territory: " + (hex.isInsideBorder() ? "Yours" : "Unclaimed")
-                + "<br>Building: " + building + "<br>Road: " + (hex.hasRoad() ? "Yes" : "No") + "</html>";
+        String route = reachableHexes.containsKey(hex) && canShowMovementTarget(hex)
+                ? "<br>Selected unit route: " + reachableHexes.get(hex) + " AP" : "";
+        return "<html>" + String.join("<br>", HexTileDetails.describe(hex)) + route + "</html>";
+    }
+
+    private void drawSelectedHexDetails(Graphics2D graphics) {
+        if (selectedHex == null || !selectedHex.isDiscovered()) return;
+        List<String> lines = HexTileDetails.describe(selectedHex);
+        int width = Math.min(330, getWidth() - 32);
+        if (width < 160) return;
+        int top = getHeight() - lines.size() * 18 - 26;
+        graphics.setColor(new Color(19, 28, 35, 235));
+        graphics.fillRoundRect(16, top, width, lines.size() * 18 + 14, 12, 12);
+        graphics.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        for (int index = 0; index < lines.size(); index++) {
+            graphics.setColor(index == 0 ? new Color(255, 223, 135) : new Color(223, 232, 240));
+            graphics.drawString(fitMessage(graphics, lines.get(index), width - 20), 26, top + 19 + index * 18);
+        }
     }
 
     private void drawTerritoryBorder(Graphics2D graphics) {

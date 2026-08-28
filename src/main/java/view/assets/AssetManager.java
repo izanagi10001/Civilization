@@ -16,6 +16,10 @@ public class AssetManager {
     private static final Map<String, BufferedImage> assets = new HashMap<>();
 
     public static void loadAsset(String key, String filename) {
+        loadAsset(key, filename, false);
+    }
+
+    private static void loadAsset(String key, String filename, boolean optional) {
         try {
             File file = new File("src/main/resources/images/" + filename);
             if (file.exists()) {
@@ -24,7 +28,7 @@ public class AssetManager {
             }
             try (InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename)) {
                 if (is == null) {
-                    System.err.println("Missing asset: " + filename);
+                    if (!optional) System.err.println("Missing asset: " + filename);
                     return;
                 }
                 assets.put(key, ImageIO.read(is));
@@ -36,6 +40,10 @@ public class AssetManager {
 
     public static BufferedImage getAsset(String key) {
         return assets.get(key);
+    }
+
+    private static void loadOptionalAsset(String key, String filename) {
+        loadAsset(key, filename, true);
     }
 
     public static BufferedImage getTerrainAsset(Hex hex) {
@@ -54,15 +62,15 @@ public class AssetManager {
     public static void loadGameAssets() {
         loadAsset("FOREST", "Forest.png");
         loadAsset("PLAINS", "Plain.png");
-        loadAsset("MOUNTAIN", "mountain.png");
-        loadAsset("MOUNTAIN_IRON", "Mountain1.png");
-        assets.put("MOUNTAIN_RANGE", getAsset("MOUNTAIN"));
+        loadAsset("MOUNTAIN", "Mountain1.png");
+        assets.put("MOUNTAIN_IRON", getAsset("MOUNTAIN"));
+        loadAsset("MOUNTAIN_RANGE", "mountain.png");
         loadAsset("GRASSLAND", "grassland.png");
 
         loadAsset("FARM", "farm.png");
-        loadAsset("LUMBERMILL", "lumber_mill.png");
-        loadAsset("STONEMINE", "stone_mine.png");
-        loadAsset("IRONMINE", "iron_mine.png");
+        loadOptionalAsset("LUMBERMILL", "lumber_mill.png");
+        loadOptionalAsset("STONEMINE", "stone_mine.png");
+        loadOptionalAsset("IRONMINE", "iron_mine.png");
 
         loadAsset("ICON_FOOD", "icon_food.png");
         loadAsset("ICON_WOOD", "icon_wood.png");

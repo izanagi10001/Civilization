@@ -34,6 +34,10 @@ public enum MilitaryUnitKind {
         return structureDamage;
     }
 
+    public int getCivilianDamage() {
+        return this == BEAR ? 20 : structureDamage;
+    }
+
     public boolean rollsWhenAttackingUnits() {
         return rollsWhenAttackingUnits;
     }

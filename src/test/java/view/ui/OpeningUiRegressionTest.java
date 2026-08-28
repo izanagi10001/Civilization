@@ -140,11 +140,11 @@ class OpeningUiRegressionTest {
     }
 
     @Test
-    void ironMountainUsesTheExistingDistinctArtworkAndRangesHaveAnImage() {
+    void mineableMountainsUseExistingSinglePeakArtworkAndRangesUseDifferentArtwork() {
         Hex mountain = new Hex(0, 0, 500, TerrainType.MOUNTAIN, ResourceType.IRON);
         assertNotNull(AssetManager.getTerrainAsset(mountain));
         assertSame(AssetManager.getAsset("MOUNTAIN_IRON"), AssetManager.getTerrainAsset(mountain));
-        assertNotSame(AssetManager.getAsset("MOUNTAIN"), AssetManager.getTerrainAsset(mountain));
+        assertNotSame(AssetManager.getAsset("MOUNTAIN_RANGE"), AssetManager.getTerrainAsset(mountain));
         mountain.setResourceType(ResourceType.STONE);
         assertSame(AssetManager.getAsset("MOUNTAIN"), AssetManager.getTerrainAsset(mountain));
         mountain.setTerrainType(TerrainType.MOUNTAIN_RANGE);

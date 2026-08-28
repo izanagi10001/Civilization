@@ -49,6 +49,7 @@ public final class InfrastructureController {
             return false;
         }
         builder.build(ACTION_POINT_COST);
+        state.purgeDeadUnits();
         publish(NotificationType.INFRASTRUCTURE_BUILT, "A Road was built.");
         return true;
     }
@@ -92,6 +93,7 @@ public final class InfrastructureController {
             return false;
         }
         builder.build(ACTION_POINT_COST);
+        state.purgeDeadUnits();
         publish(NotificationType.INFRASTRUCTURE_BUILT, "A defensive Wall was built.");
         return true;
     }

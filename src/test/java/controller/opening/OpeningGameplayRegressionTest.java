@@ -60,7 +60,7 @@ class OpeningGameplayRegressionTest {
             assertEquals(original.getOwnerId(), loaded.getOwnerId());
             assertEquals(0, loaded.getActionPoints());
             loaded.resetActionPoints();
-            assertEquals(type == UnitType.EXPLORER ? 8 : 6, loaded.getActionPoints());
+            assertEquals(type == UnitType.EXPLORER ? 5 : 4, loaded.getActionPoints());
         }
     }
 
@@ -76,9 +76,9 @@ class OpeningGameplayRegressionTest {
             MovementController movement = new MovementController(state);
 
             assertTrue(movement.getMovementAvailability(unit, target).available(), type.toString());
-            assertEquals(6, movement.getMovementAvailability(unit, target).actionPointCost());
+            assertEquals(4, movement.getMovementAvailability(unit, target).actionPointCost());
             assertTrue(movement.moveUnit(unit, target));
-            assertEquals(unit.getMaxActionPoints() - 6, unit.getActionPoints());
+            assertEquals(unit.getMaxActionPoints() - 4, unit.getActionPoints());
         }
     }
 
@@ -99,12 +99,21 @@ class OpeningGameplayRegressionTest {
     }
 
     @Test
-    void everyOpeningHasFoodAndWoodInsideItsInitialTerritory() {
+    void everyOpeningHasAllFourResourcesInsideItsInitialTerritory() {
         for (long seed = 0; seed < 100; seed++) {
             Hex[][] map = new MapGenerator(new DeterministicRandom(seed)).generateMap();
             List<Hex> territory = HexUtils.getNeighbors(map.length / 2, map[0].length / 2, map);
             assertTrue(territory.stream().anyMatch(BuildingType.FARM::isPlacementValid), "Food seed " + seed);
             assertTrue(territory.stream().anyMatch(BuildingType.LUMBER_MILL::isPlacementValid), "Wood seed " + seed);
+            assertTrue(territory.stream().anyMatch(BuildingType.STONE_MINE::isPlacementValid), "Stone seed " + seed);
+            assertTrue(territory.stream().anyMatch(BuildingType.IRON_MINE::isPlacementValid), "Iron seed " + seed);
+            for (Hex[] row : map) {
+                for (Hex hex : row) {
+                    if (hex.getTerrainType().isImpassable()) {
+                        assertTrue(hex.getResourceType() == null || hex.getResourceType() == ResourceType.NONE);
+                    }
+                }
+            }
         }
     }
 

@@ -6,7 +6,7 @@ import model.map.Hex;
 import java.io.Serial;
 
 public class BorderExpander extends Unit {
-    private static final int BASE_ACTION_POINTS = 6;
+    private static final int BASE_ACTION_POINTS = 4;
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -16,7 +16,7 @@ public class BorderExpander extends Unit {
 
     @Override
     public int getMaxActionPoints() {
-        return Math.max(BASE_ACTION_POINTS, super.getMaxActionPoints());
+        return BASE_ACTION_POINTS;
     }
 
     public boolean canExpand(int apCost) {

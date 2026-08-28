@@ -3,6 +3,7 @@ package view.ui;
 import model.buildings.BuildingType;
 import model.game.GameState;
 import model.map.Hex;
+import model.map.TerrainType;
 import model.units.BorderExpander;
 import model.units.Builder;
 import model.units.Unit;
@@ -13,7 +14,6 @@ import controller.infrastructure.InfrastructureAvailability;
 import controller.infrastructure.InfrastructureController;
 import controller.session.LocalGameSession;
 import controller.unit.BuildingAvailability;
-import controller.unit.BuilderController;
 import controller.unit.WorkerAvailability;
 import controller.unit.WorkerController;
 
@@ -70,7 +70,9 @@ public final class UnitActionPanel extends JPanel {
         JLabel movementHint = new JLabel("Click or drag to a highlighted hex");
         movementHint.setFont(new Font("SansSerif", Font.PLAIN, 11));
         movementHint.setForeground(new Color(175, 210, 235));
-        movementHint.setToolTipText("Forest: 2 AP; Mountain: 4 AP; river: +1; Winter: +1. Mountain Range is impassable.");
+        movementHint.setToolTipText("Forest: " + TerrainType.FOREST.getMovementCost()
+                + " AP; mineable mountain: " + TerrainType.MOUNTAIN.getMovementCost()
+                + " AP; river: +1; Winter: +1. Mountain Range is impassable.");
         addActionComponent(movementHint);
         if (state.getFoodSecurityState().isStarving()) {
             JLabel shortage = new JLabel("Starvation: movement AP halved");
@@ -151,10 +153,56 @@ public final class UnitActionPanel extends JPanel {
     }
 
     private void addBuilderActions(Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
-        JLabel charges = new JLabel("Charges: " + builder.getCharges());
-        charges.setFont(new Font("SansSerif", Font.BOLD, 12));
-        charges.setForeground(Color.WHITE);
+        JProgressBar charges = new JProgressBar(0, Builder.MAX_BUILD_CHARGES);
+        charges.setValue(builder.getCharges());
+        charges.setString("Builds left: " + builder.getCharges() + " / " + Builder.MAX_BUILD_CHARGES);
+        charges.setStringPainted(true);
+        charges.setForeground(new Color(220, 165, 60));
+        charges.setMaximumSize(new Dimension(165, 20));
+        charges.setToolTipText("Each build spends 1 AP and 1 lifetime charge. The third build removes the Builder.");
         addActionComponent(charges);
+        addRuleText("1 build = 1 AP + 1 charge.\nThird build consumes this Builder.", false);
+        if (hex.getBuilding() == null) {
+            addSectionTitle("Build on this tile");
+            boolean suitable = false;
+            for (BuildingType type : BuildingType.values()) {
+                if (!type.isPlacementValid(hex)) continue;
+                suitable = true;
+                addBuildingAction(builder, type, callback, true);
+            }
+            if (!suitable) addRuleText("No building matches this tile's terrain and resource.", true);
+        } else {
+            addRuleText("Built: " + hex.getBuilding().getClass().getSimpleName()
+                    + ". Move a Worker here and Station Worker to produce resources.", false);
+        }
+        addInfrastructureActions(hex, builder, callback);
+        if (hex.getBuilding() == null) {
+            addSectionTitle("Other terrain requirements");
+            for (BuildingType type : BuildingType.values()) {
+                if (!type.isPlacementValid(hex)) addBuildingAction(builder, type, callback, false);
+            }
+        }
+    }
+
+    private void addBuildingAction(Builder builder, BuildingType type,
+                                   Consumer<UnitActionCommand> callback, boolean showReason) {
+        BuildingAvailability availability = session.building().getBuildAvailability(builder, type);
+        CustomButton button = actionButton(type.getDisplayName(),
+                () -> callback.accept(UnitActionCommand.build(type)));
+        button.setEnabled(availability.available());
+        button.setToolTipText(availability.message());
+        addActionComponent(button);
+        if (showReason) addRuleText(availability.message(), !availability.available());
+    }
+
+    private void addRuleText(String text, boolean warning) {
+        JLabel label = new JLabel("<html><div style='width:155px'>" + text.replace("\n", "<br>") + "</div></html>");
+        label.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        label.setForeground(warning ? new Color(255, 178, 125) : new Color(211, 225, 236));
+        addActionComponent(label);
+    }
+
+    private void addInfrastructureActions(Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
         InfrastructureController infrastructureController = session.infrastructure();
         addSectionTitle("Infrastructure");
         if (hex.getBuilding() != null) {
@@ -174,23 +222,6 @@ public final class UnitActionPanel extends JPanel {
                 : InfrastructureAvailability.available("Choose an adjacent Wall to demolish.");
         addInfrastructureAction("Build Wall", wallBuild, UnitActionCommand.Type.BUILD_WALL, callback);
         addInfrastructureAction("Demolish Wall", wallDemolition, UnitActionCommand.Type.DEMOLISH_WALL, callback);
-        if (hex.getBuilding() != null) return;
-        addSectionTitle("Buildings");
-        if (!hex.isInsideBorder()) {
-            JLabel warning = new JLabel("Outside Territory!");
-            warning.setFont(new Font("SansSerif", Font.BOLD, 12));
-            warning.setForeground(new Color(250, 100, 100));
-            addActionComponent(warning);
-        }
-        BuilderController builderController = session.building();
-        for (BuildingType type : BuildingType.values()) {
-            BuildingAvailability availability = builderController.getBuildAvailability(builder, type);
-            CustomButton button = actionButton(type.getDisplayName(),
-                    () -> callback.accept(UnitActionCommand.build(type)));
-            button.setEnabled(availability.available());
-            button.setToolTipText(availability.message());
-            addActionComponent(button);
-        }
     }
 
     private void addInfrastructureAction(String title, InfrastructureAvailability availability,
@@ -217,6 +248,7 @@ public final class UnitActionPanel extends JPanel {
             station.setEnabled(availability.available());
             station.setToolTipText(availability.message());
             addActionComponent(station);
+            if (!availability.available()) addRuleText(availability.message(), true);
         }
     }
 

@@ -3,7 +3,7 @@ package model.map;
 public enum TerrainType {
     PLAINS("Plains", 1),
     FOREST("Forest", 2),
-    MOUNTAIN("Mountain", 4),
+    MOUNTAIN("Mineable Mountain", 2),
     MOUNTAIN_RANGE("Mountain Range", 999),
     GRASSLAND("Grassland", 1),
     COAST("Coast", 1),
@@ -38,7 +38,7 @@ public enum TerrainType {
     }
 
     public String getTraversalDescription() {
-        if (this == MOUNTAIN_RANGE) return "Impassable";
+        if (this == MOUNTAIN_RANGE) return "Impassable: no movement, resources or construction";
         if (this == SEA) return "Requires Sailing";
         return "Movement cost: " + movementCost;
     }

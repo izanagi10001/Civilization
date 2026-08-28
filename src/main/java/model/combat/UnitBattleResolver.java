@@ -7,11 +7,7 @@ import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.Hex;
 import model.units.MilitaryUnit;
-import model.notification.GameNotification;
-import model.notification.NotificationType;
-import model.tribe.Tribe;
 import model.tribe.mission.TribeMissionProgressService;
-import model.tribe.relation.TribeRelationStatus;
 import model.tribe.TribeType;
 
 import java.util.ArrayList;
@@ -50,7 +46,7 @@ public final class UnitBattleResolver {
         Optional<String> failure = validate(attackingOwnerId, attackerHex, defenderHex, attackers, defenders);
         if (failure.isPresent()) return CombatResult.rejected(failure.get());
 
-        if (attackingOwnerId.equals(state.getPlayerId())) declareWarOnDefendingTribe(defenders);
+        if (attackingOwnerId.equals(state.getPlayerId())) CombatDiplomacy.declareWar(state, defenders);
 
         attackers.forEach(MilitaryUnit::consumeAttackAction);
         defenders.stream()
@@ -95,24 +91,6 @@ public final class UnitBattleResolver {
             return Optional.of("Friendly units cannot be attacked");
         }
         return Optional.empty();
-    }
-
-    private void declareWarOnDefendingTribe(List<MilitaryUnit> defenders) {
-        for (Tribe tribe : defenders.stream()
-                .map(defender -> state.findTribeByOwner(defender.getOwnerId()).orElse(null))
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList()) {
-            if (tribe.getRelationStatus() == TribeRelationStatus.ENEMY) continue;
-            if (tribe.getRelationStatus() == TribeRelationStatus.ALLIED) {
-                state.getHappiness().adjustInstantly(-15);
-            } else if (tribe.getRelationStatus() == TribeRelationStatus.FRIENDLY) {
-                state.getHappiness().adjustInstantly(-5);
-            }
-            tribe.declareWar();
-            state.getNotificationCenter().publish(new GameNotification(state.getCurrentTurn(),
-                    NotificationType.WAR_DECLARED, "War began with " + tribe.getName() + "."));
-        }
     }
 
     private int wallDefenseBonus(Hex attackerHex, Hex defenderHex, MilitaryUnit defender) {

@@ -6,7 +6,7 @@ import model.map.Hex;
 import java.io.Serial;
 
 public class Explorer extends Unit {
-    private static final int BASE_ACTION_POINTS = 8;
+    private static final int BASE_ACTION_POINTS = 5;
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -16,6 +16,6 @@ public class Explorer extends Unit {
 
     @Override
     public int getMaxActionPoints() {
-        return Math.max(BASE_ACTION_POINTS, super.getMaxActionPoints());
+        return BASE_ACTION_POINTS;
     }
 }

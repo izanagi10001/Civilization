@@ -395,12 +395,15 @@ public final class GameScreen extends JLayeredPane {
             result = combatController.attackWall(attackerHex, defenderHex);
         } else if (defenderHex.getBuilding() != null) {
             result = combatController.attackBuilding(attackerHex, defenderHex);
+        } else if (!defenderHex.getUnits().isEmpty()) {
+            result = combatController.attackUnits(attackerHex, defenderHex);
         } else {
             result = CombatResult.rejected("The selected hex has no valid combat target");
         }
         showCombatResult(result);
         if (result.successful()) {
             int damage = result.targetType() == model.combat.CombatTargetType.UNIT_STACK
+                    || result.targetType() == model.combat.CombatTargetType.CIVILIAN
                     ? result.defenderHitsTaken() : result.structureDamage();
             mapPanel.showEffect(defenderHex, MapEffectType.COMBAT,
                     damage > 0 ? "Hit " + damage : "Blocked");
