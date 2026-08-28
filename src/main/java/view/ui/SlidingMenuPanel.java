@@ -2,6 +2,7 @@ package view.ui;
 
 import controller.production.ProductionAvailability;
 import controller.production.ProductionController;
+import controller.session.LocalGameSession;
 import model.buildings.TownHallLevel;
 import model.game.GameState;
 import model.production.ProductionCommand;
@@ -18,6 +19,7 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public final class SlidingMenuPanel extends JPanel {
@@ -31,9 +33,11 @@ public final class SlidingMenuPanel extends JPanel {
     private final ProductionController productionController;
     private final Runnable onChange;
 
-    public SlidingMenuPanel(GameState state, int screenWidth, int screenHeight, int menuWidth, Runnable onChange) {
-        this.state = state;
-        productionController = new ProductionController(state);
+    public SlidingMenuPanel(LocalGameSession session, int screenWidth, int screenHeight,
+                            int menuWidth, Runnable onChange) {
+        Objects.requireNonNull(session, "session");
+        state = session.state();
+        productionController = session.production();
         this.onChange = onChange;
         openX = screenWidth - menuWidth;
         closedX = screenWidth - 35;

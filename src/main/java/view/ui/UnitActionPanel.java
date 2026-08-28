@@ -11,9 +11,9 @@ import model.units.Worker;
 import view.assets.AssetManager;
 import controller.infrastructure.InfrastructureAvailability;
 import controller.infrastructure.InfrastructureController;
+import controller.session.LocalGameSession;
 import controller.unit.BuildingAvailability;
 import controller.unit.BuilderController;
-import controller.unit.BorderExpanderController;
 import controller.unit.WorkerAvailability;
 import controller.unit.WorkerController;
 
@@ -21,14 +21,19 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 public final class UnitActionPanel extends JPanel {
+    private final LocalGameSession session;
+    private final GameState state;
     private final BufferedImage background;
     private final JPanel buttonContainer;
     private final JScrollPane scrollPane;
 
-    public UnitActionPanel() {
+    public UnitActionPanel(LocalGameSession session) {
+        this.session = Objects.requireNonNull(session, "session");
+        state = session.state();
         background = AssetManager.getAsset("UNIT_PANEL_BG");
         setLayout(new BorderLayout());
         setOpaque(false);
@@ -46,7 +51,7 @@ public final class UnitActionPanel extends JPanel {
         setVisible(false);
     }
 
-    public void updatePanel(GameState state, Hex hex, Unit selectedUnit,
+    public void updatePanel(Hex hex, Unit selectedUnit,
                             Consumer<Unit> unitSelectionCallback, Consumer<UnitActionCommand> actionCallback) {
         buttonContainer.removeAll();
         if (hex == null || selectedUnit == null || !hex.containsUnit(selectedUnit)) {
@@ -71,11 +76,11 @@ public final class UnitActionPanel extends JPanel {
             addMilitaryActions(militaryUnit, actionCallback);
         }
         if (selectedUnit instanceof Builder builder) {
-            addBuilderActions(state, hex, builder, actionCallback);
+            addBuilderActions(hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
             addWorkerActions(worker, actionCallback);
         } else if (selectedUnit instanceof BorderExpander borderExpander) {
-            var availability = new BorderExpanderController(state).getExpansionAvailability(borderExpander, 1);
+            var availability = session.borders().getExpansionAvailability(borderExpander, 1);
             CustomButton expand = actionButton("Expand Borders",
                     () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER)));
             expand.setEnabled(availability.available());
@@ -139,12 +144,12 @@ public final class UnitActionPanel extends JPanel {
         addActionComponent(titleRow);
     }
 
-    private void addBuilderActions(GameState state, Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
+    private void addBuilderActions(Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
         JLabel charges = new JLabel("Charges: " + builder.getCharges());
         charges.setFont(new Font("SansSerif", Font.BOLD, 12));
         charges.setForeground(Color.WHITE);
         addActionComponent(charges);
-        InfrastructureController infrastructureController = new InfrastructureController(state);
+        InfrastructureController infrastructureController = session.infrastructure();
         addSectionTitle("Infrastructure");
         if (hex.getBuilding() != null) {
             addInfrastructureAction("Demolish Building",
@@ -171,7 +176,7 @@ public final class UnitActionPanel extends JPanel {
             warning.setForeground(new Color(250, 100, 100));
             addActionComponent(warning);
         }
-        BuilderController builderController = new BuilderController(state);
+        BuilderController builderController = session.building();
         for (BuildingType type : BuildingType.values()) {
             BuildingAvailability availability = builderController.getBuildAvailability(builder, type);
             CustomButton button = actionButton(type.getDisplayName(),
@@ -191,7 +196,7 @@ public final class UnitActionPanel extends JPanel {
     }
 
     private void addWorkerActions(Worker worker, Consumer<UnitActionCommand> callback) {
-        WorkerController controller = new WorkerController();
+        WorkerController controller = session.workers();
         if (worker.isWorking()) {
             WorkerAvailability availability = controller.getReleaseAvailability(worker);
             CustomButton release = actionButton("Leave Facility",

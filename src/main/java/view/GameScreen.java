@@ -1,11 +1,7 @@
 package view;
 
-import controller.TurnController;
 import controller.save.SaveAvailability;
-import controller.turn.TurnEventBus;
-import controller.turn.TurnEventBusFactory;
-import controller.turn.TurnPhase;
-import controller.turn.system.AutosaveSystem;
+import controller.session.LocalGameSession;
 import controller.combat.CombatController;
 import controller.movement.MovementController;
 import controller.movement.MovementAvailability;
@@ -53,9 +49,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 
 public final class GameScreen extends JLayeredPane {
+    private final LocalGameSession session;
     private final GameState state;
     private final GameMapPanel mapPanel;
     private final HUDPanel hudPanel;
@@ -76,15 +74,16 @@ public final class GameScreen extends JLayeredPane {
     private Hex attackingHex;
     private Unit attackingUnit;
 
-    public GameScreen(GameState state, MainFrame mainFrame) {
-        this.state = state;
-        movementController = new MovementController(state);
-        builderController = new BuilderController(state);
-        workerController = new WorkerController();
-        borderExpanderController = new BorderExpanderController(state);
-        combatController = new CombatController(state);
-        tribeController = new TribeController(state);
-        infrastructureController = new InfrastructureController(state);
+    public GameScreen(LocalGameSession session, MainFrame mainFrame) {
+        this.session = Objects.requireNonNull(session, "session");
+        state = session.state();
+        movementController = session.movement();
+        builderController = session.building();
+        workerController = session.workers();
+        borderExpanderController = session.borders();
+        combatController = session.combat();
+        tribeController = session.tribes();
+        infrastructureController = session.infrastructure();
         knownPlayerUnitIds = new HashSet<>();
         state.getPlayerUnits().forEach(unit -> knownPlayerUnitIds.add(unit.getId()));
 
@@ -92,15 +91,13 @@ public final class GameScreen extends JLayeredPane {
         setPreferredSize(screenSize);
         mapPanel = new GameMapPanel(state);
         mapPanel.setBounds(0, 0, screenSize.width, screenSize.height);
-        TurnEventBus turnEventBus = TurnEventBusFactory.createDefault();
-        turnEventBus.subscribe(TurnPhase.AUTOSAVE, new AutosaveSystem(mainFrame.getSaveManager()));
-        hudPanel = new HUDPanel(state, new TurnController(state, turnEventBus), mainFrame,
+        hudPanel = new HUDPanel(state, session.turns(), mainFrame,
                 this::handleTurnEnd, this::showKnownTribes, this::showEventHistory,
                 this::showProductionMenu, this::getSaveAvailability);
         hudPanel.setBounds(0, 0, screenSize.width, 110);
-        sideMenu = new SlidingMenuPanel(state, screenSize.width, screenSize.height, 330,
+        sideMenu = new SlidingMenuPanel(session, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
-        unitPanel = new UnitActionPanel();
+        unitPanel = new UnitActionPanel(session);
         int actionPanelHeight = Math.min(520, Math.max(300, screenSize.height - 160));
         unitPanel.setBounds(screenSize.width - 270, screenSize.height - actionPanelHeight - 20,
                 250, actionPanelHeight);
@@ -161,11 +158,11 @@ public final class GameScreen extends JLayeredPane {
             return;
         }
         if (hex.isDiscovered() && hex.getBuilding() instanceof Bazaar bazaar) {
-            TradeDialog.openBazaar(this, state, bazaar, this::refreshAfterTrade);
+            TradeDialog.openBazaar(this, session.trade(), bazaar, this::refreshAfterTrade);
             return;
         }
         if (hex.isDiscovered() && hex.getBuilding() instanceof TradingPost post) {
-            TradeDialog.openTradingPost(this, state, post, this::refreshAfterTrade);
+            TradeDialog.openTradingPost(this, session.trade(), post, this::refreshAfterTrade);
             return;
         }
         if (tryMoveSelectedUnitByClick(hex)) return;
@@ -275,7 +272,7 @@ public final class GameScreen extends JLayeredPane {
     }
 
     private void showTribe(Tribe tribe) {
-        TribeInteractionDialog.open(this, state, tribe, () -> {
+        TribeInteractionDialog.open(this, session, tribe, () -> {
             hudPanel.refreshHUD();
             mapPanel.repaint();
         });
@@ -317,12 +314,12 @@ public final class GameScreen extends JLayeredPane {
         }
         if (selectedUnit == null) {
             mapPanel.setSelection(hex, null, null);
-            unitPanel.updatePanel(state, null, null, null, null);
+            unitPanel.updatePanel(null, null, null, null);
             return;
         }
         mapPanel.setSelection(hex, selectedUnit,
                 PathFinder.getReachableHexes(state, selectedUnit));
-        unitPanel.updatePanel(state, hex, selectedUnit, this::selectUnit,
+        unitPanel.updatePanel(hex, selectedUnit, this::selectUnit,
                 command -> handleUnitAction(hex, command));
     }
 

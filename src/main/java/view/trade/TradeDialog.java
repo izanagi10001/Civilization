@@ -5,7 +5,6 @@ import controller.trade.TradeController;
 import model.buildings.Bazaar;
 import model.buildings.TradingPost;
 import model.entity.EntityId;
-import model.game.GameState;
 import model.resources.ResourceType;
 import model.trade.BazaarTradeTier;
 import model.trade.TradeOffer;
@@ -31,10 +30,10 @@ public final class TradeDialog extends JDialog {
     private final JLabel quoteLabel;
     private final JButton tradeButton;
 
-    private TradeDialog(Component parent, GameState state, EntityId targetId, TargetKind targetKind,
+    private TradeDialog(Component parent, TradeController controller, EntityId targetId, TargetKind targetKind,
                         String title, Runnable onTradeCompleted) {
         super(SwingUtilities.getWindowAncestor(parent), title, ModalityType.APPLICATION_MODAL);
-        this.controller = new TradeController(state);
+        this.controller = Objects.requireNonNull(controller, "controller");
         this.targetId = Objects.requireNonNull(targetId, "targetId");
         this.targetKind = Objects.requireNonNull(targetKind, "targetKind");
         this.onTradeCompleted = Objects.requireNonNull(onTradeCompleted, "onTradeCompleted");
@@ -53,22 +52,24 @@ public final class TradeDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
-    public static void openBazaar(Component parent, GameState state, Bazaar bazaar, Runnable onTradeCompleted) {
-        if (parent == null || state == null || bazaar == null) return;
-        new TradeDialog(parent, state, bazaar.getId(), TargetKind.BAZAAR, "Bazaar Trade",
+    public static void openBazaar(Component parent, TradeController controller, Bazaar bazaar,
+                                  Runnable onTradeCompleted) {
+        if (parent == null || controller == null || bazaar == null) return;
+        new TradeDialog(parent, controller, bazaar.getId(), TargetKind.BAZAAR, "Bazaar Trade",
                 onTradeCompleted).setVisible(true);
     }
 
-    public static void openTradingPost(Component parent, GameState state, TradingPost post,
+    public static void openTradingPost(Component parent, TradeController controller, TradingPost post,
                                        Runnable onTradeCompleted) {
-        if (parent == null || state == null || post == null) return;
-        new TradeDialog(parent, state, post.getId(), TargetKind.TRADING_POST, "Trading Post Trade",
+        if (parent == null || controller == null || post == null) return;
+        new TradeDialog(parent, controller, post.getId(), TargetKind.TRADING_POST, "Trading Post Trade",
                 onTradeCompleted).setVisible(true);
     }
 
-    public static void openTribe(Component parent, GameState state, Tribe tribe, Runnable onTradeCompleted) {
-        if (parent == null || state == null || tribe == null) return;
-        new TradeDialog(parent, state, tribe.getId(), TargetKind.TRIBE, tribe.getName() + " Trade",
+    public static void openTribe(Component parent, TradeController controller, Tribe tribe,
+                                 Runnable onTradeCompleted) {
+        if (parent == null || controller == null || tribe == null) return;
+        new TradeDialog(parent, controller, tribe.getId(), TargetKind.TRIBE, tribe.getName() + " Trade",
                 onTradeCompleted).setVisible(true);
     }
 

@@ -1,0 +1,136 @@
+package architecture;
+
+import com.sun.source.tree.NewClassTree;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreeScanner;
+import main.Main;
+import org.junit.jupiter.api.Test;
+import support.architecture.ClassDependency;
+import support.architecture.CompiledDependencies;
+
+import javax.tools.ToolProvider;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ArchitectureRulesTest {
+    @Test
+    void compiledMainClassesRespectDependencyBoundaries() throws Exception {
+        Path classes = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        List<ClassDependency> dependencies = CompiledDependencies.scan(classes);
+        List<String> violations = dependencies.stream()
+                .flatMap(dependency -> PackageBoundaries.violation(dependency).stream()).sorted().toList();
+
+        assertFalse(dependencies.isEmpty());
+        assertTrue(dependencies.stream().anyMatch(dependency -> dependency.source().equals("main.Main")
+                && dependency.target().equals("client.bootstrap.DesktopApplication")));
+        assertTrue(violations.isEmpty(), () -> String.join(System.lineSeparator(), violations));
+    }
+
+    @Test
+    void domainAndServerCannotDependOnPresentation() {
+        assertForbidden("model.game.GameState", "javax.swing.JPanel");
+        assertForbidden("model.game.GameState", "view.MainFrame");
+        assertForbidden("model.game.GameState", "controller.TurnController");
+        assertForbidden("server.game.Match", "client.network.TcpClient");
+        assertForbidden("server.game.Match", "controller.audio.AudioController");
+        assertForbidden("server.game.Match", "controller.session.LocalGameSession");
+        assertForbidden("server.game.Match", "java.awt.Image");
+        assertForbidden("controller.session.LocalGameSession", "util.GameSaveManager");
+    }
+
+    @Test
+    void protocolAndRemoteClientCannotCarryMutableDomainState() {
+        assertForbidden("protocol.message.StateUpdateBroadcast", "model.game.GameState");
+        assertForbidden("protocol.message.ActionRequest", "server.game.Match");
+        assertForbidden("protocol.message.ActionRequest", "client.network.TcpClient");
+        assertForbidden("protocol.message.StateUpdateBroadcast", "javax.swing.Icon");
+        assertForbidden("client.state.ClientState", "model.map.Hex");
+        assertForbidden("client.state.ClientState", "controller.session.LocalGameSession");
+        assertForbidden("client.network.TcpClient", "view.MainFrame");
+        assertForbidden("client.network.TcpClient", "javax.swing.SwingUtilities");
+        assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
+        assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
+        assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.DesktopApplication");
+    }
+
+    @Test
+    void socketDependenciesAreConfinedToNetworkAdapters() {
+        for (String type : List.of("java.net.Socket", "java.net.ServerSocket", "java.net.DatagramPacket",
+                "javax.net.ssl.SSLSocket", "java.nio.channels.SocketChannel")) {
+            assertForbidden("model.game.GameState", type);
+            assertForbidden("view.multiplayer.MatchPanel", type);
+            assertForbidden("client.controller.MatchController", type);
+            assertForbidden("server.game.MatchService", type);
+            assertAllowed("client.network.TcpClient", type);
+            assertAllowed("server.network.ClientConnection", type);
+        }
+        assertAllowed("audio.ClipBackgroundMusicService", "java.net.URL");
+        assertForbidden("audio.ClipBackgroundMusicService", "java.net.Socket");
+    }
+
+    @Test
+    void intendedDependencyDirectionsRemainAvailable() {
+        assertAllowed("server.game.Match", "model.game.GameState");
+        assertAllowed("server.game.Match", "controller.combat.CombatController");
+        assertAllowed("server.game.Match", "protocol.message.ActionRequest");
+        assertAllowed("client.controller.MatchController", "protocol.message.ActionRequest");
+        assertAllowed("view.multiplayer.MatchPanel", "client.controller.MatchController");
+        assertAllowed("view.multiplayer.MatchPanel", "javax.swing.JPanel");
+        assertAllowed("controller.session.LocalGameSession", "util.save.GameSaveService");
+        assertAllowed("view.settings.AudioSettingsDialog", "audio.AudioSettings");
+        assertForbidden("view.settings.AudioSettingsDialog", "audio.ClipBackgroundMusicService");
+        assertAllowed("protocol.json.MessageCodec", "com.google.gson.Gson");
+        assertForbidden("protocol.message.ActionRequest", "com.google.gson.Gson");
+        assertForbidden("unclassified.NetworkManager", "java.lang.Object");
+    }
+
+    @Test
+    void viewsDoNotConstructGameplayOrInfrastructureServices() throws Exception {
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "Architecture tests require a full JDK");
+        List<String> violations = new ArrayList<>();
+        Path views = CompiledDependencies.sourceRoot().resolve("view");
+        List<Path> sources = CompiledDependencies.sourceFiles().stream()
+                .filter(path -> path.startsWith(views)).toList();
+        Set<String> infrastructure = Set.of("GameInitializer", "EvaluationScenarioFactory", "LocalGameSession",
+                "LocalGameSessionFactory", "AutosaveSystem", "TurnEventBus", "GameSaveManager",
+                "ClipBackgroundMusicService", "PreferencesAudioSettingsStore");
+        assertFalse(sources.isEmpty());
+        try (var fileManager = compiler.getStandardFileManager(null, Locale.ROOT, StandardCharsets.UTF_8)) {
+            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, null,
+                    List.of("-proc:none"), null, fileManager.getJavaFileObjectsFromPaths(sources));
+            for (var unit : task.parse()) {
+                new TreeScanner<Void, Void>() {
+                    @Override
+                    public Void visitNewClass(NewClassTree node, Void unused) {
+                        String type = node.getIdentifier().toString().replaceAll("<.*>", "");
+                        String name = type.substring(type.lastIndexOf('.') + 1);
+                        if (name.endsWith("Controller") || infrastructure.contains(name)) {
+                            violations.add(unit.getSourceFile().getName() + " constructs " + type);
+                        }
+                        return super.visitNewClass(node, unused);
+                    }
+                }.scan(unit, null);
+            }
+        }
+        assertTrue(violations.isEmpty(), () -> String.join(System.lineSeparator(), violations));
+    }
+
+    private static void assertAllowed(String source, String target) {
+        var violation = PackageBoundaries.violation(new ClassDependency(source, target, "test"));
+        assertTrue(violation.isEmpty(), () -> violation.orElseThrow());
+    }
+
+    private static void assertForbidden(String source, String target) {
+        assertTrue(PackageBoundaries.violation(new ClassDependency(source, target, "test")).isPresent(),
+                () -> "The guard accepted " + source + " -> " + target);
+    }
+}
