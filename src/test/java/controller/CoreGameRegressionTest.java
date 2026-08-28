@@ -81,7 +81,7 @@ class CoreGameRegressionTest {
         assertInstanceOf(Farm.class, hex.getBuilding());
         assertEquals(10, treasury.getAmount(ResourceType.WOOD));
         assertEquals(2, builder.getCharges());
-        assertEquals(1, builder.getActionPoints());
+        assertEquals(builder.getMaxActionPoints() - 1, builder.getActionPoints());
         assertEquals(ownerId, hex.getBuilding().getOwnerId());
     }
 
@@ -211,7 +211,7 @@ class CoreGameRegressionTest {
         assertEquals(1, townHall.getTreasury().getAmount(ResourceType.FOOD));
         assertEquals(1, townHall.getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(0, foreignFarm.getLastTurnYield());
-        assertEquals(1, foreignWorker.getActionPoints());
+        assertEquals(foreignWorker.getMaxActionPoints() - 1, foreignWorker.getActionPoints());
         assertEquals(List.of(), state.getPlayerUnits());
         assertEquals(List.of(foreignWorker), state.getUnitsOwnedBy(foreignOwnerId));
     }
@@ -229,7 +229,7 @@ class CoreGameRegressionTest {
         Builder builder = new Builder(ownerId, first);
 
         assertTrue(new MovementController(map).moveUnit(builder, last));
-        assertEquals(0, builder.getActionPoints());
+        assertEquals(builder.getMaxActionPoints() - 2, builder.getActionPoints());
         assertTrue(first.getUnits().isEmpty());
         assertTrue(last.containsUnit(builder));
     }
@@ -560,7 +560,7 @@ class CoreGameRegressionTest {
 
         assertEquals(3, map.getMovementCost(plains, forest));
         assertTrue(new MovementController(map).moveUnit(explorer, forest));
-        assertEquals(1, explorer.getActionPoints());
+        assertEquals(explorer.getMaxActionPoints() - 3, explorer.getActionPoints());
 
         Road plainsRoad = new Road(ownerId);
         Road forestRoad = new Road(ownerId);

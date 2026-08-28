@@ -72,7 +72,7 @@ public final class GameInitializer {
     }
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
-        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
+        List<Hex> avHexes = HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid());
         avHexes.removeIf(hex -> hex == centerHex || !hex.getTerrainType().isBuildableLand());
         Unit[] unitsToSpawn = {
                 new Builder(playerId, null),
@@ -89,6 +89,9 @@ public final class GameInitializer {
                 units.add(u);
                 idx++;
             }
+        }
+        if (units.size() != unitsToSpawn.length) {
+            throw new IllegalStateException("Starting territory cannot accommodate the five starting units");
         }
         return units;
     }

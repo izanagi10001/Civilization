@@ -7,6 +7,7 @@ import java.io.Serial;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public abstract class AbstractProductionCommand implements ProductionCommand {
     @Serial
@@ -40,7 +41,12 @@ public abstract class AbstractProductionCommand implements ProductionCommand {
         Optional<String> commandFailure = validateCommand(state);
         if (commandFailure.isPresent()) return commandFailure;
         if (!state.getPlayerTownHall().getTreasury().canAfford(cost)) {
-            return Optional.of("Not enough resources");
+            String missing = cost.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                    .filter(entry -> state.getPlayerTownHall().getTreasury().getAmount(entry.getKey()) < entry.getValue())
+                    .map(entry -> entry.getKey() + " "
+                            + state.getPlayerTownHall().getTreasury().getAmount(entry.getKey()) + "/" + entry.getValue())
+                    .collect(Collectors.joining(", "));
+            return Optional.of("Not enough resources: " + missing);
         }
         return Optional.empty();
     }

@@ -56,7 +56,10 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
         Unit unit = unitType.create(state.getPlayerId(), null);
         Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap(), unit);
         if (spawnHex == null || !unit.placeAt(spawnHex)) return false;
-        if (state.addUnit(unit)) return true;
+        if (state.addUnit(unit)) {
+            HexUtils.revealFogOfWar(spawnHex, unit.getVisionRadius(), state.getGameMap().getGrid());
+            return true;
+        }
         unit.consume();
         return false;
     }

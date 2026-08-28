@@ -176,7 +176,7 @@ public final class BaselineRegressionHarness {
         require(hex.getBuilding() instanceof Farm);
         require(treasury.getAmount(ResourceType.WOOD) == 10);
         require(builder.getCharges() == 2);
-        require(builder.getActionPoints() == 1);
+        require(builder.getActionPoints() == builder.getMaxActionPoints() - 1);
         require(hex.getBuilding().isOwnedBy(ownerId));
     }
 
@@ -302,7 +302,7 @@ public final class BaselineRegressionHarness {
         require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 1);
         require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 1);
         require(foreignFarm.getLastTurnYield() == 0);
-        require(foreignWorker.getActionPoints() == 1);
+        require(foreignWorker.getActionPoints() == foreignWorker.getMaxActionPoints() - 1);
         require(state.getPlayerUnits().isEmpty());
         require(state.getUnitsOwnedBy(foreignOwnerId).equals(List.of(foreignWorker)));
     }
@@ -319,7 +319,7 @@ public final class BaselineRegressionHarness {
         Builder builder = new Builder(ownerId, first);
 
         require(new MovementController(map).moveUnit(builder, last));
-        require(builder.getActionPoints() == 0);
+        require(builder.getActionPoints() == builder.getMaxActionPoints() - 2);
         require(first.getUnits().isEmpty());
         require(last.containsUnit(builder));
     }
@@ -626,7 +626,7 @@ public final class BaselineRegressionHarness {
 
         require(map.getMovementCost(plains, forest) == 3);
         require(new MovementController(map).moveUnit(explorer, forest));
-        require(explorer.getActionPoints() == 1);
+        require(explorer.getActionPoints() == explorer.getMaxActionPoints() - 3);
 
         Road plainsRoad = new Road(ownerId);
         Road forestRoad = new Road(ownerId);

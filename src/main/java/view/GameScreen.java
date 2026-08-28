@@ -94,11 +94,11 @@ public final class GameScreen extends JLayeredPane {
         hudPanel = new HUDPanel(state, session.turns(), mainFrame,
                 this::handleTurnEnd, this::showKnownTribes, this::showEventHistory,
                 this::showProductionMenu, this::getSaveAvailability);
-        hudPanel.setBounds(0, 0, screenSize.width, 110);
+        hudPanel.setBounds(0, 0, screenSize.width, HUDPanel.HEIGHT);
         sideMenu = new SlidingMenuPanel(session, screenSize.width, screenSize.height, 330,
                 hudPanel::refreshHUD);
         unitPanel = new UnitActionPanel(session);
-        int actionPanelHeight = Math.min(520, Math.max(300, screenSize.height - 160));
+        int actionPanelHeight = Math.min(520, Math.max(180, screenSize.height - HUDPanel.HEIGHT - 35));
         unitPanel.setBounds(screenSize.width - 270, screenSize.height - actionPanelHeight - 20,
                 250, actionPanelHeight);
 
@@ -256,7 +256,8 @@ public final class GameScreen extends JLayeredPane {
         }
         if (state.getFoodSecurityState().isStarving()) {
             mapPanel.showStatusMessage("STARVATION: Food upkeep was short by "
-                    + state.getFoodSecurityState().getFoodDeficit() + " · Unit AP is halved.", true);
+                    + state.getFoodSecurityState().getFoodDeficit()
+                    + " · Staff a Farm, then END TURN. Click Food help in the HUD.", true);
         }
     }
 

@@ -22,9 +22,11 @@ public final class BuildingEconomySystem implements TurnEventListener {
     public void onTurnEvent(TurnContext context) {
         Treasury treasury = context.state().getPlayerTownHall().getTreasury();
         TechnologyManager technologies = context.state().getPlayerTownHall().getTechnologyManager();
+        processBuilding(context.state().getPlayerTownHall(), treasury, technologies,
+                context.state(), context.endingTurn());
         for (Hex hex : context.state().getGameMap().getAllHexes()) {
             Building building = hex == null ? null : hex.getBuilding();
-            if (context.state().isPlayerOwned(building)) {
+            if (context.state().isPlayerOwned(building) && building != context.state().getPlayerTownHall()) {
                 processBuilding(building, treasury, technologies, context.state(), context.endingTurn());
             }
         }
@@ -58,6 +60,7 @@ public final class BuildingEconomySystem implements TurnEventListener {
     }
 
     private int applySeasonModifier(Building building, int produced, Season season) {
+        if (produced <= 0) return 0;
         if (season == Season.SPRING && (building instanceof Farm || building instanceof Stable)) {
             return produced + 1;
         }

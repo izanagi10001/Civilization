@@ -43,7 +43,7 @@ public final class SlidingMenuPanel extends JPanel {
         closedX = screenWidth - 35;
         setLayout(new BorderLayout());
         setOpaque(false);
-        setBounds(closedX, 85, menuWidth, screenHeight - 160);
+        setBounds(closedX, HUDPanel.HEIGHT + 5, menuWidth, Math.max(180, screenHeight - HUDPanel.HEIGHT - 25));
 
         JPanel toggle = new JPanel(new GridBagLayout());
         toggle.setPreferredSize(new Dimension(35, 10));
@@ -83,6 +83,8 @@ public final class SlidingMenuPanel extends JPanel {
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
         scrollPane.setBorder(null);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(24);
+        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         content.add(scrollPane, BorderLayout.CENTER);
         add(toggle, BorderLayout.WEST);
         add(content, BorderLayout.CENTER);
@@ -108,7 +110,19 @@ public final class SlidingMenuPanel extends JPanel {
         listPanel.add(createInfoRow(commandHeading(command.getType()), color));
         listPanel.add(createInfoRow(command.getName(), Color.WHITE));
         listPanel.add(createInfoRow(
-                command.getTurnsRemaining() + " / " + command.getTotalTurns() + " Turns", Color.LIGHT_GRAY));
+                command.getTurnsRemaining() + " Turns remaining", Color.LIGHT_GRAY));
+        JProgressBar progress = new JProgressBar(0, command.getTotalTurns());
+        progress.setValue(command.getTotalTurns() - command.getTurnsRemaining());
+        progress.setStringPainted(true);
+        progress.setString(progress.getValue() + " / " + command.getTotalTurns() + " Turns completed");
+        progress.setMaximumSize(new Dimension(250, 24));
+        listPanel.add(progress);
+        String instruction = !state.getPlayerTownHall().isOperationalAt(state.getCurrentTurn())
+                ? "Paused: Town Hall is inactive or temporarily disabled."
+                : command.getTurnsRemaining() == 0
+                ? "Ready, but waiting for unit capacity or a free land hex near Town Hall."
+                : "Press END TURN to advance production. Only one order runs at a time.";
+        listPanel.add(createDetailRow(instruction, new Color(235, 205, 130)));
         listPanel.add(Box.createVerticalStrut(15));
         listPanel.add(createRow("Cancel (No Refund)", ProductionAvailability.allowed(), this::confirmCancellation));
     }
@@ -163,6 +177,12 @@ public final class SlidingMenuPanel extends JPanel {
                     + " Turns, spawns near Town Hall, claims its hex plus eligible neighbors, then is consumed.");
         }
         listPanel.add(row);
+        if (!availability.available()) {
+            listPanel.add(createDetailRow(availability.reason(), new Color(245, 160, 145)));
+        } else if (type == UnitType.BORDER_EXPANDER) {
+            listPanel.add(createDetailRow("Train for 5 Turns, move outside your border, then Expand Borders.",
+                    new Color(190, 215, 225)));
+        }
         listPanel.add(Box.createVerticalStrut(5));
     }
 
@@ -206,6 +226,21 @@ public final class SlidingMenuPanel extends JPanel {
         return label;
     }
 
+    private Component createDetailRow(String text, Color color) {
+        JTextArea detail = new JTextArea(text);
+        detail.setEditable(false);
+        detail.setFocusable(false);
+        detail.setOpaque(false);
+        detail.setLineWrap(true);
+        detail.setWrapStyleWord(true);
+        detail.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        detail.setForeground(color);
+        detail.setAlignmentX(Component.CENTER_ALIGNMENT);
+        detail.setMaximumSize(new Dimension(250, 50));
+        detail.setPreferredSize(new Dimension(250, 42));
+        return detail;
+    }
+
     private Component createRow(String text, ProductionAvailability availability, Runnable action) {
         CustomButton button = new CustomButton(text, AssetManager.getAsset("PROD_BTN_BG"), 250, 48);
         button.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -235,5 +270,11 @@ public final class SlidingMenuPanel extends JPanel {
             if (getParent() != null) getParent().repaint();
         });
         slideTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        if (slideTimer != null) slideTimer.stop();
+        super.removeNotify();
     }
 }

@@ -80,7 +80,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
     }
 
     public void resetActionPoints() {
-        actionPoints = maxActionPoints;
+        actionPoints = getMaxActionPoints();
     }
 
     public void consume() {

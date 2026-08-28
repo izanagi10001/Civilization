@@ -142,7 +142,7 @@ public class GameMapPanel extends JPanel {
             Shape clip = g2d.getClip(); g2d.clip(poly);
             Color bC = switch (hex.getTerrainType().name()) { case "MOUNTAIN" -> new Color(110, 115, 120); case "MOUNTAIN_RANGE" -> new Color(65, 70, 78); case "FOREST" -> new Color(30, 65, 30); case "GRASSLAND" -> new Color(55, 120, 50); case "COAST" -> new Color(210, 185, 105); case "SEA" -> new Color(30, 105, 165); default -> new Color(155, 140, 75); };
             g2d.setColor(bC); g2d.fillPolygon(poly);
-            BufferedImage tileImage = AssetManager.getAsset(hex.getTerrainType().name()); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
+            BufferedImage tileImage = AssetManager.getTerrainAsset(hex); if (tileImage != null) g2d.drawImage(tileImage, cx - (rW/2), cy - (rH/2), rW, rH, null);
             if (hex.isInsideBorder()) { g2d.setColor(new Color(15, 210, 250, 45)); g2d.fillPolygon(poly); } g2d.setClip(clip);
             g2d.setColor(new Color(30, 25, 20, 160)); g2d.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2d.drawPolygon(poly);

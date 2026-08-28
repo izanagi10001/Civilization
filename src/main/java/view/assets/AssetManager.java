@@ -1,5 +1,9 @@
 package view.assets;
 
+import model.map.Hex;
+import model.map.TerrainType;
+import model.resources.ResourceType;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -34,6 +38,14 @@ public class AssetManager {
         return assets.get(key);
     }
 
+    public static BufferedImage getTerrainAsset(Hex hex) {
+        if (hex.getTerrainType() == TerrainType.MOUNTAIN && hex.getResourceType() == ResourceType.IRON) {
+            BufferedImage ironMountain = getAsset("MOUNTAIN_IRON");
+            if (ironMountain != null) return ironMountain;
+        }
+        return getAsset(hex.getTerrainType().name());
+    }
+
     public static void loadMenuAssets() {
         loadAsset("MENU_BG", "menu_background.png");
         loadAsset("BUTTON_BG", "button_bg.png");
@@ -43,6 +55,8 @@ public class AssetManager {
         loadAsset("FOREST", "Forest.png");
         loadAsset("PLAINS", "Plain.png");
         loadAsset("MOUNTAIN", "mountain.png");
+        loadAsset("MOUNTAIN_IRON", "Mountain1.png");
+        assets.put("MOUNTAIN_RANGE", getAsset("MOUNTAIN"));
         loadAsset("GRASSLAND", "grassland.png");
 
         loadAsset("FARM", "farm.png");

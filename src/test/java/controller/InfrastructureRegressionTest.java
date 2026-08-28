@@ -90,7 +90,7 @@ class InfrastructureRegressionTest {
                 fixture.townHall().getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(initialStone - InfrastructureType.ROAD.getCost().get(ResourceType.STONE),
                 fixture.townHall().getTreasury().getAmount(ResourceType.STONE));
-        assertEquals(1, roadBuilder.getActionPoints());
+        assertEquals(roadBuilder.getMaxActionPoints() - 1, roadBuilder.getActionPoints());
         assertEquals(2, roadBuilder.getCharges());
 
         Builder wallBuilder = new Builder(fixture.ownerId(), fixture.wallOrigin());
@@ -123,7 +123,7 @@ class InfrastructureRegressionTest {
         assertFalse(worker.isWorking());
         assertEquals(woodBefore, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(stoneBefore, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.STONE));
-        assertEquals(1, builder.getActionPoints());
+        assertEquals(builder.getMaxActionPoints() - 1, builder.getActionPoints());
     }
 
     @Test

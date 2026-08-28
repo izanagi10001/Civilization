@@ -70,8 +70,14 @@ public final class UnitActionPanel extends JPanel {
         JLabel movementHint = new JLabel("Click or drag to a highlighted hex");
         movementHint.setFont(new Font("SansSerif", Font.PLAIN, 11));
         movementHint.setForeground(new Color(175, 210, 235));
-        movementHint.setToolTipText("Forest costs 2 AP. Rivers and seasonal penalties can increase that cost.");
+        movementHint.setToolTipText("Forest: 2 AP; Mountain: 4 AP; river: +1; Winter: +1. Mountain Range is impassable.");
         addActionComponent(movementHint);
+        if (state.getFoodSecurityState().isStarving()) {
+            JLabel shortage = new JLabel("Starvation: movement AP halved");
+            shortage.setForeground(new Color(255, 145, 110));
+            shortage.setToolTipText("Staff a Farm with Workers and pay full Food upkeep at END TURN to recover.");
+            addActionComponent(shortage);
+        }
         if (selectedUnit instanceof MilitaryUnit militaryUnit) {
             addMilitaryActions(militaryUnit, actionCallback);
         }

@@ -52,6 +52,8 @@ public final class MapGenerator {
         map[centerRow][centerCol].setResourceType(null);
         map[centerRow][centerCol].setResourceCapacity(0);
 
+        new StartingAreaResources().ensureAvailable(map, map[centerRow][centerCol]);
+
         return map;
     }
 

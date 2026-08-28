@@ -62,13 +62,14 @@ class PhaseOneRulesRegressionTest {
         assertTrue(availability.available());
         assertEquals(2, availability.actionPointCost());
         assertTrue(fixture.controller().moveUnit(fixture.builder(), fixture.forest()));
-        assertEquals(0, fixture.builder().getActionPoints());
+        assertEquals(fixture.builder().getMaxActionPoints() - 2, fixture.builder().getActionPoints());
         assertEquals(fixture.forest(), fixture.builder().getCurrentHex());
     }
 
     @Test
     void builderReceivesExactExplanationWhenRiverMakesForestTooExpensive() {
         MovementFixture fixture = movementFixture(true);
+        fixture.builder().decreaseActionPoints(fixture.builder().getMaxActionPoints() - 2);
 
         MovementAvailability availability = fixture.controller()
                 .getMovementAvailability(fixture.builder(), fixture.forest());
@@ -87,8 +88,8 @@ class PhaseOneRulesRegressionTest {
 
         assertTrue(state.getFoodSecurityState().isStarving());
         assertEquals(1, state.getFoodSecurityState().getFoodDeficit());
-        assertEquals(2, state.getPlayerUnits().get(0).getActionPoints());
-        assertEquals(2, state.getPlayerUnits().get(1).getActionPoints());
+        assertEquals(state.getPlayerUnits().get(0).getMaxActionPoints() / 2, state.getPlayerUnits().get(0).getActionPoints());
+        assertEquals(state.getPlayerUnits().get(1).getMaxActionPoints() / 2, state.getPlayerUnits().get(1).getActionPoints());
         assertEquals(0, state.getResourceFlowReport().getNetChange(ResourceType.FOOD));
         assertEquals(1, state.getResourceFlowReport().getNetChange(ResourceType.WOOD));
         assertTrue(state.getNotificationCenter().getNotifications().stream()
@@ -106,8 +107,8 @@ class PhaseOneRulesRegressionTest {
 
         assertFalse(state.getFoodSecurityState().isStarving());
         assertEquals(0, state.getFoodSecurityState().getFoodDeficit());
-        assertEquals(4, state.getPlayerUnits().get(0).getActionPoints());
-        assertEquals(4, state.getPlayerUnits().get(1).getActionPoints());
+        assertEquals(state.getPlayerUnits().get(0).getMaxActionPoints(), state.getPlayerUnits().get(0).getActionPoints());
+        assertEquals(state.getPlayerUnits().get(1).getMaxActionPoints(), state.getPlayerUnits().get(1).getActionPoints());
         long transitions = state.getNotificationCenter().getNotifications().stream()
                 .filter(notification -> notification.type() == NotificationType.RESOURCE_CRISIS)
                 .count();

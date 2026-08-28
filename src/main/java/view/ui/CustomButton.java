@@ -10,12 +10,11 @@ import java.awt.image.BufferedImage;
 public class CustomButton extends JButton {
 
     private final BufferedImage normalImage;
-    private final String text;
     private float scale = 1.0f;
     private Timer animTimer;
 
     public CustomButton(String text, BufferedImage image, int targetWidth, int targetHeight) {
-        this.text = text;
+        super(text);
         this.normalImage = image;
         setContentAreaFilled(false);
         setBorderPainted(false);
@@ -92,7 +91,8 @@ public class CustomButton extends JButton {
             g2d.fillRoundRect(2, 2, getWidth() - 4, getHeight() - 4, 14, 14);
         }
 
-        if (!text.isEmpty()) {
+        String text = getText();
+        if (text != null && !text.isEmpty()) {
             int fontSize = (int) (getHeight() * 0.35);
             Font font = new Font("Serif", Font.BOLD, fontSize);
             g2d.setFont(font);
@@ -114,5 +114,11 @@ public class CustomButton extends JButton {
             g2d.drawString(text, textX, textY);
         }
         g2d.dispose();
+    }
+
+    @Override
+    public void removeNotify() {
+        if (animTimer != null) animTimer.stop();
+        super.removeNotify();
     }
 }
