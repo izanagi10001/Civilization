@@ -5,6 +5,8 @@ import model.map.Hex;
 import model.map.TerrainType;
 import model.resources.ResourceType;
 import view.assets.AssetManager;
+import view.map.improvement.ImprovementArt;
+import view.map.improvement.ImprovementPainter;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -16,6 +18,7 @@ import java.awt.image.BufferedImage;
 
 public final class HexTileRenderer {
     public void paint(Graphics2D graphics, Hex hex, Polygon polygon, int centerX, int centerY) {
+        ImprovementPainter improvement = ImprovementArt.forBuilding(hex.getBuilding());
         Graphics2D tile = (Graphics2D) graphics.create();
         try {
             tile.clip(polygon);
@@ -33,6 +36,17 @@ public final class HexTileRenderer {
             if (hex.getBuilding() instanceof LumberMill) {
                 tile.setColor(new Color(133, 76, 34, 190));
                 tile.fillPolygon(polygon);
+            }
+            if (improvement != null) {
+                tile.setColor(improvement.groundTint());
+                tile.fillPolygon(polygon);
+                Graphics2D ground = (Graphics2D) tile.create();
+                try {
+                    ground.translate(centerX, centerY);
+                    improvement.paintGround(ground, hex.getResourceCapacity() <= 0);
+                } finally {
+                    ground.dispose();
+                }
             }
             if (hex.getTerrainType().isImpassable()) {
                 tile.setColor(new Color(28, 30, 42, 115));
@@ -56,7 +70,10 @@ public final class HexTileRenderer {
                 badge(graphics, resource.name() + (hex.getResourceCapacity() <= 0 ? " EMPTY" : ""),
                         centerX, centerY - 55, new Color(245, 230, 160));
                 BufferedImage icon = AssetManager.getAsset("ICON_" + resource.name());
-                if (icon != null) graphics.drawImage(icon, centerX - 10, centerY - 35, 20, 20, null);
+                if (icon != null) {
+                    int iconY = centerY - (improvement == null ? 35 : 77);
+                    graphics.drawImage(icon, centerX - 10, iconY, 20, 20, null);
+                }
             }
             if (hex.getTerrainType() == TerrainType.MOUNTAIN && hex.getBuilding() == null) {
                 badge(graphics, "MINEABLE · " + TerrainType.MOUNTAIN.getMovementCost() + " AP",

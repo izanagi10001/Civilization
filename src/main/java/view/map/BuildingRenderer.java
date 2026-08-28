@@ -1,39 +1,50 @@
 package view.map;
 
 import model.buildings.Building;
-import model.buildings.IronMine;
 import model.buildings.LumberMill;
-import model.buildings.StoneMine;
 import model.buildings.TownHall;
 import view.assets.AssetManager;
+import view.map.improvement.ImprovementArt;
+import view.map.improvement.ImprovementPainter;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
 
 public final class BuildingRenderer {
     public void paint(Graphics2D graphics, Building building, int centerX, int centerY) {
+        if (building == null || !building.isActive()) return;
+        ImprovementPainter improvement = ImprovementArt.forBuilding(building);
         BufferedImage image = AssetManager.getAsset(building.getClass().getSimpleName().toUpperCase(Locale.ROOT));
         Graphics2D drawing = (Graphics2D) graphics.create();
         try {
-            if (image != null) {
+            drawing.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            if (improvement != null) {
+                Graphics2D structure = (Graphics2D) drawing.create();
+                try {
+                    structure.translate(centerX, centerY);
+                    boolean exhausted = building.getCurrentHex() != null
+                            && building.getCurrentHex().getResourceCapacity() <= 0;
+                    improvement.paintStructure(structure, exhausted);
+                } finally {
+                    structure.dispose();
+                }
+            } else if (image != null) {
                 int width = building instanceof TownHall ? 100 : 80;
                 int height = building instanceof TownHall ? 100 : 60;
                 drawing.drawImage(image, centerX - width / 2, centerY - height / 2, width, height, null);
             } else if (building instanceof LumberMill) {
                 paintLumberMill(drawing, centerX, centerY);
-            } else if (building instanceof StoneMine || building instanceof IronMine) {
-                paintMine(drawing, centerX, centerY, building instanceof IronMine);
             } else {
                 paintWorkshop(drawing, centerX, centerY, new Color(160, 120, 75));
             }
             if (!(building instanceof TownHall)) {
-                String name = building instanceof LumberMill ? "LUMBER MILL"
-                        : building instanceof StoneMine ? "STONE MINE"
-                        : building instanceof IronMine ? "IRON MINE"
+                String name = improvement != null ? improvement.label()
+                        : building instanceof LumberMill ? "LUMBER MILL"
                         : building.getClass().getSimpleName();
                 HexTileRenderer.badge(drawing, name, centerX, centerY + 48, new Color(255, 232, 180));
             }
@@ -59,24 +70,6 @@ public final class BuildingRenderer {
         graphics.setColor(new Color(61, 70, 66));
         graphics.drawOval(x + 15, y - 11, 21, 21);
         graphics.drawLine(x + 25, y - 9, x + 25, y + 8);
-    }
-
-    private void paintMine(Graphics2D graphics, int x, int y, boolean iron) {
-        graphics.setColor(new Color(63, 55, 48));
-        graphics.fillRoundRect(x - 24, y - 18, 48, 49, 28, 28);
-        graphics.setColor(new Color(15, 18, 22));
-        graphics.fillRect(x - 17, y - 9, 34, 39);
-        graphics.setColor(new Color(149, 100, 57));
-        graphics.fillRect(x - 25, y - 21, 8, 53);
-        graphics.fillRect(x + 17, y - 21, 8, 53);
-        graphics.fillRect(x - 29, y - 24, 58, 9);
-        graphics.setStroke(new BasicStroke(3f));
-        graphics.setColor(new Color(180, 180, 171));
-        graphics.drawLine(x - 9, y + 15, x - 19, y + 41);
-        graphics.drawLine(x + 9, y + 15, x + 19, y + 41);
-        graphics.setColor(iron ? new Color(152, 86, 62) : new Color(168, 179, 188));
-        graphics.fillPolygon(new Polygon(new int[]{x + 22, x + 43, x + 38, x + 19},
-                new int[]{y + 7, y + 17, y + 32, y + 29}, 4));
     }
 
     private void paintWorkshop(Graphics2D graphics, int x, int y, Color wallColor) {
