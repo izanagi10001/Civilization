@@ -7,6 +7,7 @@ import model.technology.TechnologyType;
 import java.io.Serial;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public final class ResearchTechnologyCommand extends AbstractProductionCommand {
     @Serial
@@ -33,7 +34,10 @@ public final class ResearchTechnologyCommand extends AbstractProductionCommand {
             return Optional.of(technologyType.getRequiredTownHallLevel().getDisplayName() + " is required");
         }
         if (!manager.hasPrerequisitesFor(technologyType)) {
-            return Optional.of("Required technologies are missing");
+            String missing = technologyType.getPrerequisites().stream()
+                    .filter(type -> !manager.isUnlocked(type)).map(TechnologyType::getDisplayName)
+                    .collect(Collectors.joining(", "));
+            return Optional.of("Research first: " + missing);
         }
         return Optional.empty();
     }

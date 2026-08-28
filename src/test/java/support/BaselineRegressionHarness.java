@@ -106,7 +106,7 @@ public final class BaselineRegressionHarness {
         mapCreatesOneSymmetricEdgeForEachAdjacentPair();
         riverAndRoadConnectionChangeMovementCost();
         wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed();
-        militaryStacksEnforceKindAndTotalLimits();
+        militaryStacksEnforceAssignmentPerKindLimits();
         combatSortsDiceAndAppliesPriorityDamageImmediately();
         rangedCombatUsesOnlyArchersAtDistanceTwo();
         protectingWallAddsCappedDefenseDiceBonus();
@@ -654,7 +654,7 @@ public final class BaselineRegressionHarness {
         require(edge.getWall().isEmpty());
     }
 
-    private static void militaryStacksEnforceKindAndTotalLimits() {
+    private static void militaryStacksEnforceAssignmentPerKindLimits() {
         OwnerId ownerId = OwnerId.create();
         Hex hex = hex(0, 0, TerrainType.PLAINS, null);
 
@@ -662,8 +662,13 @@ public final class BaselineRegressionHarness {
         require(new Swordsman(ownerId, hex).getCurrentHex() == hex);
         require(new Archer(ownerId, hex).getCurrentHex() == hex);
         requireThrows(() -> new Swordsman(ownerId, hex));
+        require(new Archer(ownerId, hex).getCurrentHex() == hex);
+        require(new Cavalry(ownerId, hex).getCurrentHex() == hex);
+        require(new Catapult(ownerId, hex).getCurrentHex() == hex);
+        requireThrows(() -> new Archer(ownerId, hex));
         requireThrows(() -> new Cavalry(ownerId, hex));
-        require(hex.getUnitCount() == 3);
+        requireThrows(() -> new Catapult(ownerId, hex));
+        require(hex.getUnitCount() == 6);
     }
 
     private static void combatSortsDiceAndAppliesPriorityDamageImmediately() {
@@ -723,7 +728,8 @@ public final class BaselineRegressionHarness {
         require(result.attackerRolls().get(0).unitKind() == MilitaryUnitKind.ARCHER);
         require(archer.getActionPoints() == 1);
         require(swordsman.getActionPoints() == 2);
-        require(defender.getHitPoints() == 1);
+        require(defender.getHitPoints() == 50);
+        require(defender.getRemainingCombatHits() == 1);
     }
 
     private static void protectingWallAddsCappedDefenseDiceBonus() {
@@ -882,8 +888,9 @@ public final class BaselineRegressionHarness {
             GameState loaded = saveManager.load().orElseThrow();
             Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
 
-            require(loadedCavalry.getHitPoints() == 1);
-            require(loadedCavalry.getMaxHitPoints() == 2);
+            require(loadedCavalry.getHitPoints() == 99);
+            require(loadedCavalry.getRemainingCombatHits() == 2);
+            require(loadedCavalry.getMaxHitPoints() == 100);
             require(loadedCavalry.getActionPoints() == 2);
             require(loadedCavalry.getCurrentHex() == loaded.getGameMap().getHex(0, 1));
             require(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));

@@ -78,6 +78,7 @@ public final class SlidingMenuPanel extends JPanel {
 
         listPanel = new JPanel();
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
+        listPanel.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
         listPanel.setOpaque(false);
         JScrollPane scrollPane = new JScrollPane(listPanel);
         scrollPane.setOpaque(false);
@@ -187,11 +188,18 @@ public final class SlidingMenuPanel extends JPanel {
     }
 
     private void addTechnologyOption(TechnologyType type) {
-        String label = type.getDisplayName() + optionDetails(type.getRequiredTurns(), type.getCost());
-        listPanel.add(createRow(label, productionController.getTechnologyAvailability(type), () -> {
+        ProductionAvailability availability = productionController.getTechnologyAvailability(type);
+        listPanel.add(createRow(type.getDisplayName(), availability, () -> {
             if (productionController.queueTechnology(type)) onChange.run();
         }));
-        listPanel.add(Box.createVerticalStrut(5));
+        listPanel.add(createDetailRow("Cost: " + formatCost(type.getCost()) + " | "
+                + type.getRequiredTurns() + " Turns", new Color(235, 205, 130)));
+        listPanel.add(createDetailRow(TechnologyHelpText.requirements(type), new Color(190, 215, 225)));
+        listPanel.add(createDetailRow(TechnologyHelpText.effect(type), new Color(190, 215, 225)));
+        if (!availability.available()) {
+            listPanel.add(createDetailRow(availability.reason(), new Color(245, 160, 145)));
+        }
+        listPanel.add(Box.createVerticalStrut(10));
     }
 
     private String optionDetails(int turns, Map<ResourceType, Integer> cost) {
@@ -236,8 +244,12 @@ public final class SlidingMenuPanel extends JPanel {
         detail.setFont(new Font("SansSerif", Font.PLAIN, 12));
         detail.setForeground(color);
         detail.setAlignmentX(Component.CENTER_ALIGNMENT);
-        detail.setMaximumSize(new Dimension(250, 50));
-        detail.setPreferredSize(new Dimension(250, 42));
+        detail.setSize(250, Short.MAX_VALUE);
+        int height = Math.max(28, detail.getPreferredSize().height);
+        Dimension size = new Dimension(250, height);
+        detail.setMinimumSize(size);
+        detail.setPreferredSize(size);
+        detail.setMaximumSize(size);
         return detail;
     }
 

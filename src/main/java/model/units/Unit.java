@@ -25,7 +25,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
     protected Hex currentHex;
     protected boolean isAlive;
     protected final int visionRadius;
-    private final int maxHitPoints;
+    private int maxHitPoints;
     private int hitPoints;
 
     protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
@@ -53,6 +53,10 @@ public abstract class Unit implements OwnedEntity, Serializable {
     }
 
     public boolean move(Hex target, int actionPointCost, Hex[][] map) {
+        return move(target, actionPointCost, map, true);
+    }
+
+    public boolean move(Hex target, int actionPointCost, Hex[][] map, boolean revealTerrain) {
         if (!canMoveTo(target, actionPointCost) || map == null) return false;
         Hex origin = currentHex;
         if (!origin.removeUnit(this)) return false;
@@ -62,7 +66,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
         }
         currentHex = target;
         decreaseActionPoints(actionPointCost);
-        HexUtils.revealFogOfWar(currentHex, visionRadius, map);
+        if (revealTerrain) HexUtils.revealFogOfWar(currentHex, visionRadius, map);
         return true;
     }
 
@@ -121,6 +125,14 @@ public abstract class Unit implements OwnedEntity, Serializable {
     public int getVisionRadius() { return visionRadius; }
     public int getHitPoints() { return hitPoints; }
     public int getMaxHitPoints() { return maxHitPoints; }
+
+    protected final void restoreHealthScale(int restoredMaximum) {
+        if (restoredMaximum <= 0) throw new IllegalArgumentException("restoredMaximum");
+        if (maxHitPoints == restoredMaximum) return;
+        hitPoints = isAlive ? (int) Math.min(restoredMaximum,
+                ((long) hitPoints * restoredMaximum + maxHitPoints - 1) / Math.max(1, maxHitPoints)) : 0;
+        maxHitPoints = restoredMaximum;
+    }
 
     @Serial
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {

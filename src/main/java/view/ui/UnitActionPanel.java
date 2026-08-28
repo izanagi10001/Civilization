@@ -37,7 +37,7 @@ public final class UnitActionPanel extends JPanel {
         background = AssetManager.getAsset("UNIT_PANEL_BG");
         setLayout(new BorderLayout());
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(24, 18, 18, 18));
+        setBorder(BorderFactory.createEmptyBorder(42, 18, 18, 18));
         buttonContainer = new JPanel();
         buttonContainer.setLayout(new BoxLayout(buttonContainer, BoxLayout.Y_AXIS));
         buttonContainer.setOpaque(false);
@@ -112,6 +112,7 @@ public final class UnitActionPanel extends JPanel {
         healthBar.setValue(unit.getHitPoints());
         healthBar.setString("HP " + unit.getHitPoints() + " / " + unit.getMaxHitPoints());
         healthBar.setStringPainted(true);
+        healthBar.setToolTipText("HP measures wounds from wildlife and disasters; dice battles use combat hits.");
         healthBar.setForeground(healthColor(unit));
         healthBar.setMaximumSize(new Dimension(165, 20));
         addActionComponent(healthBar);
@@ -122,6 +123,13 @@ public final class UnitActionPanel extends JPanel {
         actionPoints.setForeground(unit.getActionPoints() == 0
                 ? new Color(245, 110, 95) : Color.WHITE);
         addActionComponent(actionPoints);
+        if (unit instanceof MilitaryUnit military) {
+            JLabel combatHits = new JLabel("Battle hits: " + military.getRemainingCombatHits()
+                    + " / " + military.getKind().getCombatHitCapacity());
+            combatHits.setForeground(Color.WHITE);
+            combatHits.setToolTipText("Losing this many dice comparisons defeats the unit. Each lost comparison deals one full battle hit.");
+            addActionComponent(combatHits);
+        }
     }
 
     private Color healthColor(Unit unit) {
@@ -149,6 +157,7 @@ public final class UnitActionPanel extends JPanel {
             titleRow.add(selectionButton(">", () -> selectionCallback.accept(
                     units.get((selectedIndex + 1) % units.size()))));
         }
+        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
         addActionComponent(titleRow);
     }
 

@@ -10,6 +10,6 @@ public final class Swordsman extends MilitaryUnit {
     private static final long serialVersionUID = 1L;
 
     public Swordsman(OwnerId ownerId, Hex startHex) {
-        super(ownerId, 2, 2, startHex, 1, 1, MilitaryUnitKind.SWORDSMAN);
+        super(ownerId, 2, 2, startHex, 1, MilitaryUnitKind.SWORDSMAN);
     }
 }

@@ -10,6 +10,6 @@ public final class Cavalry extends MilitaryUnit {
     private static final long serialVersionUID = 1L;
 
     public Cavalry(OwnerId ownerId, Hex startHex) {
-        super(ownerId, 4, 3, startHex, 2, 2, MilitaryUnitKind.CAVALRY);
+        super(ownerId, 4, 3, startHex, 2, MilitaryUnitKind.CAVALRY);
     }
 }

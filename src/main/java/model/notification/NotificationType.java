@@ -23,5 +23,6 @@ public enum NotificationType {
     PRODUCTION_COMPLETED,
     SEASON_CHANGED,
     NATURAL_DISASTER,
+    WILDLIFE_COMBAT,
     SAVE_FAILED
 }

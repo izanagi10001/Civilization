@@ -13,7 +13,6 @@ public final class UnitStack implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private final List<Unit> units = new ArrayList<>();
-    private static final int MAX_MILITARY_UNITS = 3;
 
     public boolean canAdd(Unit candidate) {
         if (candidate == null || !candidate.isAlive() || contains(candidate.getId())) {
@@ -23,8 +22,6 @@ public final class UnitStack implements Serializable {
             return false;
         }
         if (candidate instanceof MilitaryUnit militaryUnit) {
-            long militaryCount = units.stream().filter(MilitaryUnit.class::isInstance).count();
-            if (militaryCount >= MAX_MILITARY_UNITS) return false;
             long sameKindCount = units.stream()
                     .filter(MilitaryUnit.class::isInstance)
                     .map(MilitaryUnit.class::cast)

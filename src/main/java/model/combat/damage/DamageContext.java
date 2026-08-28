@@ -2,7 +2,6 @@ package model.combat.damage;
 
 import model.entity.EntityId;
 import model.units.MilitaryUnit;
-import model.units.Bear;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +26,7 @@ final class DamageContext {
     void applyHit(MilitaryUnit unit) {
         if (!hasRemainingHits() || unit == null || !unit.isAlive()) return;
         EntityId unitId = unit.getId();
-        unit.applyDamage(unit instanceof Bear ? 20 : 1);
+        unit.applyCombatHit();
         remainingHits--;
         if (!unit.isAlive()) defeatedUnitIds.add(unitId);
     }

@@ -344,7 +344,7 @@ public final class HUDPanel extends JPanel {
         refreshResourceValues();
         if (!gameState.getFoodSecurityState().isStarving()) {
             int upkeep = gameState.getPlayerUnits().stream().mapToInt(unit -> unit.getFoodUpkeep()).sum();
-            crisisLabel.setText("Food upkeep: " + upkeep + "/T · click for help");
+            crisisLabel.setText("Unit upkeep: " + upkeep + " Food/T · click for help");
             crisisLabel.setForeground(new Color(120, 225, 135));
             crisisLabel.setToolTipText("Town Hall supplies only +1 Food/T. Build a Farm and station Workers. Click for details.");
             return;

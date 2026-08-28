@@ -592,7 +592,7 @@ class CoreGameRegressionTest {
     }
 
     @Test
-    void militaryStacksEnforceKindAndTotalLimits() {
+    void militaryStacksEnforceAssignmentPerKindLimits() {
         OwnerId ownerId = OwnerId.create();
         Hex hex = hex(0, 0, TerrainType.PLAINS, null);
 
@@ -600,8 +600,13 @@ class CoreGameRegressionTest {
         assertSame(hex, new Swordsman(ownerId, hex).getCurrentHex());
         assertSame(hex, new Archer(ownerId, hex).getCurrentHex());
         assertThrows(IllegalArgumentException.class, () -> new Swordsman(ownerId, hex));
+        assertSame(hex, new Archer(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Cavalry(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Catapult(ownerId, hex).getCurrentHex());
+        assertThrows(IllegalArgumentException.class, () -> new Archer(ownerId, hex));
         assertThrows(IllegalArgumentException.class, () -> new Cavalry(ownerId, hex));
-        assertEquals(3, hex.getUnitCount());
+        assertThrows(IllegalArgumentException.class, () -> new Catapult(ownerId, hex));
+        assertEquals(6, hex.getUnitCount());
     }
 
     @Test
@@ -661,7 +666,8 @@ class CoreGameRegressionTest {
         assertEquals(MilitaryUnitKind.ARCHER, result.attackerRolls().get(0).unitKind());
         assertEquals(1, archer.getActionPoints());
         assertEquals(2, swordsman.getActionPoints());
-        assertEquals(1, defender.getHitPoints());
+        assertEquals(50, defender.getHitPoints());
+        assertEquals(1, defender.getRemainingCombatHits());
     }
 
     @Test
@@ -826,8 +832,9 @@ class CoreGameRegressionTest {
         GameState loaded = saveManager.load().orElseThrow();
         Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
 
-        assertEquals(1, loadedCavalry.getHitPoints());
-        assertEquals(2, loadedCavalry.getMaxHitPoints());
+        assertEquals(99, loadedCavalry.getHitPoints());
+        assertEquals(2, loadedCavalry.getRemainingCombatHits());
+        assertEquals(100, loadedCavalry.getMaxHitPoints());
         assertEquals(2, loadedCavalry.getActionPoints());
         assertSame(loaded.getGameMap().getHex(0, 1), loadedCavalry.getCurrentHex());
         assertTrue(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));

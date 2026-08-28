@@ -23,6 +23,7 @@ public final class BearAttackDisaster implements NaturalDisasterStrategy {
 
     @Override
     public Optional<DisasterEvent> trigger(GameState state, int turn) {
+        if (state == null || !state.getClimateState().bearAttackIsOffCooldown(turn)) return Optional.empty();
         List<Hex> dens = eligibleDens(state);
         if (dens.isEmpty()) return Optional.empty();
         Hex den = dens.get(state.getRandomSource().nextInt(dens.size()));
@@ -36,12 +37,12 @@ public final class BearAttackDisaster implements NaturalDisasterStrategy {
         List<Hex> spawnHexes = new ArrayList<>();
         spawnHexes.add(den);
         if (bearCount == 2) {
-            Hex second = HexUtils.getHexesInRadius(den.getRow(), den.getCol(), 1, state.getGameMap().getGrid())
+            Hex second = HexUtils.getHexesInRadius(den.getRow(), den.getCol(), 3, state.getGameMap().getGrid())
                     .stream()
-                    .filter(hex -> hex != den && !hex.hasUnits() && hex.getTerrainType().isBuildableLand())
-                    .min(Comparator.comparingInt(hex -> hex.getTerrainType() == TerrainType.FOREST ? 0 : 1))
-                    .orElse(null);
-            if (second != null) spawnHexes.add(second);
+                    .filter(hex -> hex != den && !hex.hasUnits() && hex.getTerrainType() == TerrainType.FOREST)
+                    .min(Comparator.comparingInt(hex -> HexUtils.distance(state.getGameMap(), den, hex)))
+                    .orElse(den);
+            spawnHexes.add(second);
         }
         for (Hex spawnHex : spawnHexes) {
             Bear bear = new Bear(state.getClimateState().getWildlifeOwnerId(), den, spawnHex);

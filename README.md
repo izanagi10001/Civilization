@@ -11,6 +11,7 @@
 - [معماری و محدوده مرحله یک](docs/PHASE_3_ARCHITECTURE.md)
 - [اصلاحات حرکت و غذا و راهنمای شروع بازی](docs/GAMEPLAY_FIXES_2026_08_28.md)
 - [قوانین فعلی کوه، استخراج، شارژ بیلدر و نمایش سازه‌ها](docs/TERRAIN_BUILDING_RULES_AUDIT.md)
+- [اصلاح خرس، دوام نظامی، ظرفیت هکس، اقتصاد و پیش‌نیاز فناوری‌ها](docs/PHASE_1_2_COMBAT_ECONOMY_AUDIT.md)
 
 ## نیازمندی‌ها
 
