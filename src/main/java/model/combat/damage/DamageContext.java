@@ -5,18 +5,26 @@ import model.units.MilitaryUnit;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 final class DamageContext {
     private int remainingHits;
     private final int initialHits;
     private final List<MilitaryUnit> units;
+    private final ToIntFunction<MilitaryUnit> damage;
     private final List<EntityId> defeatedUnitIds = new ArrayList<>();
+    private int hitPointDamage;
 
     DamageContext(int hits, List<MilitaryUnit> units) {
+        this(hits, units, MilitaryUnit::applyCombatHit);
+    }
+
+    DamageContext(int hits, List<MilitaryUnit> units, ToIntFunction<MilitaryUnit> damage) {
         if (hits < 0) throw new IllegalArgumentException("hits");
         remainingHits = hits;
         initialHits = hits;
-        this.units = units;
+        this.units = List.copyOf(units);
+        this.damage = damage;
     }
 
     boolean hasRemainingHits() {
@@ -26,7 +34,7 @@ final class DamageContext {
     void applyHit(MilitaryUnit unit) {
         if (!hasRemainingHits() || unit == null || !unit.isAlive()) return;
         EntityId unitId = unit.getId();
-        unit.applyCombatHit();
+        hitPointDamage += damage.applyAsInt(unit);
         remainingHits--;
         if (!unit.isAlive()) defeatedUnitIds.add(unitId);
     }
@@ -36,6 +44,6 @@ final class DamageContext {
     }
 
     DamageReport report() {
-        return new DamageReport(initialHits - remainingHits, defeatedUnitIds);
+        return new DamageReport(initialHits - remainingHits, hitPointDamage, defeatedUnitIds);
     }
 }

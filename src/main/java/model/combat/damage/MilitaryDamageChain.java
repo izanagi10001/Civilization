@@ -21,4 +21,11 @@ public final class MilitaryDamageChain {
         firstHandler.handle(context);
         return context.report();
     }
+
+    public DamageReport applyHitPointDamage(int hits, int damagePerHit, List<MilitaryUnit> units) {
+        if (damagePerHit < 0) throw new IllegalArgumentException("damagePerHit");
+        DamageContext context = new DamageContext(hits, units, unit -> unit.applyDamage(damagePerHit));
+        firstHandler.handle(context);
+        return context.report();
+    }
 }

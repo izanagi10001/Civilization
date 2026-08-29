@@ -34,8 +34,9 @@ public final class CombatResultDialog {
                 JDialog.ModalityType.APPLICATION_MODAL);
         JPanel root = new JPanel(new BorderLayout(0, 14));
         root.setBorder(BorderFactory.createEmptyBorder(18, 20, 16, 20));
-        JLabel heading = new JLabel(result.message(), SwingConstants.CENTER);
-        heading.setFont(new Font("Serif", Font.BOLD, 22));
+        JLabel heading = new JLabel("<html><div style='width:560px;text-align:center'>"
+                + escape(result.message()) + "</div></html>", SwingConstants.CENTER);
+        heading.setFont(new Font("Serif", Font.BOLD, 19));
         root.add(heading, BorderLayout.NORTH);
 
         JPanel content = new JPanel();
@@ -117,8 +118,8 @@ public final class CombatResultDialog {
             CombatDiceComparison comparison = comparisons.get(index);
             String symbol = comparison.winner() == CombatSide.ATTACKER ? ">" : "≤";
             String outcome = comparison.winner() == CombatSide.ATTACKER
-                    ? "Defender takes a hit"
-                    : "Attacker takes a hit · ties favor defense";
+                    ? "Attacker wins this die"
+                    : "Defender wins this die · ties favor defense";
             JLabel row = new JLabel((index + 1) + ".  " + comparison.attackerRoll().value() + " " + symbol + " "
                     + comparison.defenderRoll().value() + "   " + outcome);
             row.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
@@ -149,5 +150,9 @@ public final class CombatResultDialog {
             result.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
         }
         return result.toString();
+    }
+
+    private static String escape(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

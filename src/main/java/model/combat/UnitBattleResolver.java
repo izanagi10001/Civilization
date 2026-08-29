@@ -7,6 +7,7 @@ import model.entity.OwnerId;
 import model.game.GameState;
 import model.map.Hex;
 import model.units.MilitaryUnit;
+import model.units.Bear;
 import model.tribe.mission.TribeMissionProgressService;
 import model.tribe.TribeType;
 
@@ -21,6 +22,7 @@ public final class UnitBattleResolver {
     private final CombatForceSelector forceSelector;
     private final CombatDiceService diceService;
     private final MilitaryDamageChain damageChain;
+    private final WildlifeCounterattackResolver wildlifeCounterattackResolver;
 
     public UnitBattleResolver(GameState state, CombatRangeCalculator rangeCalculator,
                               CombatForceSelector forceSelector, CombatDiceService diceService,
@@ -30,6 +32,7 @@ public final class UnitBattleResolver {
         this.forceSelector = Objects.requireNonNull(forceSelector, "forceSelector");
         this.diceService = Objects.requireNonNull(diceService, "diceService");
         this.damageChain = Objects.requireNonNull(damageChain, "damageChain");
+        wildlifeCounterattackResolver = new WildlifeCounterattackResolver(damageChain);
     }
 
     public CombatResult resolve(Hex attackerHex, Hex defenderHex) {
@@ -49,9 +52,9 @@ public final class UnitBattleResolver {
         if (attackingOwnerId.equals(state.getPlayerId())) CombatDiplomacy.declareWar(state, defenders);
 
         attackers.forEach(MilitaryUnit::consumeAttackAction);
-        defenders.stream()
-                .filter(unit -> unit.getKind().rollsWhenDefendingUnits())
-                .forEach(MilitaryUnit::consumeAttackAction);
+        boolean wildlifeBattle = defenders.stream().allMatch(Bear.class::isInstance);
+        if (!wildlifeBattle) defenders.stream()
+                .filter(unit -> unit.getKind().rollsWhenDefendingUnits()).forEach(MilitaryUnit::consumeAttackAction);
         int defenderModifier = distance == 1 ? wallDefenseBonus(attackerHex, defenderHex, defenders.get(0)) : 0;
         int attackerModifier = attackingOwnerId.equals(state.getPlayerId())
                 && state.isNearAlliedCamp(TribeType.WARRIOR, attackerHex, 3) ? 1 : 0;
@@ -64,7 +67,17 @@ public final class UnitBattleResolver {
         int defenderHits = (int) comparisons.stream()
                 .filter(comparison -> comparison.winner() == CombatSide.ATTACKER)
                 .count();
-        DamageReport attackerDamage = damageChain.apply(attackerHits, attackers);
+        DamageReport attackerDamage;
+        String message = "Unit battle resolved";
+        if (wildlifeBattle) {
+            List<Bear> bears = defenders.stream().map(Bear.class::cast).toList();
+            WildlifeCounterattackResolver.Outcome counterattack = wildlifeCounterattackResolver.resolve(
+                    state.getCurrentTurn(), distance, attackerHits, attackers, bears);
+            attackerDamage = counterattack.damage();
+            message = counterattack.message();
+        } else {
+            attackerDamage = damageChain.apply(attackerHits, attackers);
+        }
         DamageReport defenderDamage = damageChain.apply(defenderHits, defenders);
         if (attackingOwnerId.equals(state.getPlayerId())) {
             new TribeMissionProgressService().recordPlayerVictories(
@@ -73,7 +86,7 @@ public final class UnitBattleResolver {
         state.purgeDeadUnits();
         List<EntityId> defeatedIds = new ArrayList<>(attackerDamage.defeatedUnitIds());
         defeatedIds.addAll(defenderDamage.defeatedUnitIds());
-        return new CombatResult(true, "Unit battle resolved", CombatTargetType.UNIT_STACK, distance,
+        return new CombatResult(true, message, CombatTargetType.UNIT_STACK, distance,
                 attackerRolls, defenderRolls, comparisons, attackerDamage.hitsApplied(),
                 defenderDamage.hitsApplied(), 0, defeatedIds, false);
     }
@@ -87,8 +100,15 @@ public final class UnitBattleResolver {
         if (attackers.stream().anyMatch(unit -> !unit.isOwnedBy(attackingOwnerId))) {
             return Optional.of("All attacking units must share the attacking owner");
         }
+        if (attackers.stream().anyMatch(Bear.class::isInstance)) {
+            return Optional.of("Wildlife attacks must use wildlife turn behavior");
+        }
         if (defenders.stream().anyMatch(unit -> unit.isOwnedBy(attackingOwnerId))) {
             return Optional.of("Friendly units cannot be attacked");
+        }
+        boolean anyBear = defenders.stream().anyMatch(Bear.class::isInstance);
+        if (anyBear && defenders.stream().anyMatch(unit -> !(unit instanceof Bear))) {
+            return Optional.of("Wildlife and army defenders cannot share one combat stack");
         }
         return Optional.empty();
     }
