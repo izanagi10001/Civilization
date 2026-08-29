@@ -219,7 +219,7 @@ class WildlifeRulesRegressionTest {
     }
 
     @Test
-    void playerCanDefeatBearWithOneWinningCombatHit() {
+    void playerWinningCombatRollDealsVisiblePhysicalDamageToBear() {
         GameState state = game();
         Bear bear = addBear(state);
         Swordsman sword = new Swordsman(state.getPlayerId(), hex(state, 2));
@@ -228,9 +228,61 @@ class WildlifeRulesRegressionTest {
         var result = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain())
                 .attackUnits(hex(state, 2), hex(state, 1));
         assertTrue(result.successful());
-        assertFalse(bear.isAlive());
+        assertTrue(bear.isAlive());
+        assertEquals(85, bear.getHitPoints());
+        assertTrue(result.message().contains("85/120 HP remain"));
+        assertTrue(result.defeatedUnitIds().isEmpty());
         assertEquals(100, sword.getHitPoints());
         assertEquals(1, sword.getActionPoints());
+    }
+
+    @Test
+    void fourWinningSwordAttacksReduceBearHpUntilItIsDefeated() {
+        GameState state = game();
+        Bear bear = addBear(state);
+        Swordsman sword = new Swordsman(state.getPlayerId(), hex(state, 2));
+        assertTrue(state.addUnit(sword));
+        int[] expectedHitPoints = {85, 50, 15, 0};
+
+        for (int attack = 0; attack < expectedHitPoints.length; attack++) {
+            if (attack == 2) {
+                state.advanceTurn();
+                sword.resetActionPoints();
+            }
+            ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(6, 1));
+            var result = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain())
+                    .attackUnits(hex(state, 2), hex(state, 1));
+            assertTrue(result.successful());
+            assertEquals(expectedHitPoints[attack], bear.getHitPoints());
+            if (attack < expectedHitPoints.length - 1) {
+                assertTrue(bear.isAlive());
+                assertTrue(result.defeatedUnitIds().isEmpty());
+            } else {
+                assertFalse(bear.isAlive());
+                assertEquals(List.of(bear.getId()), result.defeatedUnitIds());
+                assertTrue(state.findUnit(bear.getId()).isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void preparingBearCanBeAttackedButCannotCounterattack() {
+        GameState state = game();
+        hex(state, 1).setTerrainType(TerrainType.FOREST);
+        Bear bear = new Bear(state.getClimateState().getWildlifeOwnerId(),
+                hex(state, 1), hex(state, 1), state.getCurrentTurn());
+        Swordsman sword = new Swordsman(state.getPlayerId(), hex(state, 2));
+        assertTrue(state.addUnit(bear));
+        assertTrue(state.addUnit(sword));
+        ArrayDeque<Integer> dice = new ArrayDeque<>(List.of(1, 6));
+
+        var result = new CombatResolver(state, dice::removeFirst, new MilitaryDamageChain())
+                .attackUnits(hex(state, 2), hex(state, 1));
+
+        assertTrue(result.successful());
+        assertEquals(100, sword.getHitPoints());
+        assertEquals(120, bear.getHitPoints());
+        assertTrue(result.message().contains("still emerging"));
     }
 
     @Test
@@ -256,12 +308,13 @@ class WildlifeRulesRegressionTest {
             assertTrue(state.addUnit(new Worker(state.getPlayerId(), hex(state, column))));
         }
         BearAttackDisaster disaster = new BearAttackDisaster();
-        var event = disaster.trigger(state, 1).orElseThrow();
+        assertTrue(disaster.trigger(state, BearAttackDisaster.MINIMUM_TURN - 1).isEmpty());
+        var event = disaster.trigger(state, BearAttackDisaster.MINIMUM_TURN).orElseThrow();
         List<Bear> bears = state.getActiveUnits().stream().filter(Bear.class::isInstance).map(Bear.class::cast).toList();
         assertEquals(2, bears.size());
         bears.forEach(bear -> assertSame(hex(state, 1), bear.getCurrentHex()));
         state.getClimateState().recordDisaster(event);
-        assertTrue(disaster.trigger(state, 2).isEmpty());
+        assertTrue(disaster.trigger(state, BearAttackDisaster.MINIMUM_TURN + 1).isEmpty());
         assertEquals(2, state.getActiveUnits().stream().filter(Bear.class::isInstance).count());
     }
 

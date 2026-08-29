@@ -12,19 +12,40 @@ public final class Bear extends MilitaryUnit {
     private static final long serialVersionUID = 1L;
 
     public static final int ATTACK_DAMAGE = 35;
+    public static final int PREPARATION_TURNS = 2;
 
     private final Hex denHex;
+    private final int emergenceTurn;
     private int lastProcessedTurn;
     private int lastAttackTurn;
     private int preparedActionPointsTurn;
 
     public Bear(OwnerId ownerId, Hex denHex, Hex startHex) {
+        this(ownerId, denHex, startHex, 0);
+    }
+
+    public Bear(OwnerId ownerId, Hex denHex, Hex startHex, int emergenceTurn) {
         super(ownerId, 2, 1, startHex, 0, MilitaryUnitKind.BEAR);
+        if (emergenceTurn < 0) throw new IllegalArgumentException("emergenceTurn");
         this.denHex = denHex;
+        this.emergenceTurn = emergenceTurn;
     }
 
     public Hex getDenHex() {
         return denHex;
+    }
+
+    public int getEmergenceTurn() {
+        return emergenceTurn;
+    }
+
+    public int turnsUntilActive(int turn) {
+        if (emergenceTurn == 0) return 0;
+        return Math.max(0, emergenceTurn + PREPARATION_TURNS - turn);
+    }
+
+    public boolean isReadyToAct(int turn) {
+        return turnsUntilActive(turn) == 0;
     }
 
     public boolean beginTurn(int turn) {
@@ -36,7 +57,8 @@ public final class Bear extends MilitaryUnit {
 
     public boolean canAttackInTurn(int turn) {
         prepareForCombatTurn(turn);
-        return isAlive() && turn > lastAttackTurn && getActionPoints() >= ATTACK_ACTION_POINT_COST;
+        return isReadyToAct(turn) && isAlive() && turn > lastAttackTurn
+                && getActionPoints() >= ATTACK_ACTION_POINT_COST;
     }
 
     public boolean consumeAttackInTurn(int turn) {

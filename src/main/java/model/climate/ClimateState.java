@@ -9,6 +9,7 @@ import java.util.Optional;
 public final class ClimateState implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
+    public static final int FIRST_DISASTER_ROLL_TURN = 8;
 
     private Season season = Season.SPRING;
     private int lastProcessedTurn;
@@ -25,6 +26,7 @@ public final class ClimateState implements Serializable {
     }
 
     public boolean canRollDisaster(int endingTurn) {
+        if (endingTurn < FIRST_DISASTER_ROLL_TURN) return false;
         if (endingTurn <= lastDisasterRollTurn) return false;
         lastDisasterRollTurn = endingTurn;
         return true;

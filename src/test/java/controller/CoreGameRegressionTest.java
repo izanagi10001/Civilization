@@ -258,17 +258,50 @@ class CoreGameRegressionTest {
     }
 
     @Test
-    void oneTownHallQueueRejectsConcurrentCommandTypes() {
+    void unitProductionAndTechnologyResearchUseIndependentLanes() {
         GameState state = new GameInitializer().setupNewGame(30L);
         ProductionController controller = new ProductionController(state);
 
         assertTrue(controller.queueUnit(UnitType.WORKER));
         assertEquals(40, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-        assertFalse(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
-        assertEquals(50, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertTrue(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        assertEquals(30, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
         assertFalse(controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
+        assertFalse(controller.getUnitAvailability(UnitType.BUILDER).available());
         assertEquals(ProductionCommandType.UNIT,
-                state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType());
+                state.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().orElseThrow().getType());
+        assertEquals(ProductionCommandType.TECHNOLOGY,
+                state.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().orElseThrow().getType());
+        assertEquals(2, state.getPlayerTownHall().getProductionQueue().getActiveCommands().size());
+    }
+
+    @Test
+    void parallelProductionAndResearchSurviveSaveAndCompleteOnTheirOwnSchedules(@TempDir Path tempDirectory) {
+        GameState state = new GameInitializer().setupNewGame(30_030L);
+        ProductionController controller = new ProductionController(state);
+        assertTrue(controller.queueUnit(UnitType.WORKER));
+        assertTrue(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("parallel-queue.dat"));
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+        int initialUnitCount = loaded.getActiveUnits().size();
+
+        new TurnController(loaded).endTurn();
+        assertEquals(1, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveProductionCommand().orElseThrow().getTurnsRemaining());
+        assertEquals(2, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveResearchCommand().orElseThrow().getTurnsRemaining());
+
+        new TurnController(loaded).endTurn();
+        assertTrue(loaded.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().isEmpty());
+        assertEquals(initialUnitCount + 1, loaded.getActiveUnits().size());
+        assertEquals(1, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveResearchCommand().orElseThrow().getTurnsRemaining());
+
+        new TurnController(loaded).endTurn();
+        assertTrue(loaded.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().isEmpty());
+        assertTrue(loaded.getPlayerTownHall().getTechnologyManager()
+                .isUnlocked(TechnologyType.STONE_MINE_TECH));
     }
 
     @Test

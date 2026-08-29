@@ -57,7 +57,7 @@ class LocalSessionPanelsTest {
             assertTrue(session.production().queueUnit(UnitType.WORKER));
             panel.refreshProductionList();
 
-            assertEquals(1, children(panel).filter(CustomButton.class::isInstance).count());
+            assertTrue(children(panel).filter(CustomButton.class::isInstance).count() > 1);
             assertTrue(session.state().getPlayerTownHall().getProductionQueue().getActiveCommand().isPresent());
         });
     }

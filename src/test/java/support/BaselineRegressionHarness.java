@@ -87,7 +87,7 @@ public final class BaselineRegressionHarness {
         playerTurnSystemsDoNotConsumeOrProduceForForeignEntities();
         movementUsesWholePathCost();
         insufficientResourcesRejectCommandWithoutMutation();
-        oneTownHallQueueRejectsConcurrentCommandTypes();
+        productionAndResearchUseIndependentLanes();
         cancellationDoesNotRefundResourcesAndReleasesTheQueue();
         technologyResearchCompletesAfterItsExactTurnCost();
         steelToolsAppliesFlooredMineEfficiency();
@@ -334,17 +334,20 @@ public final class BaselineRegressionHarness {
         require(townHall.getProductionQueue().canAcceptCommand());
     }
 
-    private static void oneTownHallQueueRejectsConcurrentCommandTypes() {
+    private static void productionAndResearchUseIndependentLanes() {
         GameState state = new GameInitializer().setupNewGame(30L);
         ProductionController controller = new ProductionController(state);
 
         require(controller.queueUnit(UnitType.WORKER));
         require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 40);
-        require(!controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
-        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 50);
+        require(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 30);
         require(!controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
-        require(state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType()
+        require(!controller.getUnitAvailability(UnitType.BUILDER).available());
+        require(state.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().orElseThrow().getType()
                 == ProductionCommandType.UNIT);
+        require(state.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().orElseThrow().getType()
+                == ProductionCommandType.TECHNOLOGY);
     }
 
     private static void cancellationDoesNotRefundResourcesAndReleasesTheQueue() {

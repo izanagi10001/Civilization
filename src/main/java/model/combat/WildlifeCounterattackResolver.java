@@ -27,6 +27,10 @@ final class WildlifeCounterattackResolver {
             spendDefenseActions(bears, null);
             return Outcome.none("Bear defended, but cannot counterattack from this range.");
         }
+        if (bears.stream().noneMatch(bear -> bear.isReadyToAct(turn))) {
+            spendDefenseActions(bears, null);
+            return Outcome.none("Bear defended, but is still emerging and cannot counterattack yet.");
+        }
         Bear responder = bears.stream().filter(bear -> bear.canAttackInTurn(turn)).findFirst().orElse(null);
         if (responder == null || !responder.consumeAttackInTurn(turn)) {
             spendDefenseActions(bears, null);

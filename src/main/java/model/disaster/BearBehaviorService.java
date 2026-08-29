@@ -23,6 +23,7 @@ public final class BearBehaviorService {
         WildlifeCombatResolver combat = new WildlifeCombatResolver(diceRoller);
         for (Bear bear : state.getActiveUnits().stream().filter(Bear.class::isInstance)
                 .map(Bear.class::cast).toList()) {
+            if (!bear.isReadyToAct(state.getCurrentTurn())) continue;
             if (!bear.beginTurn(state.getCurrentTurn())) continue;
             Unit target = chooseTarget(state, bear);
             if (target == null) {

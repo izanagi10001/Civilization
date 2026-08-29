@@ -15,15 +15,18 @@ import java.util.List;
 import java.util.Optional;
 
 public final class BearAttackDisaster implements NaturalDisasterStrategy {
+    public static final int MINIMUM_TURN = 10;
+
     @Override
     public boolean canOccur(GameState state, int turn) {
-        return state != null && state.getClimateState().bearAttackIsOffCooldown(turn)
+        return state != null && turn >= MINIMUM_TURN
+                && state.getClimateState().bearAttackIsOffCooldown(turn)
                 && !eligibleDens(state).isEmpty();
     }
 
     @Override
     public Optional<DisasterEvent> trigger(GameState state, int turn) {
-        if (state == null || !state.getClimateState().bearAttackIsOffCooldown(turn)) return Optional.empty();
+        if (!canOccur(state, turn)) return Optional.empty();
         List<Hex> dens = eligibleDens(state);
         if (dens.isEmpty()) return Optional.empty();
         Hex den = dens.get(state.getRandomSource().nextInt(dens.size()));
@@ -45,7 +48,7 @@ public final class BearAttackDisaster implements NaturalDisasterStrategy {
             spawnHexes.add(second);
         }
         for (Hex spawnHex : spawnHexes) {
-            Bear bear = new Bear(state.getClimateState().getWildlifeOwnerId(), den, spawnHex);
+            Bear bear = new Bear(state.getClimateState().getWildlifeOwnerId(), den, spawnHex, turn);
             state.addUnit(bear);
         }
         List<Hex> affected = HexUtils.getHexesInRadius(den.getRow(), den.getCol(), 3,

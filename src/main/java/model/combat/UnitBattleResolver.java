@@ -68,17 +68,25 @@ public final class UnitBattleResolver {
                 .filter(comparison -> comparison.winner() == CombatSide.ATTACKER)
                 .count();
         DamageReport attackerDamage;
+        DamageReport defenderDamage;
         String message = "Unit battle resolved";
         if (wildlifeBattle) {
             List<Bear> bears = defenders.stream().map(Bear.class::cast).toList();
             WildlifeCounterattackResolver.Outcome counterattack = wildlifeCounterattackResolver.resolve(
                     state.getCurrentTurn(), distance, attackerHits, attackers, bears);
             attackerDamage = counterattack.damage();
-            message = counterattack.message();
+            Bear struckBear = bears.get(0);
+            defenderDamage = damageChain.applyHitPointDamage(
+                    defenderHits, Bear.ATTACK_DAMAGE, defenders);
+            String strike = defenderDamage.hitPointDamage() == 0
+                    ? "Player dealt no damage to the bear."
+                    : "Player strike dealt " + defenderDamage.hitPointDamage() + " HP to the bear; "
+                    + struckBear.getHitPoints() + "/" + struckBear.getMaxHitPoints() + " HP remain.";
+            message = strike + " " + counterattack.message();
         } else {
             attackerDamage = damageChain.apply(attackerHits, attackers);
+            defenderDamage = damageChain.apply(defenderHits, defenders);
         }
-        DamageReport defenderDamage = damageChain.apply(defenderHits, defenders);
         if (attackingOwnerId.equals(state.getPlayerId())) {
             new TribeMissionProgressService().recordPlayerVictories(
                     state, defenderHex, defenderDamage.defeatedUnitIds().size());

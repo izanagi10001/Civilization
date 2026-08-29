@@ -95,9 +95,14 @@ public final class SlidingMenuPanel extends JPanel {
     public void refreshProductionList() {
         listPanel.removeAll();
         listPanel.add(Box.createVerticalStrut(15));
-        state.getPlayerTownHall().getProductionQueue().getActiveCommand().ifPresentOrElse(
-                this::addCurrentCommand,
-                this::addProductionOptions);
+        var commands = state.getPlayerTownHall().getProductionQueue().getActiveCommands();
+        if (commands.isEmpty()) {
+            listPanel.add(createDetailRow("Production and research use two independent lanes.",
+                    new Color(190, 215, 225)));
+        } else {
+            commands.forEach(this::addCurrentCommand);
+        }
+        addProductionOptions();
         listPanel.revalidate();
         listPanel.repaint();
     }
@@ -122,10 +127,14 @@ public final class SlidingMenuPanel extends JPanel {
                 ? "Paused: Town Hall is inactive or temporarily disabled."
                 : command.getTurnsRemaining() == 0
                 ? "Ready, but waiting for unit capacity or a free land hex near Town Hall."
-                : "Press END TURN to advance production. Only one order runs at a time.";
+                : command.getType() == ProductionCommandType.TECHNOLOGY
+                ? "Press END TURN to advance research alongside town production."
+                : "Press END TURN to advance production alongside technology research.";
         listPanel.add(createDetailRow(instruction, new Color(235, 205, 130)));
         listPanel.add(Box.createVerticalStrut(15));
-        listPanel.add(createRow("Cancel (No Refund)", ProductionAvailability.allowed(), this::confirmCancellation));
+        listPanel.add(createRow("Cancel (No Refund)", ProductionAvailability.allowed(),
+                () -> confirmCancellation(command.getType())));
+        listPanel.add(Box.createVerticalStrut(20));
     }
 
     private void addProductionOptions() {
@@ -214,14 +223,14 @@ public final class SlidingMenuPanel extends JPanel {
                 .collect(Collectors.joining(", "));
     }
 
-    private void confirmCancellation() {
+    private void confirmCancellation(ProductionCommandType type) {
         int choice = JOptionPane.showConfirmDialog(
                 this,
                 "Spent resources will not be refunded. Cancel this command?",
                 "Cancel Production",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
-        if (choice == JOptionPane.YES_OPTION && productionController.cancelActiveCommand()) {
+        if (choice == JOptionPane.YES_OPTION && productionController.cancelActiveCommand(type)) {
             onChange.run();
         }
     }

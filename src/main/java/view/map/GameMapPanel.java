@@ -19,7 +19,6 @@ import java.awt.geom.Rectangle2D;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
-import model.climate.DisasterType;
 import model.climate.Season;
 
 public class GameMapPanel extends JPanel {
@@ -45,6 +44,8 @@ public class GameMapPanel extends JPanel {
     private final MapEffectOverlay effectOverlay = new MapEffectOverlay();
     private final HexTileRenderer tileRenderer = new HexTileRenderer();
     private final BuildingRenderer buildingRenderer = new BuildingRenderer();
+    private final InfrastructureRenderer infrastructureRenderer = new InfrastructureRenderer();
+    private final DisasterEffectRenderer disasterEffectRenderer = new DisasterEffectRenderer();
     private String statusMessage;
     private boolean statusWarning;
     private long statusMessageExpiresAt;
@@ -148,7 +149,7 @@ public class GameMapPanel extends JPanel {
         }
 
         drawTerritoryBorder(g2d);
-        drawInfrastructure(g2d);
+        infrastructureRenderer.paint(g2d, gameMap, hexGeometry);
 
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
             Hex hex = grid[row][col]; if (hex == null || !hex.isDiscovered()) continue;
@@ -187,45 +188,8 @@ public class GameMapPanel extends JPanel {
         if (state == null) return;
         state.getClimateState().getLatestDisaster()
                 .filter(event -> event.visibleToPlayer() && event.turn() >= state.getCurrentTurn() - 1)
-                .ifPresent(event -> {
-                    long frame = System.currentTimeMillis() / 80L;
-                    for (model.climate.MapPosition position : event.affectedPositions()) {
-                        Hex hex = gameMap.getHex(position.row(), position.column());
-                        if (hex == null || !hex.isDiscovered()) continue;
-                        Polygon polygon = hexPolygons[position.row()][position.column()];
-                        int centerX = (int) hexGeometry.getPixelX(position.column(), position.row());
-                        int centerY = (int) hexGeometry.getPixelY(position.column(), position.row());
-                        if (event.type() == DisasterType.FLOOD) {
-                            int alpha = 80 + (int) (Math.abs(frame % 10 - 5) * 8);
-                            graphics.setColor(new Color(30, 145, 235, alpha));
-                            graphics.fillPolygon(polygon);
-                            graphics.setColor(new Color(185, 235, 255, 210));
-                            graphics.drawArc(centerX - 28, centerY - 10, 56, 20, 0, 180);
-                        } else if (event.type() == DisasterType.EARTHQUAKE) {
-                            int shake = (int) (frame % 3) - 1;
-                            graphics.setColor(new Color(65, 35, 20, 230));
-                            graphics.setStroke(new BasicStroke(3f));
-                            graphics.drawLine(centerX - 25 + shake, centerY - 18,
-                                    centerX - 5 + shake, centerY + 2);
-                            graphics.drawLine(centerX - 5 + shake, centerY + 2,
-                                    centerX + 18 + shake, centerY + 24);
-                        } else if (event.type() == DisasterType.BEAR_ATTACK) {
-                            int alpha = 55 + (int) (Math.abs(frame % 10 - 5) * 14);
-                            graphics.setColor(new Color(230, 85, 45, alpha));
-                            graphics.fillPolygon(polygon);
-                            if (position.equals(event.center())) {
-                                graphics.setColor(new Color(255, 210, 145, 235));
-                                graphics.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND,
-                                        BasicStroke.JOIN_ROUND));
-                                for (int slash = -1; slash <= 1; slash++) {
-                                    int offset = slash * 9;
-                                    graphics.drawLine(centerX - 22 + offset, centerY - 25,
-                                            centerX + 10 + offset, centerY + 22);
-                                }
-                            }
-                        }
-                    }
-                });
+                .ifPresent(event -> disasterEffectRenderer.paint(graphics, event, gameMap,
+                        hexPolygons, hexGeometry, System.currentTimeMillis()));
     }
 
     private void drawSeasonEffect(Graphics2D graphics) {
@@ -297,45 +261,6 @@ public class GameMapPanel extends JPanel {
         graphics.setStroke(new BasicStroke(5.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         boundary.forEach(graphics::draw);
         graphics.setStroke(previousStroke);
-    }
-
-    private void drawInfrastructure(Graphics2D graphics) {
-        Stroke previousStroke = graphics.getStroke();
-        for (model.map.HexEdge edge : gameMap.getEdges()) {
-            if (!edge.getFirstHex().isDiscovered() || !edge.getSecondHex().isDiscovered()) continue;
-            int firstX = (int) hexGeometry.getPixelX(edge.getFirstHex().getCol(), edge.getFirstHex().getRow());
-            int firstY = (int) hexGeometry.getPixelY(edge.getFirstHex().getCol(), edge.getFirstHex().getRow());
-            int secondX = (int) hexGeometry.getPixelX(edge.getSecondHex().getCol(), edge.getSecondHex().getRow());
-            int secondY = (int) hexGeometry.getPixelY(edge.getSecondHex().getCol(), edge.getSecondHex().getRow());
-            if (edge.hasRiver()) {
-                graphics.setColor(new Color(35, 155, 230, 220));
-                graphics.setStroke(new BasicStroke(7f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                drawEdgeBoundary(graphics, firstX, firstY, secondX, secondY, 34);
-            }
-            if (edge.hasRoadConnection()) {
-                graphics.setColor(new Color(175, 125, 65, 230));
-                graphics.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                graphics.drawLine(firstX, firstY, secondX, secondY);
-            }
-            if (edge.getWall().isPresent()) {
-                graphics.setColor(new Color(205, 205, 215, 245));
-                graphics.setStroke(new BasicStroke(6f, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
-                drawEdgeBoundary(graphics, firstX, firstY, secondX, secondY, 42);
-            }
-        }
-        graphics.setStroke(previousStroke);
-    }
-
-    private void drawEdgeBoundary(Graphics2D graphics, int firstX, int firstY, int secondX, int secondY, int length) {
-        double deltaX = secondX - firstX;
-        double deltaY = secondY - firstY;
-        double magnitude = Math.max(1.0, Math.hypot(deltaX, deltaY));
-        double perpendicularX = -deltaY / magnitude * length / 2.0;
-        double perpendicularY = deltaX / magnitude * length / 2.0;
-        int middleX = (firstX + secondX) / 2;
-        int middleY = (firstY + secondY) / 2;
-        graphics.drawLine((int) (middleX - perpendicularX), (int) (middleY - perpendicularY),
-                (int) (middleX + perpendicularX), (int) (middleY + perpendicularY));
     }
 
     private Rectangle2D getVisibleWorldBounds() {

@@ -46,7 +46,7 @@ class WildlifeCounterattackRegressionTest {
     }
 
     @Test
-    void winningRollStillDefeatsBearWithoutHurtingTheSwordsman() {
+    void winningRollDealsThirtyFiveHpWithoutHurtingTheSwordsman() {
         for (int attack = 2; attack <= 6; attack++) for (int defense = 1; defense < attack; defense++) {
             GameState state = game();
             Bear bear = addBear(state);
@@ -54,13 +54,15 @@ class WildlifeCounterattackRegressionTest {
 
             CombatResult result = attack(state, 2, attack, defense);
 
-            assertFalse(bear.isAlive());
+            assertTrue(bear.isAlive());
+            assertEquals(85, bear.getHitPoints());
             assertEquals(100, sword.getHitPoints());
             assertEquals(1, sword.getActionPoints());
             assertEquals(0, result.attackerHitsTaken());
             assertEquals(1, result.defenderHitsTaken());
-            assertEquals(List.of(bear.getId()), result.defeatedUnitIds());
-            assertTrue(state.findUnit(bear.getId()).isEmpty());
+            assertTrue(result.defeatedUnitIds().isEmpty());
+            assertSame(bear, state.findUnit(bear.getId()).orElseThrow());
+            assertTrue(result.message().contains("85/120 HP remain"));
         }
     }
 
