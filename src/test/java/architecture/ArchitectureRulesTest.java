@@ -98,7 +98,11 @@ class ArchitectureRulesTest {
         assertForbidden("view.settings.AudioSettingsDialog", "audio.ClipBackgroundMusicService");
         assertAllowed("protocol.json.MessageCodec", "com.google.gson.Gson");
         assertAllowed("server.network.TcpServer", "java.net.ServerSocket");
+        assertAllowed("client.network.TcpClient", "java.net.Socket");
         assertForbidden("protocol.transport.MessageFrameReader", "java.net.Socket");
+        assertForbidden("server.concurrent.AuthoritativeMatchCoordinator", "java.net.Socket");
+        assertForbidden("client.network.TcpClient", "javax.swing.SwingUtilities");
+        assertForbidden("client.controller.RemoteActionController", "java.net.Socket");
         assertForbidden("protocol.message.ActionRequest", "com.google.gson.Gson");
         assertForbidden("unclassified.NetworkManager", "java.lang.Object");
     }

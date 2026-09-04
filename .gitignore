@@ -14,3 +14,4 @@ savegame.dat
 *.civsave.bak
 *.civsave.tmp
 src/All_Java_Codes.txt
+/all_code.txt
