@@ -2,6 +2,7 @@
 .gradle-cache/
 .gradle-user/
 .gradle-user-home/
+.codex-build/
 build/
 out/
 .idea/
