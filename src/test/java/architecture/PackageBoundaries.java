@@ -43,6 +43,9 @@ final class PackageBoundaries {
         if (source == Layer.SERVER && belongsTo(dependency.target(), "controller.session")) {
             return Optional.of("Server depends on an offline session: " + dependency);
         }
+        if (source == Layer.SERVER && target == Layer.PERSISTENCE) {
+            return Optional.of("Server depends on offline persistence: " + dependency);
+        }
         return Optional.empty();
     }
 
@@ -76,6 +79,7 @@ final class PackageBoundaries {
         DOMAIN("model"),
         PROTOCOL("protocol"),
         SERVER("server"),
+        OFFLINE_BOOTSTRAP("offline.bootstrap"),
         CLIENT_BOOTSTRAP("client.bootstrap"),
         CLIENT("client"),
         MULTIPLAYER_VIEW("view.multiplayer"),
@@ -91,24 +95,27 @@ final class PackageBoundaries {
         }
 
         private boolean allowsDesktop() {
-            return this == CLIENT_BOOTSTRAP || this == LOCAL_VIEW || this == MULTIPLAYER_VIEW || this == AUDIO;
+            return this == OFFLINE_BOOTSTRAP || this == CLIENT_BOOTSTRAP
+                    || this == LOCAL_VIEW || this == MULTIPLAYER_VIEW || this == AUDIO;
         }
 
         private Set<Layer> dependencies() {
             return switch (this) {
                 case DOMAIN -> Set.of(DOMAIN);
                 case PROTOCOL -> Set.of(PROTOCOL);
-                case SERVER -> Set.of(SERVER, DOMAIN, GAMEPLAY, PERSISTENCE, PROTOCOL);
+                case SERVER -> Set.of(SERVER, DOMAIN, GAMEPLAY, PROTOCOL);
                 case CLIENT -> Set.of(CLIENT, PROTOCOL);
-                case CLIENT_BOOTSTRAP -> Set.of(CLIENT_BOOTSTRAP, CLIENT, PROTOCOL, LOCAL_VIEW,
-                        MULTIPLAYER_VIEW, AUDIO, AUDIO_CONTROL, GAMEPLAY, PERSISTENCE);
+                case OFFLINE_BOOTSTRAP -> Set.of(OFFLINE_BOOTSTRAP, LOCAL_VIEW, AUDIO, AUDIO_CONTROL,
+                        GAMEPLAY, PERSISTENCE);
+                case CLIENT_BOOTSTRAP -> Set.of(CLIENT_BOOTSTRAP, CLIENT, PROTOCOL, MULTIPLAYER_VIEW,
+                        AUDIO, AUDIO_CONTROL);
                 case MULTIPLAYER_VIEW -> Set.of(MULTIPLAYER_VIEW, CLIENT, PROTOCOL);
                 case LOCAL_VIEW -> Set.of(LOCAL_VIEW, DOMAIN, GAMEPLAY, AUDIO_CONTROL, PERSISTENCE);
                 case AUDIO_CONTROL -> Set.of(AUDIO_CONTROL, AUDIO);
                 case AUDIO -> Set.of(AUDIO);
                 case GAMEPLAY -> Set.of(GAMEPLAY, DOMAIN, PERSISTENCE);
                 case PERSISTENCE -> Set.of(PERSISTENCE, DOMAIN);
-                case ENTRY -> Set.of(ENTRY, CLIENT_BOOTSTRAP);
+                case ENTRY -> Set.of(ENTRY, OFFLINE_BOOTSTRAP, CLIENT_BOOTSTRAP);
             };
         }
     }

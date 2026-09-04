@@ -1,21 +1,21 @@
-package client.bootstrap;
+package offline.bootstrap;
 
 import audio.ClipBackgroundMusicService;
 import audio.PreferencesAudioSettingsStore;
 import controller.audio.AudioController;
+import controller.mapeditor.MapEditorController;
 import controller.session.LocalGameSessionFactory;
 import util.GameSaveManager;
+import util.save.MapDesignFileStore;
 import view.MainFrame;
 import view.assets.AssetManager;
-import controller.mapeditor.MapEditorController;
-import util.save.MapDesignFileStore;
 
 import javax.swing.SwingUtilities;
 
-public final class DesktopApplication {
+public final class OfflineDesktopApplication {
     private static final String BACKGROUND_MUSIC_RESOURCE = "/audio/background_music.wav";
 
-    private DesktopApplication() {
+    private OfflineDesktopApplication() {
     }
 
     public static void launch() {

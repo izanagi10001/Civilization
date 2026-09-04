@@ -1,4 +1,5 @@
 .gradle/
+.gradle-cache/
 .gradle-user/
 .gradle-user-home/
 build/

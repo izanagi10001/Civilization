@@ -2,6 +2,7 @@ package util.save;
 
 import model.buildings.Building;
 import model.entity.EntityId;
+import model.entity.Identifiable;
 import model.game.GameState;
 import model.map.GameMap;
 import model.map.Hex;
@@ -32,6 +33,7 @@ public final class GameStateValidator {
             return List.copyOf(errors);
         }
         if (state.getCurrentTurn() <= 0) errors.add("Current turn is invalid");
+        validateIdentities(state, errors);
         validateTreasury(state, errors);
         validateMapAndBuildings(state, errors);
         validateUnits(state, errors);
@@ -44,6 +46,38 @@ public final class GameStateValidator {
     public void requireValid(GameState state) {
         List<String> errors = validate(state);
         if (!errors.isEmpty()) throw new IllegalStateException(String.join("; ", errors));
+    }
+
+    private void validateIdentities(GameState state, List<String> errors) {
+        Set<Identifiable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<EntityId> identifiers = new HashSet<>();
+        validateIdentity(state, "Game", visited, identifiers, errors);
+        state.getActiveUnits().forEach(unit -> validateIdentity(unit, "Unit", visited, identifiers, errors));
+        state.getTribes().forEach(tribe -> {
+            validateIdentity(tribe, "Tribe", visited, identifiers, errors);
+            validateIdentity(tribe.getCamp(), "Tribe camp", visited, identifiers, errors);
+            tribe.getMission().ifPresent(mission ->
+                    validateIdentity(mission, "Tribe mission", visited, identifiers, errors));
+        });
+        for (Hex hex : state.getGameMap().getAllHexes()) {
+            if (hex == null) continue;
+            validateIdentity(hex.getBuilding(), "Building", visited, identifiers, errors);
+            validateIdentity(hex.getRoad().orElse(null), "Road", visited, identifiers, errors);
+        }
+        for (HexEdge edge : state.getGameMap().getEdges()) {
+            validateIdentity(edge.getWall().orElse(null), "Wall", visited, identifiers, errors);
+        }
+    }
+
+    private void validateIdentity(Identifiable entity, String label, Set<Identifiable> visited,
+                                  Set<EntityId> identifiers, List<String> errors) {
+        if (entity == null || !visited.add(entity)) return;
+        if (entity.getId() == null) {
+            errors.add(label + " identifier is missing");
+        } else if (!identifiers.add(entity.getId())) {
+            errors.add("Duplicate entity identifier");
+        }
+        if (entity.getCreatedAt() == null) errors.add(label + " creation time is missing");
     }
 
     private void validateTreasury(GameState state, List<String> errors) {

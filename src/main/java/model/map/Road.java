@@ -1,11 +1,15 @@
 package model.map;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.Objects;
 
 public final class Road implements OwnedEntity, Serializable {
@@ -13,12 +17,14 @@ public final class Road implements OwnedEntity, Serializable {
     private static final long serialVersionUID = 1L;
 
     private final EntityId id;
+    private Instant createdAt;
     private final OwnerId ownerId;
     private Hex currentHex;
     private boolean active;
 
     public Road(OwnerId ownerId) {
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.active = true;
     }
@@ -49,6 +55,11 @@ public final class Road implements OwnedEntity, Serializable {
     }
 
     @Override
+    public Instant getCreatedAt() {
+        return EntityTime.restore(createdAt);
+    }
+
+    @Override
     public OwnerId getOwnerId() {
         return ownerId;
     }
@@ -59,5 +70,11 @@ public final class Road implements OwnedEntity, Serializable {
 
     public boolean isActive() {
         return active;
+    }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
     }
 }

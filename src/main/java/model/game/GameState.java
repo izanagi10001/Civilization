@@ -3,6 +3,8 @@ package model.game;
 import model.buildings.Building;
 import model.buildings.TownHall;
 import model.entity.EntityId;
+import model.entity.EntityTime;
+import model.entity.Identifiable;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.map.GameMap;
@@ -23,6 +25,9 @@ import model.economy.ResourceFlowReport;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -30,10 +35,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Serializable aggregate root for every mutable piece of game state. */
-public final class GameState implements Serializable {
+public final class GameState implements Identifiable, Serializable {
     @Serial
     private static final long serialVersionUID = 6L;
 
+    private EntityId id;
+    private Instant createdAt;
     private final OwnerId playerId;
     private final RandomSource randomSource;
     private final GameMap gameMap;
@@ -55,6 +62,8 @@ public final class GameState implements Serializable {
 
     public GameState(GameMap gameMap, OwnerId playerId, RandomSource randomSource,
                      TownHall playerTownHall, List<Unit> activeUnits, List<Tribe> tribes) {
+        this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.playerId = Objects.requireNonNull(playerId, "playerId");
         this.randomSource = Objects.requireNonNull(randomSource, "randomSource");
         this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
@@ -75,6 +84,16 @@ public final class GameState implements Serializable {
 
     public GameMap getGameMap() {
         return gameMap;
+    }
+
+    @Override
+    public EntityId getId() {
+        return id;
+    }
+
+    @Override
+    public Instant getCreatedAt() {
+        return EntityTime.restore(createdAt);
     }
 
     public OwnerId getPlayerId() {
@@ -258,5 +277,12 @@ public final class GameState implements Serializable {
 
     public void advanceTurn() {
         currentTurn++;
+    }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (id == null) id = new EntityId(playerId.value());
+        createdAt = EntityTime.restore(createdAt);
     }
 }

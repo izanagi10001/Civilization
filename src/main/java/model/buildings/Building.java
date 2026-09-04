@@ -1,6 +1,7 @@
 package model.buildings;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.combat.CombatStructure;
@@ -10,6 +11,9 @@ import model.units.Worker;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +26,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
     public static final int MAX_CONSECUTIVE_MISSED_UPKEEP_TURNS = 5;
 
     private final EntityId id;
+    private Instant createdAt;
     private final OwnerId ownerId;
     private Hex currentHex;
     private boolean active;
@@ -51,6 +56,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
         }
         if (maxHitPoints <= 0 || defense < 0) throw new IllegalArgumentException("Invalid combat values");
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.workerCapacity = workerCapacity;
         this.visionRadius = visionRadius;
@@ -168,6 +174,8 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
     @Override
     public EntityId getId() { return id; }
     @Override
+    public Instant getCreatedAt() { return EntityTime.restore(createdAt); }
+    @Override
     public OwnerId getOwnerId() { return ownerId; }
     public boolean isActive() { return active; }
     public Hex getCurrentHex() { return currentHex; }
@@ -182,4 +190,10 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
     @Override
     public int getMaxHitPoints() { return maxHitPoints; }
     public int getDefense() { return defense; }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
+    }
 }

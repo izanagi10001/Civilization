@@ -1,6 +1,8 @@
 package model.tribe;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
+import model.entity.Identifiable;
 import model.entity.OwnerId;
 import model.map.Hex;
 import model.tribe.mission.TribeMission;
@@ -12,14 +14,18 @@ import model.tribe.behavior.TribeBehaviorStrategyFactory;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-public final class Tribe implements Serializable {
+public final class Tribe implements Identifiable, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
     private final EntityId id;
+    private Instant createdAt;
     private final OwnerId ownerId;
     private final String name;
     private final TribeType type;
@@ -41,6 +47,7 @@ public final class Tribe implements Serializable {
     public Tribe(String name, TribeType type, Hex campHex) {
         if (name == null || name.isBlank()) throw new IllegalArgumentException("name");
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.ownerId = OwnerId.create();
         this.name = name;
         this.type = Objects.requireNonNull(type, "type");
@@ -107,7 +114,10 @@ public final class Tribe implements Serializable {
     public void grantNextDockDiscount() { nextDockDiscount = true; }
     public boolean consumeNextDockDiscount() { boolean available = nextDockDiscount; nextDockDiscount = false; return available; }
 
+    @Override
     public EntityId getId() { return id; }
+    @Override
+    public Instant getCreatedAt() { return EntityTime.restore(createdAt); }
     public OwnerId getOwnerId() { return ownerId; }
     public String getName() { return name; }
     public TribeType getType() { return type; }
@@ -130,5 +140,11 @@ public final class Tribe implements Serializable {
     @Override
     public String toString() {
         return name + " — " + relationState.getStatus().getDisplayName() + " (" + relationScore + ")";
+    }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
     }
 }

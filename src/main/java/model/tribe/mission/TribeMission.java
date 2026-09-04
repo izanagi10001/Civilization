@@ -1,16 +1,22 @@
 package model.tribe.mission;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
+import model.entity.Identifiable;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.Objects;
 
-public final class TribeMission implements Serializable {
+public final class TribeMission implements Identifiable, Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
     private final EntityId id;
+    private Instant createdAt;
     private final EntityId tribeId;
     private final MissionType type;
     private final int offeredTurn;
@@ -22,6 +28,7 @@ public final class TribeMission implements Serializable {
     public TribeMission(EntityId tribeId, MissionType type, int offeredTurn) {
         if (offeredTurn <= 0) throw new IllegalArgumentException("offeredTurn");
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.tribeId = Objects.requireNonNull(tribeId, "tribeId");
         this.type = Objects.requireNonNull(type, "type");
         this.offeredTurn = offeredTurn;
@@ -75,7 +82,10 @@ public final class TribeMission implements Serializable {
         };
     }
 
+    @Override
     public EntityId getId() { return id; }
+    @Override
+    public Instant getCreatedAt() { return EntityTime.restore(createdAt); }
     public EntityId getTribeId() { return tribeId; }
     public MissionType getType() { return type; }
     public int getOfferedTurn() { return offeredTurn; }
@@ -85,4 +95,10 @@ public final class TribeMission implements Serializable {
     public int getTurnsRemaining(int currentTurn) { return Math.max(0, deadlineTurn - currentTurn); }
     public MissionState getState() { return state; }
     public MissionStatus getStatus() { return state.getStatus(); }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
+    }
 }

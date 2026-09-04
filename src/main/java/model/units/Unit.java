@@ -1,6 +1,7 @@
 package model.units;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.map.Hex;
@@ -10,6 +11,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.Objects;
 
 public abstract class Unit implements OwnedEntity, Serializable {
@@ -18,6 +20,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
     private static final int DEFAULT_MAX_HIT_POINTS = 100;
 
     private final EntityId id;
+    private Instant createdAt;
     private final OwnerId ownerId;
     protected int actionPoints;
     protected final int maxActionPoints;
@@ -39,6 +42,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
         }
         if (maxHitPoints <= 0) throw new IllegalArgumentException("maxHitPoints");
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.maxActionPoints = maxActionPoints;
         this.actionPoints = maxActionPoints;
@@ -129,6 +133,8 @@ public abstract class Unit implements OwnedEntity, Serializable {
     @Override
     public EntityId getId() { return id; }
     @Override
+    public Instant getCreatedAt() { return EntityTime.restore(createdAt); }
+    @Override
     public OwnerId getOwnerId() { return ownerId; }
     public boolean isAlive() { return isAlive; }
     public Hex getCurrentHex() { return currentHex; }
@@ -151,6 +157,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
     @Serial
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
         input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
         actionPoints = Math.max(0, Math.min(actionPoints, getMaxActionPoints()));
     }
 

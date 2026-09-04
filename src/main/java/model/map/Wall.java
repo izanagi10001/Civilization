@@ -1,12 +1,16 @@
 package model.map;
 
 import model.entity.EntityId;
+import model.entity.EntityTime;
 import model.entity.OwnedEntity;
 import model.entity.OwnerId;
 import model.combat.CombatStructure;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.time.Instant;
 import java.util.Objects;
 
 public final class Wall implements OwnedEntity, CombatStructure, Serializable {
@@ -17,6 +21,7 @@ public final class Wall implements OwnedEntity, CombatStructure, Serializable {
     public static final int DEFENSE_BONUS = 2;
 
     private final EntityId id;
+    private Instant createdAt;
     private final OwnerId ownerId;
     private final int maxHitPoints;
     private int hitPoints;
@@ -31,6 +36,7 @@ public final class Wall implements OwnedEntity, CombatStructure, Serializable {
     public Wall(OwnerId ownerId, int maxHitPoints) {
         if (maxHitPoints <= 0) throw new IllegalArgumentException("maxHitPoints");
         this.id = EntityId.create();
+        this.createdAt = EntityTime.now();
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         this.maxHitPoints = maxHitPoints;
         this.hitPoints = maxHitPoints;
@@ -93,6 +99,11 @@ public final class Wall implements OwnedEntity, CombatStructure, Serializable {
     }
 
     @Override
+    public Instant getCreatedAt() {
+        return EntityTime.restore(createdAt);
+    }
+
+    @Override
     public OwnerId getOwnerId() {
         return ownerId;
     }
@@ -115,5 +126,11 @@ public final class Wall implements OwnedEntity, CombatStructure, Serializable {
 
     public boolean isActive() {
         return active;
+    }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        createdAt = EntityTime.restore(createdAt);
     }
 }

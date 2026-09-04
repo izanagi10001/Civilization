@@ -30,7 +30,7 @@ class ArchitectureRulesTest {
 
         assertFalse(dependencies.isEmpty());
         assertTrue(dependencies.stream().anyMatch(dependency -> dependency.source().equals("main.Main")
-                && dependency.target().equals("client.bootstrap.DesktopApplication")));
+                && dependency.target().equals("offline.bootstrap.OfflineDesktopApplication")));
         assertTrue(violations.isEmpty(), () -> String.join(System.lineSeparator(), violations));
     }
 
@@ -42,8 +42,16 @@ class ArchitectureRulesTest {
         assertForbidden("server.game.Match", "client.network.TcpClient");
         assertForbidden("server.game.Match", "controller.audio.AudioController");
         assertForbidden("server.game.Match", "controller.session.LocalGameSession");
+        assertForbidden("server.game.Match", "util.GameSaveManager");
+        assertForbidden("server.game.Match", "util.save.GameSaveService");
         assertForbidden("server.game.Match", "java.awt.Image");
         assertForbidden("controller.session.LocalGameSession", "util.GameSaveManager");
+        assertAllowed("offline.bootstrap.OfflineDesktopApplication", "util.GameSaveManager");
+        assertAllowed("offline.bootstrap.OfflineDesktopApplication", "controller.session.LocalGameSessionFactory");
+        assertAllowed("offline.bootstrap.OfflineDesktopApplication", "view.MainFrame");
+        assertForbidden("client.bootstrap.OnlineDesktopApplication", "util.GameSaveManager");
+        assertForbidden("client.bootstrap.OnlineDesktopApplication", "controller.session.LocalGameSession");
+        assertForbidden("client.bootstrap.OnlineDesktopApplication", "view.MainFrame");
     }
 
     @Test
@@ -58,7 +66,8 @@ class ArchitectureRulesTest {
         assertForbidden("client.network.TcpClient", "javax.swing.SwingUtilities");
         assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
-        assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.DesktopApplication");
+        assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.OnlineDesktopApplication");
+        assertForbidden("view.multiplayer.MatchPanel", "offline.bootstrap.OfflineDesktopApplication");
     }
 
     @Test

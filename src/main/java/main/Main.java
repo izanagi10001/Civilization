@@ -1,12 +1,12 @@
 package main;
 
-import client.bootstrap.DesktopApplication;
+import offline.bootstrap.OfflineDesktopApplication;
 
 public final class Main {
     private Main() {
     }
 
     public static void main(String[] args) {
-        DesktopApplication.launch();
+        OfflineDesktopApplication.launch();
     }
 }
