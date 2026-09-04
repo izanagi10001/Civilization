@@ -108,8 +108,12 @@ class ArchitectureRulesTest {
         assertForbidden("client.controller.RemoteActionController", "java.net.Socket");
         assertForbidden("protocol.message.ActionRequest", "com.google.gson.Gson");
         assertForbidden("protocol.message.ActionRequest", "model.entity.OwnerId");
+        assertForbidden("protocol.message.LobbyStateBroadcast", "model.entity.OwnerId");
         assertAllowed("server.action.ServerActionService", "server.identity.ConnectionIdentityRegistry");
         assertAllowed("server.action.ServerActionService", "protocol.message.ActionRequest");
+        assertAllowed("server.lobby.LobbyService", "server.identity.ConnectionIdentityRegistry");
+        assertAllowed("server.lobby.LobbyService", "protocol.message.LobbyMessage");
+        assertForbidden("server.lobby.Lobby", "java.net.Socket");
         assertForbidden("server.validation.AuthenticatedAction", "client.network.TcpClient");
         assertForbidden("unclassified.NetworkManager", "java.lang.Object");
     }

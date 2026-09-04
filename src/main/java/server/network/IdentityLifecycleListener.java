@@ -38,8 +38,11 @@ public final class IdentityLifecycleListener implements ServerEventListener {
 
     @Override
     public void onClientDisconnected(ConnectionInfo connection, ConnectionTermination termination) {
-        identities.revoke(connection.id());
-        delegate.onClientDisconnected(connection, termination);
+        try {
+            delegate.onClientDisconnected(connection, termination);
+        } finally {
+            identities.revoke(connection.id());
+        }
     }
 
     @Override

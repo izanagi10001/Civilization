@@ -50,6 +50,51 @@ public final class MessageFactory {
         return envelope(MessageKind.BROADCAST, MessageType.STATE_UPDATE_BROADCAST, cause.messageId(), payload);
     }
 
+    public MessageEnvelope<LobbyCreateRequest> lobbyCreateRequest(LobbyCreateRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_CREATE_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyJoinRequest> lobbyJoinRequest(LobbyJoinRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_JOIN_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyLeaveRequest> lobbyLeaveRequest(LobbyLeaveRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_LEAVE_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyReadyRequest> lobbyReadyRequest(LobbyReadyRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_READY_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyMapSelectionRequest> lobbyMapSelectionRequest(LobbyMapSelectionRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_MAP_SELECTION_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyStartRequest> lobbyStartRequest(LobbyStartRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.LOBBY_START_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyCommandResponse> lobbyCommandResponse(
+            MessageEnvelope<? extends LobbyMessage> request,
+            LobbyCommandResponse payload
+    ) {
+        return envelope(MessageKind.RESPONSE, MessageType.LOBBY_COMMAND_RESPONSE,
+                requestId(request), payload);
+    }
+
+    public MessageEnvelope<LobbyStateBroadcast> lobbyState(LobbyStateBroadcast payload) {
+        return envelope(MessageKind.BROADCAST, MessageType.LOBBY_STATE_BROADCAST, null, payload);
+    }
+
+    public MessageEnvelope<LobbyStateBroadcast> lobbyState(
+            MessageEnvelope<? extends LobbyMessage> cause,
+            LobbyStateBroadcast payload
+    ) {
+        Objects.requireNonNull(cause, "cause");
+        return envelope(MessageKind.BROADCAST, MessageType.LOBBY_STATE_BROADCAST,
+                cause.messageId(), payload);
+    }
+
     private MessageId requestId(MessageEnvelope<? extends ProtocolMessage> request) {
         Objects.requireNonNull(request, "request");
         if (request.kind() != MessageKind.REQUEST) {
