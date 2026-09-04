@@ -69,7 +69,6 @@ public final class ForestGenerator implements TerrainPopulator {
 
     public void spawnWildForests(Hex[][] map) {
         int numberOfClusters = settings.scaleFeatureCount(4);
-        int clusterSize = 6;
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
         for (int i = 0; i < numberOfClusters; i++) {
@@ -91,6 +90,7 @@ public final class ForestGenerator implements TerrainPopulator {
 
             }
             if (seedHex == null) break;
+            int clusterSize = 5 + randomSource.nextInt(5);
             List<Hex> frontiers = new ArrayList<>();
             frontiers.addAll(HexUtils.getNeighbors(seedHex.getRow(), seedHex.getCol(), map));
 

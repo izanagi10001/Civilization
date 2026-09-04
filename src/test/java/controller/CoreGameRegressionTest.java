@@ -102,9 +102,9 @@ class CoreGameRegressionTest {
 
         new TurnController(state).endTurn();
 
-        assertEquals(4, townHall.getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(50, townHall.getTreasury().getAmount(ResourceType.WOOD));
-        assertEquals(3, farm.getLastTurnYield());
+        assertEquals(5, townHall.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(52, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(4, farm.getLastTurnYield());
         assertEquals(0, worker.getActionPoints());
     }
 
@@ -209,7 +209,7 @@ class CoreGameRegressionTest {
         new TurnController(state).endTurn();
 
         assertEquals(1, townHall.getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(1, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, townHall.getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(0, foreignFarm.getLastTurnYield());
         assertEquals(foreignWorker.getMaxActionPoints() - 1, foreignWorker.getActionPoints());
         assertEquals(List.of(), state.getPlayerUnits());
@@ -488,9 +488,9 @@ class CoreGameRegressionTest {
     void defaultMapUsesExpandedStandardDimensions() {
         GameState state = new GameInitializer().setupNewGame(37L);
 
-        assertEquals(32, state.getGameMap().getWidth());
+        assertEquals(40, state.getGameMap().getWidth());
         assertEquals(32, state.getGameMap().getHeight());
-        assertEquals(1_024, state.getGameMap().getAllHexes().size());
+        assertEquals(1_280, state.getGameMap().getAllHexes().size());
     }
 
     @Test

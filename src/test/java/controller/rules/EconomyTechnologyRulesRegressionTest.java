@@ -5,6 +5,7 @@ import controller.production.ProductionController;
 import controller.turn.TurnContext;
 import controller.turn.system.BuildingEconomySystem;
 import controller.turn.system.UnitUpkeepSystem;
+import model.buildings.Building;
 import model.buildings.Farm;
 import model.buildings.TownHallLevel;
 import model.economy.TurnResourceLedger;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EconomyTechnologyRulesRegressionTest {
     @Test
-    void safeguardStaysExactlyOneFoodAndWoodAcrossAllHappinessStates() {
+    void safeguardStaysExactlyOneFoodAndThreeWoodAcrossAllHappinessStates() {
         for (int score : List.of(-8, -3, 0, 5)) {
             GameState state = game();
             state.getHappiness().adjustInstantly(score);
@@ -32,7 +33,7 @@ class EconomyTechnologyRulesRegressionTest {
             new BuildingEconomySystem().onTurnEvent(context);
             new UnitUpkeepSystem().onTurnEvent(context);
             assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-            assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+            assertEquals(3, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
             assertEquals(0, state.getPlayerTownHall().getUpkeepCost());
         }
     }
@@ -47,7 +48,7 @@ class EconomyTechnologyRulesRegressionTest {
             new UnitUpkeepSystem().onTurnEvent(context);
         }
         assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
     }
 
     @Test
@@ -71,8 +72,31 @@ class EconomyTechnologyRulesRegressionTest {
             assertTrue(new Farm(state.getPlayerId()).placeOn(hex(state, column)));
         }
         endTurnWithoutDisaster(state);
-        assertEquals(98, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
-        assertEquals(-2, state.getResourceFlowReport().getNetChange(ResourceType.WOOD));
+        assertEquals(100, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(0, state.getResourceFlowReport().getNetChange(ResourceType.WOOD));
+    }
+
+    @Test
+    void buildingSurvivesFourConsecutiveMissedPaymentsAndIsRemovedOnTheFifth() {
+        GameState state = game();
+        for (int column = 1; column <= 3; column++) {
+            assertTrue(new Farm(state.getPlayerId()).placeOn(hex(state, column)));
+        }
+        Farm endangeredFarm = new Farm(state.getPlayerId());
+        assertTrue(endangeredFarm.placeOn(hex(state, 4)));
+        assertEquals(5, Building.MAX_CONSECUTIVE_MISSED_UPKEEP_TURNS);
+
+        for (int missedTurn = 1; missedTurn < Building.MAX_CONSECUTIVE_MISSED_UPKEEP_TURNS; missedTurn++) {
+            endTurnWithoutDisaster(state);
+            assertTrue(endangeredFarm.isActive(), "missed turn " + missedTurn);
+            assertSame(endangeredFarm, hex(state, 4).getBuilding());
+        }
+
+        endTurnWithoutDisaster(state);
+
+        assertFalse(endangeredFarm.isActive());
+        assertNull(endangeredFarm.getCurrentHex());
+        assertNull(hex(state, 4).getBuilding());
     }
 
     @Test
@@ -143,7 +167,7 @@ class EconomyTechnologyRulesRegressionTest {
         for (int i = 1; i <= 3; i++) {
             endTurnWithoutDisaster(state);
             assertEquals(i, treasury.getAmount(ResourceType.FOOD));
-            assertEquals(i, treasury.getAmount(ResourceType.WOOD));
+            assertEquals(i * 3, treasury.getAmount(ResourceType.WOOD));
             assertEquals(i < 3 ? TownHallLevel.BASE_CAMP : TownHallLevel.SETTLEMENT, town.getLevel());
         }
         assertEquals(190, town.getHitPoints());
@@ -158,7 +182,7 @@ class EconomyTechnologyRulesRegressionTest {
             assertEquals(i < 5 ? TownHallLevel.SETTLEMENT : TownHallLevel.CAPITAL, town.getLevel());
         }
         assertEquals(8, treasury.getAmount(ResourceType.FOOD));
-        assertEquals(8, treasury.getAmount(ResourceType.WOOD));
+        assertEquals(24, treasury.getAmount(ResourceType.WOOD));
     }
 
     @Test

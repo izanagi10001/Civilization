@@ -65,7 +65,10 @@ public class AssetManager {
         loadAsset("MOUNTAIN", "Mountain1.png");
         assets.put("MOUNTAIN_IRON", getAsset("MOUNTAIN"));
         loadAsset("MOUNTAIN_RANGE", "mountain.png");
+        assets.put("VOLCANO", getAsset("MOUNTAIN_RANGE"));
         loadAsset("GRASSLAND", "grassland.png");
+        loadAsset("COAST", "terrain/coast_tile_v2.png");
+        loadAsset("SEA", "terrain/sea_tile_v2.png");
 
         loadAsset("FARM", "farm.png");
         loadOptionalAsset("LUMBERMILL", "lumber_mill.png");
@@ -84,5 +87,6 @@ public class AssetManager {
 
         loadAsset("UNIT_PANEL_BG", "unit_panel_bg.png");
         loadAsset("PROD_BTN_BG", "prod_btn_bg.png");
+        loadAsset("UNIT_PIN_FRAME", "units/unit_pin_frame_v2.png");
     }
 }

@@ -43,4 +43,9 @@ public final class CombatResolver {
     public CombatResult attackStructure(Hex attackerHex, Hex defenderHex, CombatTargetType targetType) {
         return structureAttackResolver.resolve(attackerHex, defenderHex, targetType);
     }
+
+    public CombatResult attackStructureFor(OwnerId attackingOwnerId, Hex attackerHex, Hex defenderHex,
+                                           CombatTargetType targetType) {
+        return structureAttackResolver.resolveFor(attackingOwnerId, attackerHex, defenderHex, targetType);
+    }
 }

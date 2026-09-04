@@ -17,6 +17,8 @@ import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 
 public final class HexTileRenderer {
+    private final VolcanoTerrainPainter volcanoPainter = new VolcanoTerrainPainter();
+
     public void paint(Graphics2D graphics, Hex hex, Polygon polygon, int centerX, int centerY) {
         ImprovementPainter improvement = ImprovementArt.forBuilding(hex.getBuilding());
         Graphics2D tile = (Graphics2D) graphics.create();
@@ -29,6 +31,7 @@ public final class HexTileRenderer {
             int height = (int) (bounds.height * 1.45);
             BufferedImage image = AssetManager.getTerrainAsset(hex);
             if (image != null) tile.drawImage(image, centerX - width / 2, centerY - height / 2, width, height, null);
+            if (hex.getTerrainType() == TerrainType.VOLCANO) volcanoPainter.paint(tile, centerX, centerY);
             if (hex.isInsideBorder()) {
                 tile.setColor(new Color(15, 210, 250, 45));
                 tile.fillPolygon(polygon);
@@ -48,7 +51,7 @@ public final class HexTileRenderer {
                     ground.dispose();
                 }
             }
-            if (hex.getTerrainType().isImpassable()) {
+            if (hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE) {
                 tile.setColor(new Color(28, 30, 42, 115));
                 tile.fillPolygon(polygon);
                 tile.setColor(new Color(220, 90, 80, 170));
@@ -62,8 +65,10 @@ public final class HexTileRenderer {
         graphics.setColor(new Color(30, 25, 20, 160));
         graphics.setStroke(new BasicStroke(2.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         graphics.drawPolygon(polygon);
-        if (hex.getTerrainType().isImpassable()) {
+        if (hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE) {
             badge(graphics, "BLOCKED RANGE", centerX, centerY + 42, new Color(255, 170, 155));
+        } else if (hex.getTerrainType() == TerrainType.VOLCANO) {
+            badge(graphics, "ACTIVE VOLCANO", centerX, centerY + 42, new Color(255, 175, 85));
         } else {
             ResourceType resource = hex.getResourceType();
             if (resource != null && resource != ResourceType.NONE) {
@@ -95,6 +100,7 @@ public final class HexTileRenderer {
         return switch (terrain) {
             case MOUNTAIN -> new Color(110, 115, 120);
             case MOUNTAIN_RANGE -> new Color(65, 70, 78);
+            case VOLCANO -> new Color(72, 48, 42);
             case FOREST -> new Color(30, 65, 30);
             case GRASSLAND -> new Color(55, 120, 50);
             case COAST -> new Color(210, 185, 105);

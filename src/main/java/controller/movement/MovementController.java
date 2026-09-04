@@ -9,6 +9,8 @@ import model.map.TerrainType;
 import model.map.HexUtils;
 import model.movement.TerrainTraversalRules;
 import model.technology.TechnologyType;
+import model.units.UnitDomain;
+import model.climate.MapPosition;
 
 import java.util.Map;
 import java.util.Objects;
@@ -29,7 +31,8 @@ public class MovementController {
     public boolean moveUnit(Unit unit, Hex target) {
         MovementAvailability availability = getMovementAvailability(unit, target);
         if (!availability.available()) return false;
-        boolean enteringSea = unit.getCurrentHex().getTerrainType() != TerrainType.SEA
+        boolean enteringSea = unit.getDomain() == UnitDomain.LAND
+                && unit.getCurrentHex().getTerrainType() != TerrainType.SEA
                 && target.getTerrainType() == TerrainType.SEA;
         if (!unit.move(target, availability.actionPointCost(), gameMap.getGrid())) return false;
         if (enteringSea) unit.decreaseActionPoints(unit.getActionPoints());
@@ -48,12 +51,19 @@ public class MovementController {
         if (unit instanceof Worker worker && worker.isWorking()) {
             return MovementAvailability.unavailable("Release this Worker from its facility before moving.");
         }
+        if (state != null && state.getClimateState().isTerrainBlocked(
+                new MapPosition(target.getRow(), target.getCol()), state.getCurrentTurn())) {
+            return MovementAvailability.unavailable("This hex is temporarily blocked by a natural disaster.");
+        }
         if (!target.isDiscovered() && !(unit instanceof Explorer)) {
             return MovementAvailability.unavailable("Only an Explorer can enter an undiscovered hex.");
         }
         boolean sailingUnlocked = state != null && state.isPlayerOwned(unit)
                 && state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.SAILING);
         if (!TerrainTraversalRules.canEnter(unit, target, sailingUnlocked)) {
+            if (unit.getDomain() == UnitDomain.NAVAL) {
+                return MovementAvailability.unavailable("Naval units can move only on Sea hexes.");
+            }
             if (target.getTerrainType() == TerrainType.SEA) {
                 return MovementAvailability.unavailable("Research Sailing before entering Sea.");
             }

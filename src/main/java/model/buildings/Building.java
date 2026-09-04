@@ -19,6 +19,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
     @Serial
     private static final long serialVersionUID = 4L;
     private static final int DEFAULT_MAX_HIT_POINTS = 100;
+    public static final int MAX_CONSECUTIVE_MISSED_UPKEEP_TURNS = 5;
 
     private final EntityId id;
     private final OwnerId ownerId;
@@ -95,7 +96,7 @@ public abstract class Building implements OwnedEntity, CombatStructure, Serializ
 
     public final void handleMissedUpkeep() {
         missedUpkeepTurns++;
-        if (missedUpkeepTurns >= 3) destroy();
+        if (missedUpkeepTurns >= MAX_CONSECUTIVE_MISSED_UPKEEP_TURNS) destroy();
     }
 
     public final void resetMissedUpkeep() {

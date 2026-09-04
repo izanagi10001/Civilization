@@ -10,6 +10,9 @@ import view.save.SaveSlotDialogs;
 import view.scenario.EvaluationScenarioDialog;
 import view.settings.AudioSettingsDialog;
 import view.ui.MainMenuPanel;
+import view.mapeditor.MapEditorPanel;
+import controller.mapeditor.MapEditorController;
+import model.editor.MapDesign;
 
 import javax.swing.*;
 import java.awt.Component;
@@ -23,13 +26,15 @@ public class MainFrame extends JFrame {
     private final GameSaveManager saveManager;
     private final AudioController audioController;
     private final LocalGameSessionFactory sessions;
+    private final MapEditorController mapEditorController;
     private EvaluationScenario activeScenario;
 
     public MainFrame(GameSaveManager saveManager, AudioController audioController,
-                     LocalGameSessionFactory sessions) {
+                     LocalGameSessionFactory sessions, MapEditorController mapEditorController) {
         this.saveManager = Objects.requireNonNull(saveManager, "saveManager");
         this.audioController = Objects.requireNonNull(audioController, "audioController");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.mapEditorController = Objects.requireNonNull(mapEditorController, "mapEditorController");
         setTitle("Civilization VI - Java Version");
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
@@ -72,6 +77,24 @@ public class MainFrame extends JFrame {
         activeScenario = null;
         setTitle("Civilization VI - Java Version");
         launchGame();
+    }
+
+    public void openMapEditor() {
+        setContentPane(new MapEditorPanel(mapEditorController, this::startMenu, this::startEditedMapGame));
+        revalidate();
+        repaint();
+    }
+
+    private void startEditedMapGame(MapDesign design) {
+        try {
+            gameSession = sessions.newEditedMapGame(design);
+            activeScenario = null;
+            setTitle("Civilization VI - Custom Map");
+            launchGame();
+        } catch (RuntimeException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(),
+                    "Custom Map Cannot Start", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     public void launchEvaluationScenario(EvaluationScenario scenario) {

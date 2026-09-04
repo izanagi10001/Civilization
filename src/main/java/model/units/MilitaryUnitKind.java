@@ -5,6 +5,8 @@ public enum MilitaryUnitKind {
     ARCHER(2, 2, 6, 100, 1, true, true),
     CAVALRY(1, 1, 8, 100, 2, true, true),
     CATAPULT(1, 2, 20, 50, 50, false, true),
+    GALLEY(2, 1, 12, 120, 2, true, true),
+    PIRATE(1, 2, 10, 100, 1, true, true),
     BEAR(2, 1, 0, 120, 1, true, true);
 
     private final int stackLimit;

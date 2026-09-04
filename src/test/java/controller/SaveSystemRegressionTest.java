@@ -47,7 +47,7 @@ class SaveSystemRegressionTest {
         new BuildingEconomySystem().onTurnEvent(new TurnContext(state, 1));
 
         assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(1, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
     }
 
     @Test
@@ -126,7 +126,7 @@ class SaveSystemRegressionTest {
         GameState loaded = manager.load(SaveSlot.AUTOSAVE).getGameState().orElseThrow();
         assertEquals(2, loaded.getCurrentTurn());
         assertEquals(1, loaded.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(1, loaded.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, loaded.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
     }
 
     @Test

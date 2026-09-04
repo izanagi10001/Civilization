@@ -20,6 +20,9 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.List;
 import model.climate.Season;
+import model.climate.DisasterType;
+import model.climate.MapPosition;
+import model.units.UnitDomain;
 
 public class GameMapPanel extends JPanel {
     private final GameMap gameMap;
@@ -46,6 +49,8 @@ public class GameMapPanel extends JPanel {
     private final BuildingRenderer buildingRenderer = new BuildingRenderer();
     private final InfrastructureRenderer infrastructureRenderer = new InfrastructureRenderer();
     private final DisasterEffectRenderer disasterEffectRenderer = new DisasterEffectRenderer();
+    private final UnitMarkerRenderer unitMarkerRenderer = new UnitMarkerRenderer();
+    private final TerrainBlockageRenderer terrainBlockageRenderer = new TerrainBlockageRenderer();
     private String statusMessage;
     private boolean statusWarning;
     private long statusMessageExpiresAt;
@@ -149,6 +154,7 @@ public class GameMapPanel extends JPanel {
         }
 
         drawTerritoryBorder(g2d);
+        drawTerrainBlockages(g2d);
         infrastructureRenderer.paint(g2d, gameMap, hexGeometry);
 
         for (int row = 0; row < grid.length; row++) for (int col = 0; col < grid[row].length; col++) {
@@ -162,13 +168,15 @@ public class GameMapPanel extends JPanel {
             }
             drawUnitStack(g2d, hex, cx, cy);
         }
-        if (animatingUnit != null) { g2d.setColor(new Color(250, 200, 50, 250)); g2d.fillOval((int)animX - 16, (int)animY - 16, 32, 32); g2d.setColor(Color.BLACK); g2d.setStroke(new BasicStroke(2)); g2d.drawOval((int)animX - 16, (int)animY - 16, 32, 32); }
+        if (animatingUnit != null) unitMarkerRenderer.paint(g2d, animatingUnit,
+                (int) animX, (int) animY, isFriendly(animatingUnit), animatingUnit == selectedUnit);
         drawDisasterEffect(g2d);
         effectOverlay.paint(g2d, hexGeometry);
         g2d.setTransform(ot);
         drawSeasonEffect(g2d);
         drawSelectedHexDetails(g2d);
-        if (draggedUnitVisual != null) { g2d.setColor(new Color(150, 220, 255, 230)); g2d.fillOval(dragMouseX - 18, dragMouseY - 18, 36, 36); g2d.setColor(Color.WHITE); g2d.drawOval(dragMouseX - 18, dragMouseY - 18, 36, 36); }
+        if (draggedUnitVisual != null) unitMarkerRenderer.paint(g2d, draggedUnitVisual,
+                dragMouseX, dragMouseY, isFriendly(draggedUnitVisual), draggedUnitVisual == selectedUnit);
         drawStatusMessage(g2d);
     }
 
@@ -190,6 +198,13 @@ public class GameMapPanel extends JPanel {
                 .filter(event -> event.visibleToPlayer() && event.turn() >= state.getCurrentTurn() - 1)
                 .ifPresent(event -> disasterEffectRenderer.paint(graphics, event, gameMap,
                         hexPolygons, hexGeometry, System.currentTimeMillis()));
+    }
+
+    private void drawTerrainBlockages(Graphics2D graphics) {
+        if (state == null) return;
+        state.getClimateState().getActiveTerrainBlockages(state.getCurrentTurn())
+                .forEach(blockage -> terrainBlockageRenderer.paint(
+                        graphics, blockage, gameMap, hexPolygons, state.getCurrentTurn()));
     }
 
     private void drawSeasonEffect(Graphics2D graphics) {
@@ -294,20 +309,14 @@ public class GameMapPanel extends JPanel {
             Unit unit = visibleUnits.get(index);
             int offsetX = (int) Math.round((index - (renderedCount - 1) / 2.0) * 20.0);
             int offsetY = index * 4;
+            if (isShakenBySeaStorm(unit, hex)) {
+                offsetX += Math.floorMod((int) (System.currentTimeMillis() / 75L), 2) == 0 ? -4 : 4;
+                offsetY += Math.floorMod((int) (System.currentTimeMillis() / 110L), 2) == 0 ? -2 : 2;
+            }
             int x = centerX + offsetX;
             int y = centerY + offsetY;
-            graphics.setColor(playerId == null || unit.isOwnedBy(playerId)
-                    ? new Color(50, 150, 255, 230)
-                    : new Color(210, 95, 55, 230));
-            graphics.fillOval(x - 14, y - 14, 28, 28);
-            graphics.setColor(unit == selectedUnit ? new Color(255, 215, 50) : Color.WHITE);
-            graphics.setStroke(new BasicStroke(unit == selectedUnit ? 3.0f : 1.5f));
-            graphics.drawOval(x - 14, y - 14, 28, 28);
-            graphics.setFont(new Font("Arial", Font.BOLD, 13));
-            String initial = unit.getClass().getSimpleName().substring(0, 1);
-            graphics.drawString(initial, x - graphics.getFontMetrics().stringWidth(initial) / 2,
-                    y + graphics.getFontMetrics().getAscent() / 2 - 2);
-            drawHealthBar(graphics, x - 14, y + 17, 28, 4,
+            unitMarkerRenderer.paint(graphics, unit, x, y, isFriendly(unit), unit == selectedUnit);
+            drawHealthBar(graphics, x - 16, y + 23, 32, 4,
                     unit.getHitPoints(), unit.getMaxHitPoints());
         }
         if (visibleUnits.size() > renderedCount) {
@@ -318,6 +327,20 @@ public class GameMapPanel extends JPanel {
             graphics.setFont(new Font("Arial", Font.BOLD, 11));
             graphics.drawString(remaining, centerX + 23, centerY + 25);
         }
+    }
+
+    private boolean isFriendly(Unit unit) {
+        return playerId == null || unit.isOwnedBy(playerId);
+    }
+
+    private boolean isShakenBySeaStorm(Unit unit, Hex hex) {
+        if (state == null || unit.getDomain() != UnitDomain.NAVAL) return false;
+        MapPosition position = new MapPosition(hex.getRow(), hex.getCol());
+        return state.getClimateState().getLatestDisaster()
+                .filter(event -> event.type() == DisasterType.SEA_STORM)
+                .filter(event -> event.turn() >= state.getCurrentTurn() - 1)
+                .map(event -> event.affectedPositions().contains(position))
+                .orElse(false);
     }
 
     private void drawBuildingHealth(Graphics2D graphics, Building building, int centerX, int centerY) {

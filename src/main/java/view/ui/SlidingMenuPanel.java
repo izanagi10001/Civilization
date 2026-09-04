@@ -2,7 +2,9 @@ package view.ui;
 
 import controller.production.ProductionAvailability;
 import controller.production.ProductionController;
+import controller.production.NavalProductionController;
 import controller.session.LocalGameSession;
+import model.buildings.Dock;
 import model.buildings.TownHallLevel;
 import model.game.GameState;
 import model.production.ProductionCommand;
@@ -10,6 +12,8 @@ import model.production.ProductionCommandType;
 import model.resources.ResourceType;
 import model.technology.TechnologyType;
 import model.units.UnitType;
+import model.units.UnitProductionSite;
+import model.production.DockProductionOrder;
 import view.assets.AssetManager;
 
 import javax.swing.*;
@@ -31,6 +35,7 @@ public final class SlidingMenuPanel extends JPanel {
     private final JPanel listPanel;
     private final GameState state;
     private final ProductionController productionController;
+    private final NavalProductionController navalProductionController;
     private final Runnable onChange;
 
     public SlidingMenuPanel(LocalGameSession session, int screenWidth, int screenHeight,
@@ -38,6 +43,7 @@ public final class SlidingMenuPanel extends JPanel {
         Objects.requireNonNull(session, "session");
         state = session.state();
         productionController = session.production();
+        navalProductionController = session.navalProduction();
         this.onChange = onChange;
         openX = screenWidth - menuWidth;
         closedX = screenWidth - 35;
@@ -71,7 +77,7 @@ public final class SlidingMenuPanel extends JPanel {
         };
         content.setOpaque(false);
         content.setBorder(BorderFactory.createEmptyBorder(20, 15, 20, 15));
-        JLabel title = new JLabel("Town Production", SwingConstants.CENTER);
+        JLabel title = new JLabel("Empire Production", SwingConstants.CENTER);
         title.setForeground(Color.WHITE);
         title.setFont(new Font("Serif", Font.BOLD, 24));
         content.add(title, BorderLayout.NORTH);
@@ -146,11 +152,51 @@ public final class SlidingMenuPanel extends JPanel {
         listPanel.add(Box.createVerticalStrut(20));
 
         addSection("UNITS", new Color(240, 200, 100));
-        for (UnitType type : UnitType.values()) addUnitOption(type);
+        for (UnitType type : UnitType.values()) {
+            if (type.getProductionSite() == UnitProductionSite.TOWN_HALL) addUnitOption(type);
+        }
+        listPanel.add(Box.createVerticalStrut(20));
+
+        addNavalProductionOptions();
         listPanel.add(Box.createVerticalStrut(20));
 
         addSection("TECHNOLOGIES", new Color(150, 200, 240));
         for (TechnologyType type : TechnologyType.values()) addTechnologyOption(type);
+    }
+
+    private void addNavalProductionOptions() {
+        addSection("DOCK PRODUCTION", new Color(105, 205, 235));
+        java.util.List<Dock> docks = navalProductionController.getPlayerDocks();
+        if (docks.isEmpty()) {
+            listPanel.add(createDetailRow(
+                    "Build a Dock on a Coast tile after reaching Settlement to launch Fishing Boats and Galleys.",
+                    new Color(190, 215, 225)));
+            return;
+        }
+        for (int index = 0; index < docks.size(); index++) {
+            Dock dock = docks.get(index);
+            listPanel.add(createInfoRow("Dock " + (index + 1) + " · hex "
+                    + dock.getCurrentHex().getRow() + "," + dock.getCurrentHex().getCol(), Color.WHITE));
+            DockProductionOrder order = dock.getActiveProductionOrder();
+            if (order != null) {
+                listPanel.add(createDetailRow(order.getUnitType().getDisplayName() + " · "
+                        + order.getTurnsRemaining() + "/" + order.getTotalTurns() + " Turns remaining",
+                        new Color(235, 205, 130)));
+                listPanel.add(createRow("Cancel Dock Order (No Refund)", ProductionAvailability.allowed(), () -> {
+                    if (navalProductionController.cancel(dock)) onChange.run();
+                }));
+            } else {
+                for (UnitType type : UnitType.values()) {
+                    if (type.getProductionSite() != UnitProductionSite.DOCK) continue;
+                    String label = type.getDisplayName() + optionDetails(type.getRequiredTurns(), type.getCost());
+                    listPanel.add(createRow(label, navalProductionController.getAvailability(dock, type), () -> {
+                        if (navalProductionController.queue(dock, type)) onChange.run();
+                    }));
+                    listPanel.add(Box.createVerticalStrut(5));
+                }
+            }
+            listPanel.add(Box.createVerticalStrut(12));
+        }
     }
 
     private void addSection(String heading, Color color) {

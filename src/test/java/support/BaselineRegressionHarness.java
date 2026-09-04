@@ -196,9 +196,9 @@ public final class BaselineRegressionHarness {
 
         new TurnController(state).endTurn();
 
-        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 4);
-        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 50);
-        require(farm.getLastTurnYield() == 3);
+        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 5);
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 52);
+        require(farm.getLastTurnYield() == 4);
         require(worker.getActionPoints() == 0);
     }
 
@@ -300,7 +300,7 @@ public final class BaselineRegressionHarness {
         new TurnController(state).endTurn();
 
         require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 1);
-        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 1);
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 3);
         require(foreignFarm.getLastTurnYield() == 0);
         require(foreignWorker.getActionPoints() == foreignWorker.getMaxActionPoints() - 1);
         require(state.getPlayerUnits().isEmpty());
@@ -534,9 +534,9 @@ public final class BaselineRegressionHarness {
     private static void defaultMapUsesExpandedStandardDimensions() {
         GameState state = new GameInitializer().setupNewGame(37L);
 
-        require(state.getGameMap().getWidth() == 32);
+        require(state.getGameMap().getWidth() == 40);
         require(state.getGameMap().getHeight() == 32);
-        require(state.getGameMap().getAllHexes().size() == 1_024);
+        require(state.getGameMap().getAllHexes().size() == 1_280);
     }
 
     private static void customMapSettingsDriveDimensionsAndFeatureScaling() {
@@ -1213,7 +1213,7 @@ public final class BaselineRegressionHarness {
         farmerFixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 10);
 
         new TurnController(farmerFixture.state()).endTurn();
-        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 5);
+        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 6);
 
         TribeFixture warriorFixture = tribeFixture(TribeType.WARRIOR);
         warriorFixture.tribe().changeRelation(70);

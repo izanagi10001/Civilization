@@ -13,6 +13,7 @@ public final class Bear extends MilitaryUnit {
 
     public static final int ATTACK_DAMAGE = 35;
     public static final int PREPARATION_TURNS = 2;
+    private static final int BASE_ACTION_POINTS = 1;
 
     private final Hex denHex;
     private final int emergenceTurn;
@@ -25,7 +26,7 @@ public final class Bear extends MilitaryUnit {
     }
 
     public Bear(OwnerId ownerId, Hex denHex, Hex startHex, int emergenceTurn) {
-        super(ownerId, 2, 1, startHex, 0, MilitaryUnitKind.BEAR);
+        super(ownerId, BASE_ACTION_POINTS, 1, startHex, 0, MilitaryUnitKind.BEAR);
         if (emergenceTurn < 0) throw new IllegalArgumentException("emergenceTurn");
         this.denHex = denHex;
         this.emergenceTurn = emergenceTurn;
@@ -37,6 +38,11 @@ public final class Bear extends MilitaryUnit {
 
     public int getEmergenceTurn() {
         return emergenceTurn;
+    }
+
+    @Override
+    public int getMaxActionPoints() {
+        return BASE_ACTION_POINTS;
     }
 
     public int turnsUntilActive(int turn) {

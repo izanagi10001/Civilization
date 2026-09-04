@@ -10,6 +10,6 @@ public final class Farm extends ResourceBuilding {
     private static final long serialVersionUID = 1L;
 
     public Farm(OwnerId ownerId) {
-        super(ownerId, 2, 1, ResourceType.WOOD, 1, ResourceType.FOOD, 3);
+        super(ownerId, 2, 1, ResourceType.WOOD, 1, ResourceType.FOOD, 4);
     }
 }

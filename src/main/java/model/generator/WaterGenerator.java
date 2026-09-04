@@ -22,15 +22,52 @@ public final class WaterGenerator implements TerrainPopulator {
 
     @Override
     public void populate(Hex[][] map) {
-        int targetCount = settings.scaleFeatureCount(60);
+        int targetCount = settings.scaleFeatureCount(68);
         Set<Hex> sea = new LinkedHashSet<>();
-        List<Hex> frontier = new ArrayList<>(edgeHexes(map));
+        List<Hex> frontier = oceanSeeds(map);
         while (sea.size() < targetCount && !frontier.isEmpty()) {
             Hex selected = frontier.remove(randomSource.nextInt(frontier.size()));
             if (!isProtectedStart(selected, map) && sea.add(selected)) {
                 selected.setTerrainType(TerrainType.SEA);
                 for (Hex neighbor : HexUtils.getNeighbors(selected.getRow(), selected.getCol(), map)) {
                     if (!sea.contains(neighbor) && !frontier.contains(neighbor)) frontier.add(neighbor);
+                }
+            }
+        }
+        growInlandSea(map, sea);
+    }
+
+    private List<Hex> oceanSeeds(Hex[][] map) {
+        List<Hex> edge = edgeHexes(map);
+        List<Hex> result = new ArrayList<>();
+        int seedCount = Math.min(edge.size(), Math.max(5, settings.scaleFeatureCount(2)));
+        while (result.size() < seedCount && !edge.isEmpty()) {
+            result.add(edge.remove(randomSource.nextInt(edge.size())));
+        }
+        return result;
+    }
+
+    private void growInlandSea(Hex[][] map, Set<Hex> sea) {
+        int centerRow = map.length / 2;
+        int centerCol = map[0].length / 2;
+        List<Hex> candidates = new ArrayList<>(HexUtils.getHexesInRadius(centerRow, centerCol, 11, map));
+        Set<Hex> innerRing = new LinkedHashSet<>(HexUtils.getHexesInRadius(centerRow, centerCol, 6, map));
+        candidates.removeIf(hex -> innerRing.contains(hex) || hex.getTerrainType() != TerrainType.PLAINS);
+        if (candidates.isEmpty()) return;
+        Hex seed = candidates.get(randomSource.nextInt(candidates.size()));
+        List<Hex> frontier = new ArrayList<>();
+        frontier.add(seed);
+        int target = Math.max(6, settings.scaleFeatureCount(3));
+        int added = 0;
+        while (added < target && !frontier.isEmpty()) {
+            Hex selected = frontier.remove(randomSource.nextInt(frontier.size()));
+            if (isProtectedStart(selected, map) || !sea.add(selected)) continue;
+            selected.setTerrainType(TerrainType.SEA);
+            added++;
+            for (Hex neighbor : HexUtils.getNeighbors(selected.getRow(), selected.getCol(), map)) {
+                if (neighbor.getTerrainType() == TerrainType.PLAINS
+                        && !sea.contains(neighbor) && !frontier.contains(neighbor)) {
+                    frontier.add(neighbor);
                 }
             }
         }

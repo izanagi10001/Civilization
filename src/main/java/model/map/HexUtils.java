@@ -82,7 +82,7 @@ public final class HexUtils {
             Hex current = frontier.removeFirst();
             int distance = distances.get(current);
             current.setDiscovered(true);
-            if (distance >= radius || current.getTerrainType() == TerrainType.MOUNTAIN_RANGE && current != centerHex) {
+            if (distance >= radius || current.getTerrainType().isImpassable() && current != centerHex) {
                 continue;
             }
             for (Hex neighbor : getNeighbors(current.getRow(), current.getCol(), map)) {
@@ -95,22 +95,16 @@ public final class HexUtils {
 
     public static int distance(GameMap gameMap, Hex start, Hex destination) {
         if (gameMap == null || start == null || destination == null) return Integer.MAX_VALUE;
-        if (start == destination) return 0;
-        ArrayDeque<Hex> frontier = new ArrayDeque<>();
-        Map<Hex, Integer> distances = new HashMap<>();
-        frontier.add(start);
-        distances.put(start, 0);
-        while (!frontier.isEmpty()) {
-            Hex current = frontier.removeFirst();
-            int nextDistance = distances.get(current) + 1;
-            for (Hex neighbor : getNeighbors(current.getRow(), current.getCol(), gameMap.getGrid())) {
-                if (distances.containsKey(neighbor)) continue;
-                if (neighbor == destination) return nextDistance;
-                distances.put(neighbor, nextDistance);
-                frontier.addLast(neighbor);
-            }
+        if (gameMap.getHex(start.getRow(), start.getCol()) != start
+                || gameMap.getHex(destination.getRow(), destination.getCol()) != destination) {
+            return Integer.MAX_VALUE;
         }
-        return Integer.MAX_VALUE;
+        int startQ = start.getCol() - (start.getRow() - (start.getRow() & 1)) / 2;
+        int destinationQ = destination.getCol()
+                - (destination.getRow() - (destination.getRow() & 1)) / 2;
+        int deltaQ = startQ - destinationQ;
+        int deltaR = start.getRow() - destination.getRow();
+        return (Math.abs(deltaQ) + Math.abs(deltaR) + Math.abs(deltaQ + deltaR)) / 2;
     }
 
     private static boolean isValidCoordinate(int row, int col, Hex[][] map) {

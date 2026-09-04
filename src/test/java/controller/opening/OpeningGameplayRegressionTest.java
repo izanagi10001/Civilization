@@ -99,11 +99,12 @@ class OpeningGameplayRegressionTest {
     }
 
     @Test
-    void everyOpeningHasAllFourResourcesInsideItsInitialTerritory() {
+    void everyOpeningHasTwoFarmSitesAndAllExtractionResourcesInsideItsInitialTerritory() {
         for (long seed = 0; seed < 100; seed++) {
             Hex[][] map = new MapGenerator(new DeterministicRandom(seed)).generateMap();
             List<Hex> territory = HexUtils.getNeighbors(map.length / 2, map[0].length / 2, map);
-            assertTrue(territory.stream().anyMatch(BuildingType.FARM::isPlacementValid), "Food seed " + seed);
+            assertTrue(territory.stream().filter(BuildingType.FARM::isPlacementValid).count() >= 2,
+                    "Food seed " + seed);
             assertTrue(territory.stream().anyMatch(BuildingType.LUMBER_MILL::isPlacementValid), "Wood seed " + seed);
             assertTrue(territory.stream().anyMatch(BuildingType.STONE_MINE::isPlacementValid), "Stone seed " + seed);
             assertTrue(territory.stream().anyMatch(BuildingType.IRON_MINE::isPlacementValid), "Iron seed " + seed);
@@ -133,9 +134,9 @@ class OpeningGameplayRegressionTest {
 
         new BuildingEconomySystem().onTurnEvent(new TurnContext(state, 1));
 
-        assertEquals(5, town.getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(0, town.getTreasury().getAmount(ResourceType.WOOD));
-        assertEquals(3, farm.getLastTurnYield());
+        assertEquals(6, town.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(2, town.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(4, farm.getLastTurnYield());
     }
 
     @Test
@@ -185,6 +186,35 @@ class OpeningGameplayRegressionTest {
 
             assertFalse(state.getFoodSecurityState().isStarving(), "seed " + seed);
             assertTrue(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) > 0);
+        }
+    }
+
+    @Test
+    void oneStaffedFarmCreatesVisibleStoredFoodGrowthDuringTheOpeningSpring() {
+        for (long seed : List.of(0L, 1L, 8101L)) {
+            GameState state = new GameInitializer().setupNewGame(seed);
+            Hex farmHex = state.getGameMap().getAllHexes().stream().filter(Hex::isInsideBorder)
+                    .filter(BuildingType.FARM::isPlacementValid).findFirst().orElseThrow();
+            Builder builder = state.getPlayerUnits().stream().filter(Builder.class::isInstance)
+                    .map(Builder.class::cast).findFirst().orElseThrow();
+            Worker worker = state.getPlayerUnits().stream().filter(Worker.class::isInstance)
+                    .map(Worker.class::cast).findFirst().orElseThrow();
+            MovementController movement = new MovementController(state);
+            moveViaTown(state, movement, builder, farmHex);
+            if (builder.getActionPoints() < 1) new TurnController(state).endTurn();
+            assertTrue(new BuilderController(state).constructBuilding(builder, BuildingType.FARM,
+                    state.getPlayerTownHall().getTreasury(), state.getPlayerTownHall().getTechnologyManager(), 1));
+            Farm farm = (Farm) farmHex.getBuilding();
+            moveViaTown(state, movement, worker, farmHex);
+            if (worker.getActionPoints() < 1) new TurnController(state).endTurn();
+            assertTrue(new WorkerController().stationWorker(worker, 1));
+            int foodBeforeProduction = state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD);
+
+            new TurnController(state).endTurn();
+
+            assertEquals(foodBeforeProduction + 1,
+                    state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD), "seed " + seed);
+            assertEquals(4, farm.getLastTurnYield());
         }
     }
 

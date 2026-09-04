@@ -10,6 +10,7 @@ import model.map.TerrainType;
 import model.units.Bear;
 import model.units.MilitaryUnit;
 import model.units.Unit;
+import model.climate.MapPosition;
 
 import java.util.Comparator;
 import java.util.List;
@@ -53,7 +54,9 @@ public final class BearBehaviorService {
         List<Hex> candidates = HexUtils.getNeighbors(bear.getCurrentHex().getRow(), bear.getCurrentHex().getCol(),
                         state.getGameMap().getGrid()).stream()
                 .filter(hex -> hex.getTerrainType() != TerrainType.SEA)
-                .filter(hex -> hex.getTerrainType() != TerrainType.MOUNTAIN_RANGE)
+                .filter(hex -> !hex.getTerrainType().isImpassable())
+                .filter(hex -> !state.getClimateState().isTerrainBlocked(
+                        new MapPosition(hex.getRow(), hex.getCol()), state.getCurrentTurn()))
                 .filter(hex -> hex.canAcceptUnit(bear))
                 .filter(hex -> HexUtils.distance(state.getGameMap(), bear.getDenHex(), hex) <= 3)
                 .filter(hex -> HexUtils.distance(state.getGameMap(), hex, target)

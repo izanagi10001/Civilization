@@ -8,6 +8,8 @@ import model.game.GameState;
 import model.map.Hex;
 import model.units.MilitaryUnit;
 import model.units.Bear;
+import model.units.MilitaryUnitKind;
+import model.units.Swordsman;
 import model.tribe.mission.TribeMissionProgressService;
 import model.tribe.TribeType;
 
@@ -56,9 +58,12 @@ public final class UnitBattleResolver {
         if (!wildlifeBattle) defenders.stream()
                 .filter(unit -> unit.getKind().rollsWhenDefendingUnits()).forEach(MilitaryUnit::consumeAttackAction);
         int defenderModifier = distance == 1 ? wallDefenseBonus(attackerHex, defenderHex, defenders.get(0)) : 0;
-        int attackerModifier = attackingOwnerId.equals(state.getPlayerId())
+        int sharedAttackerModifier = attackingOwnerId.equals(state.getPlayerId())
                 && state.isNearAlliedCamp(TribeType.WARRIOR, attackerHex, 3) ? 1 : 0;
-        List<CombatDieRoll> attackerRolls = diceService.rollAttackDice(attackers, attackerModifier);
+        List<CombatDieRoll> attackerRolls = wildlifeBattle
+                ? diceService.rollAttackDiceByKind(attackers, kind -> sharedAttackerModifier
+                + (kind == MilitaryUnitKind.SWORDSMAN ? Swordsman.BEAR_ATTACK_ROLL_BONUS : 0))
+                : diceService.rollAttackDice(attackers, sharedAttackerModifier);
         List<CombatDieRoll> defenderRolls = diceService.rollDefenseDice(defenders, defenderModifier);
         List<CombatDiceComparison> comparisons = diceService.compare(attackerRolls, defenderRolls);
         int attackerHits = (int) comparisons.stream()

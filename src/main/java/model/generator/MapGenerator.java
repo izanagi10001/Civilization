@@ -33,6 +33,8 @@ public final class MapGenerator {
         MountainGenerator mountainGen = new MountainGenerator(randomSource, settings);
         mountainGen.populate(map);
 
+        new VolcanoGenerator(randomSource, settings).populate(map);
+
         ForestGenerator forestGen = new ForestGenerator(randomSource, settings);
         forestGen.populate(map);
 
@@ -62,7 +64,8 @@ public final class MapGenerator {
         int centerCol = settings.width() / 2;
         for (Hex hex : model.map.HexUtils.getHexesInRadius(centerRow, centerCol, 2, map)) {
             if (hex.getTerrainType() == TerrainType.SEA
-                    || hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE) {
+                    || hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE
+                    || hex.getTerrainType() == TerrainType.VOLCANO) {
                 hex.setTerrainType(TerrainType.PLAINS);
             }
         }

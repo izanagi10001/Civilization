@@ -24,25 +24,44 @@ import static org.junit.jupiter.api.Assertions.*;
 class WildlifeCounterattackRegressionTest {
     @Test
     void healthySwordsmanSurvivesEveryLosingOrTiedFirstRollAgainstBear() {
-        for (int attack = 1; attack <= 6; attack++) for (int defense = attack; defense <= 6; defense++) {
-            GameState state = game();
-            Bear bear = addBear(state);
-            Swordsman sword = addSword(state);
+        for (int attack = 1; attack <= 6; attack++) {
+            for (int defense = Math.min(6, attack + Swordsman.BEAR_ATTACK_ROLL_BONUS); defense <= 6; defense++) {
+                GameState state = game();
+                Bear bear = addBear(state);
+                Swordsman sword = addSword(state);
 
-            CombatResult result = attack(state, 2, attack, defense);
+                CombatResult result = attack(state, 2, attack, defense);
 
-            assertTrue(result.successful());
-            assertEquals(65, sword.getHitPoints(), attack + " versus " + defense);
-            assertTrue(sword.isAlive());
-            assertEquals(1, sword.getActionPoints());
-            assertEquals(120, bear.getHitPoints());
-            assertEquals(1, bear.getActionPoints());
-            assertEquals(1, result.attackerHitsTaken());
-            assertEquals(0, result.defenderHitsTaken());
-            assertEquals(CombatSide.DEFENDER, result.comparisons().get(0).winner());
-            assertTrue(result.defeatedUnitIds().isEmpty());
-            assertTrue(result.message().contains("35 HP"));
+                assertTrue(result.successful());
+                assertEquals(65, sword.getHitPoints(), attack + " versus " + defense);
+                assertTrue(sword.isAlive());
+                assertEquals(1, sword.getActionPoints());
+                assertEquals(120, bear.getHitPoints());
+                assertEquals(0, bear.getActionPoints());
+                assertEquals(1, result.attackerHitsTaken());
+                assertEquals(0, result.defenderHitsTaken());
+                assertEquals(CombatSide.DEFENDER, result.comparisons().get(0).winner());
+                assertTrue(result.defeatedUnitIds().isEmpty());
+                assertTrue(result.message().contains("35 HP"));
+            }
         }
+    }
+
+    @Test
+    void swordsmanWildlifeBonusRaisesItsAttackWinChanceFromFifteenToTwentyDicePairs() {
+        int wins = 0;
+        for (int attack = 1; attack <= 6; attack++) {
+            for (int defense = 1; defense <= 6; defense++) {
+                GameState state = game();
+                addBear(state);
+                addSword(state);
+                CombatResult result = attack(state, 2, attack, defense);
+                assertEquals(Swordsman.BEAR_ATTACK_ROLL_BONUS,
+                        result.attackerRolls().get(0).modifier());
+                if (result.comparisons().get(0).winner() == CombatSide.ATTACKER) wins++;
+            }
+        }
+        assertEquals(20, wins);
     }
 
     @Test
@@ -77,7 +96,7 @@ class WildlifeCounterattackRegressionTest {
         ai.process(state, () -> { throw new AssertionError("Bear already attacked this turn"); });
         ai.process(state, () -> { throw new AssertionError("AI must be idempotent"); });
         assertEquals(65, sword.getHitPoints());
-        assertEquals(1, bear.getActionPoints());
+        assertEquals(0, bear.getActionPoints());
 
         state.advanceTurn();
         sword.resetActionPoints();
@@ -125,10 +144,10 @@ class WildlifeCounterattackRegressionTest {
         sword.resetActionPoints();
         attack(state, 2, 1, 6);
         assertEquals(30, sword.getHitPoints());
-        assertEquals(1, bear.getActionPoints());
+        assertEquals(0, bear.getActionPoints());
         new BearBehaviorService().process(state, () -> { throw new AssertionError("No AP refill or extra attack"); });
         assertEquals(30, sword.getHitPoints());
-        assertEquals(1, bear.getActionPoints());
+        assertEquals(0, bear.getActionPoints());
     }
 
     @Test
@@ -202,7 +221,7 @@ class WildlifeCounterattackRegressionTest {
     }
 
     @Test
-    void twoBearsShareOneDieButEachHasOnlyOneCounterattackPerTurn() {
+    void oneApPreventsASecondCounterattackFromTheSameBearStack() {
         GameState state = game();
         Bear first = addBear(state);
         Bear second = addBear(state);
@@ -211,15 +230,15 @@ class WildlifeCounterattackRegressionTest {
         CombatResult firstResult = attack(state, 2, 1, 6);
         assertEquals(1, firstResult.defenderRolls().size());
         assertEquals(65, sword.getHitPoints());
-        assertEquals(1, first.getActionPoints());
-        assertEquals(1, second.getActionPoints());
+        assertEquals(0, first.getActionPoints());
+        assertEquals(0, second.getActionPoints());
         attack(state, 2, 1, 6);
-        assertEquals(30, sword.getHitPoints());
+        assertEquals(65, sword.getHitPoints());
         assertEquals(0, first.getActionPoints());
         assertEquals(0, second.getActionPoints());
         sword.resetActionPoints();
         CombatResult thirdResult = attack(state, 2, 1, 6);
-        assertEquals(30, sword.getHitPoints());
+        assertEquals(65, sword.getHitPoints());
         assertEquals(0, thirdResult.attackerHitsTaken());
     }
 

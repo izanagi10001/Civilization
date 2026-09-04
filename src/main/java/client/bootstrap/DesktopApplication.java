@@ -7,6 +7,8 @@ import controller.session.LocalGameSessionFactory;
 import util.GameSaveManager;
 import view.MainFrame;
 import view.assets.AssetManager;
+import controller.mapeditor.MapEditorController;
+import util.save.MapDesignFileStore;
 
 import javax.swing.SwingUtilities;
 
@@ -25,7 +27,8 @@ public final class DesktopApplication {
                     new PreferencesAudioSettingsStore(),
                     new ClipBackgroundMusicService(BACKGROUND_MUSIC_RESOURCE));
             LocalGameSessionFactory sessions = new LocalGameSessionFactory(saves);
-            MainFrame window = new MainFrame(saves, audio, sessions);
+            MapEditorController mapEditor = new MapEditorController(new MapDesignFileStore());
+            MainFrame window = new MainFrame(saves, audio, sessions, mapEditor);
             window.startMenu();
         });
     }

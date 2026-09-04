@@ -118,7 +118,7 @@ public final class HUDPanel extends JPanel {
         eventsButton.setToolTipText("Open the complete Turn event history.");
         eventsButton.addActionListener(event -> this.onEventsRequested.run());
         CustomButton productionButton = new CustomButton("PRODUCE", AssetManager.getAsset("BUTTON_BG"), 102, 45);
-        productionButton.setToolTipText("Open Town Hall production for units, technologies, and Border Expanders.");
+        productionButton.setToolTipText("Open Town Hall research and production, plus production at every owned Dock.");
         productionButton.addActionListener(event -> this.onProductionRequested.run());
         CustomButton endTurnButton = new CustomButton("END TURN", AssetManager.getAsset("BUTTON_BG"), 126, 45);
         endTurnButton.setToolTipText("Resolve production, tribes, happiness, climate, notifications, and Autosave.");
@@ -333,7 +333,7 @@ public final class HUDPanel extends JPanel {
                         + " · Current unit upkeep: -" + foodUpkeep
                         + " · Starvation begins when full upkeep cannot be paid.");
             } else if (type == ResourceType.WOOD) {
-                label.setToolTipText("Town Hall: +1 each Turn");
+                label.setToolTipText("Town Hall: +3 each Turn");
             } else {
                 label.setToolTipText("Current storage and maximum capacity");
             }
@@ -359,7 +359,7 @@ public final class HUDPanel extends JPanel {
     private int initialFlowEstimate(ResourceType type, int foodUpkeep) {
         return switch (type) {
             case FOOD -> 1 - foodUpkeep;
-            case WOOD -> 1;
+            case WOOD -> 3;
             case STONE, IRON, ANIMAL, NONE -> 0;
         };
     }

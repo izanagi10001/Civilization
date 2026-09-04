@@ -132,6 +132,8 @@ class OpeningUiRegressionTest {
         long randomState = state.getRandomSource().getState();
         String text = FoodHelpText.describe(state);
         assertTrue(text.contains("5 Food/Turn"));
+        assertTrue(text.contains("4 Food per Worker"));
+        assertTrue(text.contains("+3 Wood/Turn"));
         assertTrue(text.contains("Station Worker"));
         assertTrue(text.contains("END TURN"));
         assertTrue(text.contains("Available Farm site:"));

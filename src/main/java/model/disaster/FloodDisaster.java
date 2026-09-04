@@ -34,6 +34,7 @@ public final class FloodDisaster implements NaturalDisasterStrategy {
                 .filter(hex -> hex.getTerrainType() != TerrainType.SEA)
                 .filter(hex -> hex.getTerrainType() != TerrainType.MOUNTAIN)
                 .filter(hex -> hex.getTerrainType() != TerrainType.MOUNTAIN_RANGE)
+                .filter(hex -> hex.getTerrainType() != TerrainType.VOLCANO)
                 .toList();
         for (Hex hex : affected) {
             hex.getUnits().forEach(unit -> {

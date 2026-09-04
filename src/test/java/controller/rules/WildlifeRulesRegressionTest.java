@@ -79,7 +79,7 @@ class WildlifeRulesRegressionTest {
         BearBehaviorService service = new BearBehaviorService();
         service.process(state);
         assertEquals(65, worker.getHitPoints());
-        assertEquals(1, bear.getActionPoints());
+        assertEquals(0, bear.getActionPoints());
         service.process(state);
         assertEquals(65, worker.getHitPoints());
         GameState loaded = roundTrip(state);
@@ -163,12 +163,11 @@ class WildlifeRulesRegressionTest {
     }
 
     @Test
-    void bearPaysTerrainCostAndCannotAttackAfterSpendingBothAp() {
+    void bearCanMoveOnlyOnePlainHexAndCannotAttackInTheSameTurn() {
         GameState state = game();
         Worker worker = new Worker(state.getPlayerId(), hex(state, 3));
         assertTrue(state.addUnit(worker));
         Bear bear = addBear(state);
-        hex(state, 2).setTerrainType(TerrainType.FOREST);
         new BearBehaviorService().process(state);
         assertSame(hex(state, 2), bear.getCurrentHex());
         assertEquals(0, bear.getActionPoints());
@@ -190,10 +189,11 @@ class WildlifeRulesRegressionTest {
         hex(state, 2).setTerrainType(TerrainType.FOREST);
         new BearBehaviorService().process(state);
         assertSame(hex(state, 1), bear.getCurrentHex());
-        assertEquals(2, bear.getActionPoints());
+        assertEquals(1, bear.getActionPoints());
         assertEquals(100, worker.getHitPoints());
         hex(state, 2).setTerrainType(TerrainType.PLAINS);
         hex(state, 2).setDiscovered(false);
+        state.getClimateState().advanceSeasonAfter(40);
         state.advanceTurn();
         new BearBehaviorService().process(state);
         assertSame(hex(state, 2), bear.getCurrentHex());
@@ -202,20 +202,20 @@ class WildlifeRulesRegressionTest {
     }
 
     @Test
-    void bearCanUseTwoPlainStepsButRetreatsWhenNoTargetRemainsNearDen() {
+    void bearCanUseOnlyOnePlainStepAndRetreatsWhenNoTargetRemainsNearDen() {
         GameState state = game();
         Worker worker = new Worker(state.getPlayerId(), hex(state, 4));
         assertTrue(state.addUnit(worker));
         Bear bear = addBear(state);
         new BearBehaviorService().process(state);
-        assertSame(hex(state, 3), bear.getCurrentHex());
+        assertSame(hex(state, 2), bear.getCurrentHex());
         assertEquals(0, bear.getActionPoints());
         assertEquals(100, worker.getHitPoints());
         assertTrue(worker.move(hex(state, 5), 1, state.getGameMap().getGrid()));
         state.advanceTurn();
         new BearBehaviorService().process(state);
         assertFalse(state.getActiveUnits().contains(bear));
-        assertFalse(hex(state, 3).containsUnit(bear));
+        assertFalse(hex(state, 2).containsUnit(bear));
     }
 
     @Test
@@ -321,21 +321,36 @@ class WildlifeRulesRegressionTest {
     @Test
     void legacyHealthMigrationPreservesWoundsApAndDeath() throws Exception {
         Swordsman sword = new Swordsman(OwnerId.create(), null);
-        setHealthField(sword, "maxHitPoints", 1);
-        setHealthField(sword, "hitPoints", 1);
+        setUnitField(sword, "maxHitPoints", 1);
+        setUnitField(sword, "hitPoints", 1);
         sword.decreaseActionPoints(1);
         Swordsman restoredSword = roundTrip(sword);
         assertEquals(100, restoredSword.getHitPoints());
         assertEquals(1, restoredSword.getActionPoints());
         Cavalry cavalry = new Cavalry(OwnerId.create(), null);
-        setHealthField(cavalry, "maxHitPoints", 2);
-        setHealthField(cavalry, "hitPoints", 1);
+        setUnitField(cavalry, "maxHitPoints", 2);
+        setUnitField(cavalry, "hitPoints", 1);
         Cavalry restoredCavalry = roundTrip(cavalry);
         assertEquals(50, restoredCavalry.getHitPoints());
         assertEquals(1, restoredCavalry.getRemainingCombatHits());
         sword.consume();
         assertFalse(((Swordsman) roundTrip(sword)).isAlive());
         assertEquals(0, ((Swordsman) roundTrip(sword)).getHitPoints());
+    }
+
+    @Test
+    void legacyTwoApBearIsClampedToTheNewOneApBudgetWhenLoaded() throws Exception {
+        Bear bear = new Bear(OwnerId.create(), null, null);
+        setUnitField(bear, "maxActionPoints", 2);
+        setUnitField(bear, "actionPoints", 2);
+
+        Bear restored = roundTrip(bear);
+
+        assertEquals(1, restored.getMaxActionPoints());
+        assertEquals(1, restored.getActionPoints());
+        restored.decreaseActionPoints(1);
+        restored.resetActionPoints();
+        assertEquals(1, restored.getActionPoints());
     }
 
     private Bear addBear(GameState state) {
@@ -345,7 +360,7 @@ class WildlifeRulesRegressionTest {
         return bear;
     }
 
-    private void setHealthField(Unit unit, String name, int value) throws Exception {
+    private void setUnitField(Unit unit, String name, int value) throws Exception {
         Field field = Unit.class.getDeclaredField(name);
         field.setAccessible(true);
         field.setInt(unit, value);

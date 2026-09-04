@@ -10,7 +10,7 @@ public record MapGenerationSettings(int width, int height) implements Serializab
     public static final int MINIMUM_DIMENSION = 12;
     public static final int MAXIMUM_DIMENSION = 64;
     public static final int REFERENCE_AREA = 400;
-    public static final MapGenerationSettings STANDARD = new MapGenerationSettings(32, 32);
+    public static final MapGenerationSettings STANDARD = new MapGenerationSettings(40, 32);
 
     public MapGenerationSettings {
         if (width < MINIMUM_DIMENSION || width > MAXIMUM_DIMENSION

@@ -24,5 +24,6 @@ public enum NotificationType {
     SEASON_CHANGED,
     NATURAL_DISASTER,
     WILDLIFE_COMBAT,
+    PIRATE_ATTACK,
     SAVE_FAILED
 }

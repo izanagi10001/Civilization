@@ -23,7 +23,8 @@ public final class RiverGenerator {
     public void populate(GameMap gameMap) {
         List<Hex> sources = gameMap.getAllHexes().stream()
                 .filter(hex -> hex.getTerrainType() == TerrainType.MOUNTAIN
-                        || hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE)
+                        || hex.getTerrainType() == TerrainType.MOUNTAIN_RANGE
+                        || hex.getTerrainType() == TerrainType.VOLCANO)
                 .toList();
         if (sources.isEmpty()) return;
         int riverCount = settings.scaleFeatureCount(3);

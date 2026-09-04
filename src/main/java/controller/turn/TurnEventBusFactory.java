@@ -10,6 +10,9 @@ import controller.turn.system.TribeTurnSystem;
 import controller.turn.system.HappinessSystem;
 import controller.turn.system.SeasonAndDisasterSystem;
 import controller.turn.system.ResourceFlowTrackingSystem;
+import controller.turn.system.FishingBoatHarvestSystem;
+import controller.turn.system.NavalProductionSystem;
+import controller.turn.system.PirateTurnSystem;
 
 public final class TurnEventBusFactory {
     private TurnEventBusFactory() {
@@ -25,11 +28,14 @@ public final class TurnEventBusFactory {
         eventBus.subscribe(TurnPhase.UPDATE_HAPPINESS, new HappinessSystem());
         eventBus.subscribe(TurnPhase.REFRESH_UNITS, new UnitRefreshSystem());
         eventBus.subscribe(TurnPhase.PROCESS_BUILDINGS, new BuildingEconomySystem());
+        eventBus.subscribe(TurnPhase.PROCESS_BUILDINGS, 20, new FishingBoatHarvestSystem());
         eventBus.subscribe(TurnPhase.PROGRESS_PRODUCTION, new ProductionProgressSystem());
+        eventBus.subscribe(TurnPhase.PROGRESS_PRODUCTION, 20, new NavalProductionSystem());
         eventBus.subscribe(TurnPhase.PAY_UNIT_UPKEEP, new UnitUpkeepSystem());
         eventBus.subscribe(TurnPhase.PAY_UNIT_UPKEEP, 100,
                 resourceFlowTrackingSystem::publishReport);
         eventBus.subscribe(TurnPhase.PROCESS_TRIBES, new TribeTurnSystem());
+        eventBus.subscribe(TurnPhase.PROCESS_TRIBES, 20, new PirateTurnSystem());
         eventBus.subscribe(TurnPhase.PROCESS_SEASONS_AND_DISASTERS, new SeasonAndDisasterSystem());
         eventBus.subscribe(TurnPhase.CLEANUP_AFTER_EFFECTS, cleanupSystem);
         eventBus.subscribe(TurnPhase.ADVANCE_TURN, new TurnAdvanceSystem());

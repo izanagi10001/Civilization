@@ -7,12 +7,15 @@ import model.map.GameMap;
 import model.map.Hex;
 import model.map.HexEdge;
 import model.map.Road;
+import model.map.TerrainType;
 import model.map.Wall;
 import model.resources.Inventory;
 import model.resources.ResourceType;
 import model.tribe.Tribe;
 import model.units.Unit;
+import model.units.UnitDomain;
 import model.units.Worker;
+import model.climate.TerrainBlockage;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +37,7 @@ public final class GameStateValidator {
         validateUnits(state, errors);
         validateTribes(state, errors);
         validateEdges(state, errors);
+        validateTerrainBlockages(state, errors);
         return List.copyOf(errors);
     }
 
@@ -97,6 +101,10 @@ public final class GameStateValidator {
             Hex currentHex = unit.getCurrentHex();
             if (!belongsToMap(map, currentHex) || !currentHex.containsUnit(unit)) {
                 errors.add("Unit reference is detached from its hex");
+            }
+            if (currentHex != null && unit.getDomain() == UnitDomain.NAVAL
+                    && currentHex.getTerrainType() != TerrainType.SEA) {
+                errors.add("Naval unit is outside Sea terrain");
             }
             if (unit instanceof Worker worker) validateWorker(state, worker, errors);
         }
@@ -177,5 +185,14 @@ public final class GameStateValidator {
 
     private boolean belongsToMap(GameMap map, Hex hex) {
         return hex != null && map.getHex(hex.getRow(), hex.getCol()) == hex;
+    }
+
+    private void validateTerrainBlockages(GameState state, List<String> errors) {
+        for (TerrainBlockage blockage : state.getClimateState()
+                .getActiveTerrainBlockages(state.getCurrentTurn())) {
+            if (state.getGameMap().getHex(blockage.position().row(), blockage.position().column()) == null) {
+                errors.add("Natural-disaster blockage is outside the map");
+            }
+        }
     }
 }

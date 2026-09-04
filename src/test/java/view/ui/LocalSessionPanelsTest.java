@@ -2,6 +2,13 @@ package view.ui;
 
 import controller.session.LocalGameSession;
 import controller.session.LocalGameSessionFactory;
+import controller.GameInitializer;
+import model.buildings.Dock;
+import model.buildings.TownHallLevel;
+import model.game.GameState;
+import model.map.Hex;
+import model.map.TerrainType;
+import model.resources.ResourceType;
 import model.scenario.EvaluationScenario;
 import model.units.Builder;
 import model.units.UnitType;
@@ -13,6 +20,7 @@ import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
 import java.util.stream.Stream;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,6 +67,31 @@ class LocalSessionPanelsTest {
 
             assertTrue(children(panel).filter(CustomButton.class::isInstance).count() > 1);
             assertTrue(session.state().getPlayerTownHall().getProductionQueue().getActiveCommand().isPresent());
+        });
+    }
+
+    @Test
+    void productionPanelExposesDockQueuesWithoutDuplicatingThemInTownProduction() throws Exception {
+        GameState state = new GameInitializer().setupNewGame(8_114L);
+        assertTrue(state.getPlayerTownHall().upgradeTo(TownHallLevel.SETTLEMENT));
+        Hex coast = state.getGameMap().getAllHexes().stream()
+                .filter(hex -> hex.getTerrainType() == TerrainType.COAST)
+                .filter(hex -> hex.getBuilding() == null).findFirst().orElseThrow();
+        assertTrue(new Dock(state.getPlayerId()).placeOn(coast));
+        state.getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 100);
+        state.getPlayerTownHall().getTreasury().addResource(ResourceType.IRON, 20);
+        LocalGameSession session = new LocalGameSessionFactory((slot, game) -> SaveOperationResult.success(null))
+                .resume(state);
+
+        SwingUtilities.invokeAndWait(() -> {
+            SlidingMenuPanel panel = new SlidingMenuPanel(session, 1280, 800, 330, () -> {});
+            List<String> buttons = children(panel).filter(CustomButton.class::isInstance)
+                    .map(CustomButton.class::cast).map(CustomButton::getText).toList();
+            assertEquals(1, buttons.stream().filter(text -> text.startsWith("Fishing Boat")).count());
+            assertEquals(1, buttons.stream().filter(text -> text.startsWith("Galley")).count());
+            assertTrue(children(panel).filter(javax.swing.JLabel.class::isInstance)
+                    .map(javax.swing.JLabel.class::cast).map(javax.swing.JLabel::getText)
+                    .anyMatch("DOCK PRODUCTION"::equals));
         });
     }
 

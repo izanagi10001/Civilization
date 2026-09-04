@@ -5,6 +5,7 @@ import controller.combat.CombatController;
 import controller.infrastructure.InfrastructureController;
 import controller.movement.MovementController;
 import controller.production.ProductionController;
+import controller.production.NavalProductionController;
 import controller.trade.TradeController;
 import controller.tribe.TribeController;
 import controller.turn.TurnEventBus;
@@ -31,6 +32,7 @@ public final class LocalGameSession {
     private final InfrastructureController infrastructure;
     private final ProductionController production;
     private final TradeController trade;
+    private final NavalProductionController navalProduction;
 
     LocalGameSession(GameState state, GameSaveService saves) {
         this.state = Objects.requireNonNull(state, "state");
@@ -47,6 +49,7 @@ public final class LocalGameSession {
         infrastructure = new InfrastructureController(state);
         production = new ProductionController(state);
         trade = new TradeController(state);
+        navalProduction = new NavalProductionController(state);
     }
 
     public GameState state() { return state; }
@@ -60,4 +63,5 @@ public final class LocalGameSession {
     public InfrastructureController infrastructure() { return infrastructure; }
     public ProductionController production() { return production; }
     public TradeController trade() { return trade; }
+    public NavalProductionController navalProduction() { return navalProduction; }
 }

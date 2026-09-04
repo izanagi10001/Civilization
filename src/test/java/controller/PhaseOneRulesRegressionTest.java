@@ -91,7 +91,7 @@ class PhaseOneRulesRegressionTest {
         assertEquals(state.getPlayerUnits().get(0).getMaxActionPoints() / 2, state.getPlayerUnits().get(0).getActionPoints());
         assertEquals(state.getPlayerUnits().get(1).getMaxActionPoints() / 2, state.getPlayerUnits().get(1).getActionPoints());
         assertEquals(0, state.getResourceFlowReport().getNetChange(ResourceType.FOOD));
-        assertEquals(1, state.getResourceFlowReport().getNetChange(ResourceType.WOOD));
+        assertEquals(3, state.getResourceFlowReport().getNetChange(ResourceType.WOOD));
         assertTrue(state.getNotificationCenter().getNotifications().stream()
                 .anyMatch(notification -> notification.type() == NotificationType.RESOURCE_CRISIS));
     }

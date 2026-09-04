@@ -40,7 +40,7 @@ public final class MountainGenerator implements TerrainPopulator {
     private void spawnGuaranteedMountainRange(Hex[][] map) {
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
-        int targetSize = 5;
+        int targetSize = 5 + randomSource.nextInt(3);
 
         List<Hex> candidateHexes = HexUtils.getHexesInRadius(centerRow, centerCol, 10, map);
         List<Hex> protectedStartingArea = HexUtils.getHexesInRadius(centerRow, centerCol, 6, map);
@@ -58,8 +58,7 @@ public final class MountainGenerator implements TerrainPopulator {
     }
 
     private void spawnWildMountainRanges(Hex[][] map) {
-        int numberOfRanges = settings.scaleFeatureCount(3);
-        int targetSize = 6;
+        int numberOfRanges = settings.scaleFeatureCount(2);
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
 
@@ -83,7 +82,7 @@ public final class MountainGenerator implements TerrainPopulator {
 
             if (seedHex == null) break;
 
-            growMountainRange(seedHex, targetSize, map, TerrainType.MOUNTAIN_RANGE);
+            growMountainRange(seedHex, 5 + randomSource.nextInt(4), map, TerrainType.MOUNTAIN_RANGE);
         }
     }
 

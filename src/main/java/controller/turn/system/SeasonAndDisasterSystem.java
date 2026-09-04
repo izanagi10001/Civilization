@@ -21,6 +21,7 @@ public final class SeasonAndDisasterSystem implements TurnEventListener {
     public void onTurnEvent(TurnContext context) {
         var state = context.state();
         if (!state.getClimateState().beginTurnProcessing(context.endingTurn())) return;
+        state.getClimateState().clearExpiredTerrainBlockages(context.upcomingTurn());
         bearBehaviorService.process(state);
         if (state.getClimateState().canRollDisaster(context.endingTurn())
                 && state.getRandomSource().chance(DISASTER_PROBABILITY)) {

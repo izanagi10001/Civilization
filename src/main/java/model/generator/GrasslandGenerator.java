@@ -39,8 +39,7 @@ public final class GrasslandGenerator implements TerrainPopulator {
     }
 
     private void spawnWildGrasslands(Hex[][] map) {
-        int totalHexes = map.length * map[0].length;
-        int numberOfClusters = totalHexes / 25;
+        int numberOfClusters = Math.max(2, map.length * map[0].length / 55);
 
         int centerRow = map.length / 2;
         int centerCol = map[0].length / 2;
@@ -63,7 +62,7 @@ public final class GrasslandGenerator implements TerrainPopulator {
 
             if (seedHex == null) break;
 
-            int targetSize = randomSource.nextInt(2) + 1;
+            int targetSize = randomSource.nextInt(5) + 4;
 
             growGrassland(seedHex, targetSize, map);
         }

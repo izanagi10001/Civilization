@@ -20,6 +20,7 @@ import model.resources.ResourceType;
 import model.technology.TechnologyType;
 import model.units.Builder;
 import model.units.Unit;
+import model.units.UnitDomain;
 import model.units.UnitType;
 import model.units.Worker;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,7 @@ class TerrainConstructionRegressionTest {
     @Test
     void everyLandUnitCanEnterMineableMountainsButNotRanges() {
         for (UnitType type : UnitType.values()) {
+            if (type.create(OwnerId.create(), null).getDomain() != UnitDomain.LAND) continue;
             GameState state = rowFixture(TerrainType.MOUNTAIN, ResourceType.IRON, 2);
             Unit unit = type.create(state.getPlayerId(), state.getGameMap().getHex(0, 0));
             assertTrue(state.addUnit(unit));

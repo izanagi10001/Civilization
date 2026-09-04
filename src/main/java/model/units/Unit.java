@@ -76,6 +76,19 @@ public abstract class Unit implements OwnedEntity, Serializable {
         return true;
     }
 
+    public boolean relocateByHazard(Hex target) {
+        if (!isAlive || currentHex == null || target == null || target == currentHex
+                || !target.canAcceptUnit(this)) return false;
+        Hex origin = currentHex;
+        if (!origin.removeUnit(this)) return false;
+        if (!target.addUnit(this)) {
+            origin.addUnit(this);
+            return false;
+        }
+        currentHex = target;
+        return true;
+    }
+
     public void applyStarvationPenalty() {
         if (isAlive) actionPoints /= 2;
     }
@@ -125,6 +138,7 @@ public abstract class Unit implements OwnedEntity, Serializable {
     public int getVisionRadius() { return visionRadius; }
     public int getHitPoints() { return hitPoints; }
     public int getMaxHitPoints() { return maxHitPoints; }
+    public UnitDomain getDomain() { return UnitDomain.LAND; }
 
     protected final void restoreHealthScale(int restoredMaximum) {
         if (restoredMaximum <= 0) throw new IllegalArgumentException("restoredMaximum");
