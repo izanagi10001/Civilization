@@ -99,7 +99,10 @@ class ArchitectureRulesTest {
         assertAllowed("protocol.json.MessageCodec", "com.google.gson.Gson");
         assertAllowed("server.network.TcpServer", "java.net.ServerSocket");
         assertAllowed("client.network.TcpClient", "java.net.Socket");
+        assertAllowed("server.network.UdpServer", "java.net.DatagramSocket");
+        assertAllowed("client.network.UdpClient", "java.net.DatagramPacket");
         assertForbidden("protocol.transport.MessageFrameReader", "java.net.Socket");
+        assertForbidden("protocol.transport.RealtimeDatagramCodec", "java.net.DatagramPacket");
         assertForbidden("server.concurrent.AuthoritativeMatchCoordinator", "java.net.Socket");
         assertForbidden("client.network.TcpClient", "javax.swing.SwingUtilities");
         assertForbidden("client.controller.RemoteActionController", "java.net.Socket");
