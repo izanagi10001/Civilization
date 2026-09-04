@@ -11,6 +11,7 @@ import view.MainFrame;
 import view.assets.AssetManager;
 
 import javax.swing.SwingUtilities;
+import java.util.Objects;
 
 public final class OfflineDesktopApplication {
     private static final String BACKGROUND_MUSIC_RESOURCE = "/audio/background_music.wav";
@@ -19,6 +20,12 @@ public final class OfflineDesktopApplication {
     }
 
     public static void launch() {
+        launch(() -> {
+        });
+    }
+
+    public static void launch(Runnable onlineLauncher) {
+        Runnable openOnline = Objects.requireNonNull(onlineLauncher, "onlineLauncher");
         AssetManager.loadMenuAssets();
         AssetManager.loadGameAssets();
         SwingUtilities.invokeLater(() -> {
@@ -28,7 +35,7 @@ public final class OfflineDesktopApplication {
                     new ClipBackgroundMusicService(BACKGROUND_MUSIC_RESOURCE));
             LocalGameSessionFactory sessions = new LocalGameSessionFactory(saves);
             MapEditorController mapEditor = new MapEditorController(new MapDesignFileStore());
-            MainFrame window = new MainFrame(saves, audio, sessions, mapEditor);
+            MainFrame window = new MainFrame(saves, audio, sessions, mapEditor, openOnline);
             window.startMenu();
         });
     }

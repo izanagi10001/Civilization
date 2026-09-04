@@ -50,6 +50,10 @@ final class PackageBoundaries {
         if (source == Layer.SERVER && target == Layer.PERSISTENCE) {
             return Optional.of("Server depends on offline persistence: " + dependency);
         }
+        if (belongsTo(dependency.source(), "server.map")
+                && belongsTo(dependency.target(), "model.generator")) {
+            return Optional.of("Online map catalog depends on the offline map generator: " + dependency);
+        }
         return Optional.empty();
     }
 
@@ -119,7 +123,7 @@ final class PackageBoundaries {
                 case AUDIO -> Set.of(AUDIO);
                 case GAMEPLAY -> Set.of(GAMEPLAY, DOMAIN, PERSISTENCE);
                 case PERSISTENCE -> Set.of(PERSISTENCE, DOMAIN);
-                case ENTRY -> Set.of(ENTRY, OFFLINE_BOOTSTRAP, CLIENT_BOOTSTRAP);
+                case ENTRY -> Set.of(ENTRY, OFFLINE_BOOTSTRAP, CLIENT_BOOTSTRAP, SERVER);
             };
         }
     }

@@ -72,6 +72,10 @@ public final class TcpServer implements AutoCloseable {
         return (InetSocketAddress) current.getLocalSocketAddress();
     }
 
+    public int localPort() {
+        return localAddress().getPort();
+    }
+
     public int activeConnectionCount() {
         return connections.size();
     }

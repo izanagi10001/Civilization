@@ -47,6 +47,10 @@ public class MainMenuPanel extends JPanel {
         settingsBtn.setToolTipText("Adjust background music volume and mute state.");
         settingsBtn.addActionListener(e -> mainFrame.showSettings(this));
 
+        CustomButton onlineBtn = new CustomButton("ONLINE MULTIPLAYER", buttonBg, btnWidth, btnHeight);
+        onlineBtn.setToolTipText("Connect to a multiplayer server and enter a lobby.");
+        onlineBtn.addActionListener(e -> mainFrame.openOnlineMultiplayer());
+
         CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
         exitBtn.setToolTipText("Close the game.");
         exitBtn.addActionListener(e -> mainFrame.exitApplication());
@@ -67,6 +71,10 @@ public class MainMenuPanel extends JPanel {
         constraints.gridy = 2;
         buttonGrid.add(settingsBtn, constraints);
         constraints.gridx = 1;
+        buttonGrid.add(onlineBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 3;
+        constraints.gridwidth = 2;
         buttonGrid.add(exitBtn, constraints);
         buttonContainer.add(buttonGrid);
 

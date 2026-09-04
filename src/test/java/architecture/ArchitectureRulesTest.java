@@ -31,6 +31,8 @@ class ArchitectureRulesTest {
         assertFalse(dependencies.isEmpty());
         assertTrue(dependencies.stream().anyMatch(dependency -> dependency.source().equals("main.Main")
                 && dependency.target().equals("offline.bootstrap.OfflineDesktopApplication")));
+        assertTrue(dependencies.stream().anyMatch(dependency -> dependency.source().equals("main.Main")
+                && dependency.target().equals("client.bootstrap.OnlineDesktopApplication")));
         assertTrue(violations.isEmpty(), () -> String.join(System.lineSeparator(), violations));
     }
 
@@ -52,6 +54,11 @@ class ArchitectureRulesTest {
         assertForbidden("client.bootstrap.OnlineDesktopApplication", "util.GameSaveManager");
         assertForbidden("client.bootstrap.OnlineDesktopApplication", "controller.session.LocalGameSession");
         assertForbidden("client.bootstrap.OnlineDesktopApplication", "view.MainFrame");
+        assertForbidden("server.bootstrap.LobbyServerApplication", "util.GameSaveManager");
+        assertForbidden("server.bootstrap.LobbyServerApplication", "client.network.TcpClient");
+        assertForbidden("server.bootstrap.LobbyServerApplication", "controller.session.LocalGameSession");
+        assertForbidden("server.map.MultiplayerMapCatalog", "model.generator.MapGenerator");
+        assertForbidden("server.map.MultiplayerMapCatalog", "offline.bootstrap.OfflineDesktopApplication");
     }
 
     @Test
@@ -122,6 +129,7 @@ class ArchitectureRulesTest {
         assertAllowed("server.action.ServerActionService", "protocol.message.ActionRequest");
         assertAllowed("server.lobby.LobbyService", "server.identity.ConnectionIdentityRegistry");
         assertAllowed("server.lobby.LobbyService", "protocol.message.LobbyMessage");
+        assertAllowed("main.ServerMain", "server.bootstrap.LobbyServerApplication");
         assertForbidden("server.lobby.Lobby", "java.net.Socket");
         assertForbidden("server.validation.AuthenticatedAction", "client.network.TcpClient");
         assertForbidden("unclassified.NetworkManager", "java.lang.Object");

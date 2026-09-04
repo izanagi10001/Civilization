@@ -170,6 +170,7 @@ public final class LobbyPanel extends JPanel {
         hint.setAlignmentX(Component.LEFT_ALIGNMENT);
         mapSelector.setMaximumSize(new Dimension(Integer.MAX_VALUE, 45));
         mapSelector.setAlignmentX(Component.LEFT_ALIGNMENT);
+        mapSelector.setRenderer(new MapCellRenderer());
         MultiplayerTheme.styleField(mapSelector);
         card.add(mapTitle);
         card.add(Box.createVerticalStrut(5));
@@ -281,6 +282,30 @@ public final class LobbyPanel extends JPanel {
             label.setFont(MultiplayerTheme.bodyFont(player.host() ? Font.BOLD : Font.PLAIN, 15));
             label.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(60, 76, 94)));
             return label;
+        }
+    }
+
+    private static final class MapCellRenderer extends DefaultListCellRenderer {
+        @Override
+        public Component getListCellRendererComponent(
+                JList<?> list,
+                Object value,
+                int index,
+                boolean selected,
+                boolean focused
+        ) {
+            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
+            if (value instanceof String mapId) label.setText(displayMapName(mapId));
+            return label;
+        }
+
+        private static String displayMapName(String mapId) {
+            return switch (mapId) {
+                case "BALANCED_PANGAEA" -> "Balanced Pangaea";
+                case "TWIN_CONTINENTS" -> "Twin Continents";
+                case "ISLAND_CHAINS" -> "Island Chains";
+                default -> mapId;
+            };
         }
     }
 }

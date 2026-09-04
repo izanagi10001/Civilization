@@ -1,5 +1,6 @@
 package main;
 
+import client.bootstrap.OnlineDesktopApplication;
 import offline.bootstrap.OfflineDesktopApplication;
 
 public final class Main {
@@ -7,6 +8,6 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        OfflineDesktopApplication.launch();
+        OfflineDesktopApplication.launch(OnlineDesktopApplication::launch);
     }
 }

@@ -27,14 +27,23 @@ public class MainFrame extends JFrame {
     private final AudioController audioController;
     private final LocalGameSessionFactory sessions;
     private final MapEditorController mapEditorController;
+    private final Runnable onlineLauncher;
     private EvaluationScenario activeScenario;
 
     public MainFrame(GameSaveManager saveManager, AudioController audioController,
                      LocalGameSessionFactory sessions, MapEditorController mapEditorController) {
+        this(saveManager, audioController, sessions, mapEditorController, () -> {
+        });
+    }
+
+    public MainFrame(GameSaveManager saveManager, AudioController audioController,
+                     LocalGameSessionFactory sessions, MapEditorController mapEditorController,
+                     Runnable onlineLauncher) {
         this.saveManager = Objects.requireNonNull(saveManager, "saveManager");
         this.audioController = Objects.requireNonNull(audioController, "audioController");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.mapEditorController = Objects.requireNonNull(mapEditorController, "mapEditorController");
+        this.onlineLauncher = Objects.requireNonNull(onlineLauncher, "onlineLauncher");
         setTitle("Civilization VI - Java Version");
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
@@ -83,6 +92,10 @@ public class MainFrame extends JFrame {
         setContentPane(new MapEditorPanel(mapEditorController, this::startMenu, this::startEditedMapGame));
         revalidate();
         repaint();
+    }
+
+    public void openOnlineMultiplayer() {
+        onlineLauncher.run();
     }
 
     private void startEditedMapGame(MapDesign design) {
