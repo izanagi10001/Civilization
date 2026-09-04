@@ -5,6 +5,15 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,5 +75,45 @@ class MessageFrameCodecTest {
         assertEquals(FrameErrorCode.MALFORMED_UTF8, exception.code());
         assertArrayEquals(new byte[]{(byte) 0xC3, 0x28},
                 java.util.Arrays.copyOfRange(invalidUtf8, 4, invalidUtf8.length));
+    }
+
+    @Test
+    void concurrentWritersNeverInterleaveFrameBytes() throws Exception {
+        int workerCount = 8;
+        int messagesPerWorker = 100;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        MessageFrameWriter writer = new MessageFrameWriter(bytes, 1_024);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService workers = Executors.newFixedThreadPool(workerCount);
+        Set<String> expected = new HashSet<>();
+        try {
+            List<Future<?>> tasks = new java.util.ArrayList<>();
+            for (int worker = 0; worker < workerCount; worker++) {
+                int workerId = worker;
+                for (int message = 0; message < messagesPerWorker; message++) {
+                    expected.add("worker-" + worker + "-message-" + message);
+                }
+                tasks.add(workers.submit(() -> {
+                    assertTrue(start.await(2, TimeUnit.SECONDS));
+                    for (int message = 0; message < messagesPerWorker; message++) {
+                        writer.write("worker-" + workerId + "-message-" + message);
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> task : tasks) task.get(5, TimeUnit.SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
+
+        MessageFrameReader reader = new MessageFrameReader(
+                new ByteArrayInputStream(bytes.toByteArray()), 1_024);
+        Set<String> actual = new HashSet<>();
+        Optional<String> next;
+        while ((next = reader.read()).isPresent()) actual.add(next.orElseThrow());
+
+        assertEquals(expected, actual);
+        assertEquals(workerCount * messagesPerWorker, actual.size());
     }
 }

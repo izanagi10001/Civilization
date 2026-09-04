@@ -80,6 +80,10 @@ public final class TcpServer implements AutoCloseable {
         return connections.values().stream().map(ClientConnection::info).toList();
     }
 
+    ClientConnection connection(ConnectionId id) {
+        return connections.get(Objects.requireNonNull(id, "id"));
+    }
+
     @Override
     public synchronized void close() {
         State previous = state.getAndSet(State.STOPPED);

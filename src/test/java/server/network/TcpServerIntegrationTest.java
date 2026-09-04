@@ -9,6 +9,7 @@ import protocol.message.MessageFactory;
 import protocol.message.StateUpdateBroadcast;
 import protocol.transport.MessageFrameReader;
 import protocol.transport.MessageFrameWriter;
+import server.concurrent.DispatchReport;
 
 import java.io.DataOutputStream;
 import java.net.InetAddress;
@@ -187,6 +188,38 @@ class TcpServerIntegrationTest {
         assertTrue(events.disconnected.await(2, TimeUnit.SECONDS));
         assertEquals(ConnectionCloseReason.SERVER_SHUTDOWN, events.terminations.get(0).reason());
         assertEquals(1, events.stopped.get());
+    }
+
+    @Test
+    void tcpDispatcherRoutesByConnectionAndReportsUnavailableRecipients() throws Exception {
+        TestEvents events = new TestEvents(1);
+        MessageFactory messages = new MessageFactory();
+        try (TcpServer server = server((connection, message) -> {
+        }, events)) {
+            server.start();
+            try (Socket client = connect(server)) {
+                assertTrue(events.connected.await(2, TimeUnit.SECONDS));
+                ConnectionId recipient = server.activeConnections().get(0).id();
+                MessageEnvelope<StateUpdateBroadcast> update = messages.stateUpdate(
+                        new StateUpdateBroadcast(7, "ACTION_APPLIED", Map.of("unitId", "u1")));
+                TcpMessageDispatcher dispatcher = new TcpMessageDispatcher(server);
+
+                DispatchReport delivered = dispatcher.dispatch(List.of(new OutboundMessage(recipient, update)));
+                MessageEnvelope<StateUpdateBroadcast> received = codec.decode(
+                        new MessageFrameReader(client.getInputStream(), MAX_FRAME_BYTES).read().orElseThrow(),
+                        StateUpdateBroadcast.class);
+                DispatchReport unavailable = dispatcher.dispatch(List.of(
+                        new OutboundMessage(ConnectionId.create(), update)));
+
+                assertTrue(delivered.successful());
+                assertEquals(update, received);
+                assertFalse(unavailable.successful());
+                assertEquals(1, unavailable.attempted());
+                assertEquals(0, unavailable.delivered());
+                assertEquals(1, unavailable.failures().size());
+            }
+            assertTrue(events.disconnected.await(2, TimeUnit.SECONDS));
+        }
     }
 
     private TcpServer server(ServerMessageHandler handler, TestEvents events) {
