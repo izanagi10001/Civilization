@@ -3,8 +3,10 @@ package client.network;
 import protocol.json.MessageCodec;
 import protocol.message.MessageEnvelope;
 import protocol.message.ProtocolMessage;
+import protocol.transport.MessageFrameReader;
 import protocol.transport.MessageFrameWriter;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.net.Socket;
@@ -19,6 +21,7 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
     private final TcpClientConfiguration configuration;
     private final MessageCodec codec;
     private final ClientNetworkEventListener eventListener;
+    private final ClientInboundMessageListener inboundMessageListener;
     private final ClientSocketFactory socketFactory;
     private final ArrayBlockingQueue<MessageEnvelope<? extends ProtocolMessage>> outboundMessages;
     private final CountDownLatch connectedOrTerminated = new CountDownLatch(1);
@@ -26,9 +29,12 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
     private volatile ClientConnectionState state = ClientConnectionState.NEW;
     private volatile Socket socket;
     private volatile Thread outboundThread;
+    private volatile Thread inboundThread;
+    private int activeWorkers;
 
     public TcpClient(TcpClientConfiguration configuration) {
-        this(configuration, new MessageCodec(), ClientNetworkEventListener.noop(), Socket::new);
+        this(configuration, new MessageCodec(), ClientNetworkEventListener.noop(),
+                ClientInboundMessageListener.noop(), Socket::new);
     }
 
     public TcpClient(
@@ -36,7 +42,16 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             MessageCodec codec,
             ClientNetworkEventListener eventListener
     ) {
-        this(configuration, codec, eventListener, Socket::new);
+        this(configuration, codec, eventListener, ClientInboundMessageListener.noop(), Socket::new);
+    }
+
+    public TcpClient(
+            TcpClientConfiguration configuration,
+            MessageCodec codec,
+            ClientNetworkEventListener eventListener,
+            ClientInboundMessageListener inboundMessageListener
+    ) {
+        this(configuration, codec, eventListener, inboundMessageListener, Socket::new);
     }
 
     TcpClient(
@@ -45,9 +60,20 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             ClientNetworkEventListener eventListener,
             ClientSocketFactory socketFactory
     ) {
+        this(configuration, codec, eventListener, ClientInboundMessageListener.noop(), socketFactory);
+    }
+
+    TcpClient(
+            TcpClientConfiguration configuration,
+            MessageCodec codec,
+            ClientNetworkEventListener eventListener,
+            ClientInboundMessageListener inboundMessageListener,
+            ClientSocketFactory socketFactory
+    ) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         this.codec = Objects.requireNonNull(codec, "codec");
         this.eventListener = Objects.requireNonNull(eventListener, "eventListener");
+        this.inboundMessageListener = Objects.requireNonNull(inboundMessageListener, "inboundMessageListener");
         this.socketFactory = Objects.requireNonNull(socketFactory, "socketFactory");
         outboundMessages = new ArrayBlockingQueue<>(configuration.outboundQueueCapacity());
     }
@@ -59,13 +85,14 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             state = ClientConnectionState.CONNECTING;
             thread = new Thread(this::connectAndWrite, "tcp-client-outbound");
             outboundThread = thread;
+            activeWorkers = 1;
         }
         notifyStateChanged(ClientConnectionState.NEW, ClientConnectionState.CONNECTING);
         try {
             thread.start();
         } catch (RuntimeException exception) {
             fail(ClientFailureCode.WORKER_FAILED, exception);
-            completeClosed();
+            workerFinished();
             throw exception;
         }
     }
@@ -105,21 +132,19 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
     @Override
     public void close() {
         ClientConnectionState previous;
-        Socket currentSocket;
-        Thread currentThread;
         synchronized (lifecycleMonitor) {
             if (state == ClientConnectionState.CLOSED || state == ClientConnectionState.FAILED
                     || state == ClientConnectionState.CLOSING) return;
             previous = state;
             state = ClientConnectionState.CLOSING;
             outboundMessages.clear();
-            currentSocket = socket;
-            currentThread = outboundThread;
         }
         notifyStateChanged(previous, ClientConnectionState.CLOSING);
-        closeSocket(currentSocket);
-        if (currentThread != null) currentThread.interrupt();
-        if (previous == ClientConnectionState.NEW) completeClosed();
+        if (previous == ClientConnectionState.NEW) {
+            completeClosed();
+        } else {
+            terminateTransport();
+        }
     }
 
     private void connectAndWrite() {
@@ -136,10 +161,21 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             candidate.connect(configuration.serverAddress(), configuration.connectTimeoutMillis());
             candidate.setTcpNoDelay(true);
             candidate.setKeepAlive(true);
-            if (!transition(ClientConnectionState.CONNECTING, ClientConnectionState.CONNECTED)) return;
-            connectedOrTerminated.countDown();
+            MessageFrameReader reader = new MessageFrameReader(
+                    new BufferedInputStream(candidate.getInputStream()), configuration.maximumFrameBytes());
             MessageFrameWriter writer = new MessageFrameWriter(
                     new BufferedOutputStream(candidate.getOutputStream()), configuration.maximumFrameBytes());
+            ClientInboundReader inboundReader = new ClientInboundReader(reader, codec, inboundMessageListener,
+                    () -> state == ClientConnectionState.CONNECTED, this::fail, this::workerFinished);
+            Thread readerThread = new Thread(inboundReader, "tcp-client-inbound");
+            if (!activateConnection(readerThread)) return;
+            try {
+                readerThread.start();
+            } catch (RuntimeException exception) {
+                workerFinished();
+                fail(ClientFailureCode.WORKER_FAILED, exception);
+                return;
+            }
             activeFailure = ClientFailureCode.WRITE_FAILED;
             while (state == ClientConnectionState.CONNECTED) {
                 MessageEnvelope<? extends ProtocolMessage> message = outboundMessages.take();
@@ -149,25 +185,33 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            if (!isClosing()) fail(ClientFailureCode.WORKER_FAILED, exception);
+            if (!isTerminating()) fail(ClientFailureCode.WORKER_FAILED, exception);
         } catch (IOException | RuntimeException exception) {
-            if (!isClosing()) fail(activeFailure, exception);
+            if (!isTerminating()) fail(activeFailure, exception);
         } finally {
             closeSocket(socket);
-            completeClosed();
+            workerFinished();
         }
     }
 
-    private boolean transition(ClientConnectionState expected, ClientConnectionState next) {
+    private boolean activateConnection(Thread readerThread) {
         synchronized (lifecycleMonitor) {
-            if (state != expected) return false;
-            state = next;
+            if (state != ClientConnectionState.CONNECTING) return false;
+            inboundThread = Objects.requireNonNull(readerThread, "readerThread");
+            activeWorkers++;
+            state = ClientConnectionState.CONNECTED;
         }
-        notifyStateChanged(expected, next);
+        notifyStateChanged(ClientConnectionState.CONNECTING, ClientConnectionState.CONNECTED);
+        connectedOrTerminated.countDown();
         return true;
     }
 
     private void fail(ClientFailureCode code, Throwable failure) {
+        String detail = Objects.requireNonNullElse(failure.getMessage(), "no detail");
+        fail(code, failure.getClass().getSimpleName() + ": " + detail);
+    }
+
+    private void fail(ClientFailureCode code, String detail) {
         ClientConnectionState previous;
         synchronized (lifecycleMonitor) {
             if (state == ClientConnectionState.CLOSING || state == ClientConnectionState.CLOSED
@@ -176,9 +220,19 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
             state = ClientConnectionState.FAILED;
             outboundMessages.clear();
         }
-        String detail = Objects.requireNonNullElse(failure.getMessage(), "no detail");
-        notifyFailure(new ClientNetworkFailure(code, failure.getClass().getSimpleName() + ": " + detail));
+        notifyFailure(new ClientNetworkFailure(code, detail));
         notifyStateChanged(previous, ClientConnectionState.FAILED);
+        terminateTransport();
+    }
+
+    private void workerFinished() {
+        boolean complete;
+        synchronized (lifecycleMonitor) {
+            if (activeWorkers < 1) return;
+            activeWorkers--;
+            complete = activeWorkers == 0;
+        }
+        if (complete) completeClosed();
     }
 
     private void completeClosed() {
@@ -194,9 +248,10 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
         terminated.countDown();
     }
 
-    private boolean isClosing() {
+    private boolean isTerminating() {
         ClientConnectionState current = state;
-        return current == ClientConnectionState.CLOSING || current == ClientConnectionState.CLOSED;
+        return current == ClientConnectionState.CLOSING || current == ClientConnectionState.CLOSED
+                || current == ClientConnectionState.FAILED;
     }
 
     private SendReceipt receipt(
@@ -232,6 +287,16 @@ public final class TcpClient implements ClientMessageSender, AutoCloseable {
         Objects.requireNonNull(timeout, "timeout");
         if (timeout.isNegative()) throw new IllegalArgumentException("timeout cannot be negative");
         return latch.await(timeout.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    private void terminateTransport() {
+        closeSocket(socket);
+        interruptOther(outboundThread);
+        interruptOther(inboundThread);
+    }
+
+    private static void interruptOther(Thread thread) {
+        if (thread != null && thread != Thread.currentThread()) thread.interrupt();
     }
 
     private static void closeSocket(Socket socket) {
