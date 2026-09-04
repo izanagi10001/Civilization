@@ -97,6 +97,8 @@ class ArchitectureRulesTest {
         assertAllowed("view.settings.AudioSettingsDialog", "audio.AudioSettings");
         assertForbidden("view.settings.AudioSettingsDialog", "audio.ClipBackgroundMusicService");
         assertAllowed("protocol.json.MessageCodec", "com.google.gson.Gson");
+        assertAllowed("server.network.TcpServer", "java.net.ServerSocket");
+        assertForbidden("protocol.transport.MessageFrameReader", "java.net.Socket");
         assertForbidden("protocol.message.ActionRequest", "com.google.gson.Gson");
         assertForbidden("unclassified.NetworkManager", "java.lang.Object");
     }
