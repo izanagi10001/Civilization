@@ -17,6 +17,10 @@ final class PackageBoundaries {
                 && !(source == Layer.AUDIO && dependency.target().equals("java.net.URL"))) {
             return Optional.of("Network API outside a network adapter: " + dependency);
         }
+        if (source == Layer.MULTIPLAYER_VIEW
+                && dependency.target().equals("client.network.TcpClient")) {
+            return Optional.of("Multiplayer view depends on a concrete TCP adapter: " + dependency);
+        }
         if ((dependency.targetModule().equals("java.desktop") || isDesktopApi(dependency.target()))
                 && !source.allowsDesktop()) {
             return Optional.of("Desktop dependency in a non-UI layer: " + dependency);

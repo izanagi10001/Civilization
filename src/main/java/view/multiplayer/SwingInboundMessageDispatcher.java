@@ -1,10 +1,14 @@
 package view.multiplayer;
 
+import client.lobby.LobbyStateStore;
+import client.lobby.LobbyViewState;
 import client.network.ClientInboundMessageListener;
 import client.state.ClientState;
 import client.state.ClientStateStore;
 import protocol.message.ActionResponse;
 import protocol.message.ErrorResponse;
+import protocol.message.LobbyCommandResponse;
+import protocol.message.LobbyStateBroadcast;
 import protocol.message.MessageEnvelope;
 import protocol.message.ProtocolMessage;
 import protocol.message.StateUpdateBroadcast;
@@ -14,10 +18,20 @@ import java.util.Objects;
 
 public final class SwingInboundMessageDispatcher implements ClientInboundMessageListener {
     private final ClientStateStore stateStore;
+    private final LobbyStateStore lobbyStateStore;
     private final MultiplayerMessageListener listener;
 
     public SwingInboundMessageDispatcher(ClientStateStore stateStore, MultiplayerMessageListener listener) {
+        this(stateStore, new LobbyStateStore(), listener);
+    }
+
+    public SwingInboundMessageDispatcher(
+            ClientStateStore stateStore,
+            LobbyStateStore lobbyStateStore,
+            MultiplayerMessageListener listener
+    ) {
         this.stateStore = Objects.requireNonNull(stateStore, "stateStore");
+        this.lobbyStateStore = Objects.requireNonNull(lobbyStateStore, "lobbyStateStore");
         this.listener = Objects.requireNonNull(listener, "listener");
     }
 
@@ -37,6 +51,17 @@ public final class SwingInboundMessageDispatcher implements ClientInboundMessage
         }
         if (payload instanceof ActionResponse response) {
             notifySafely(() -> listener.onActionResponse(response, message.correlation()));
+            return;
+        }
+        if (payload instanceof LobbyCommandResponse response) {
+            lobbyStateStore.apply(response);
+            notifySafely(() -> listener.onLobbyCommandResponse(response, message.correlation()));
+            return;
+        }
+        if (payload instanceof LobbyStateBroadcast update) {
+            if (!lobbyStateStore.apply(update)) return;
+            LobbyViewState state = lobbyStateStore.current().orElseThrow();
+            notifySafely(() -> listener.onLobbyStateChanged(state));
             return;
         }
         if (payload instanceof ErrorResponse error) {

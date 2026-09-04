@@ -145,6 +145,15 @@ class LobbyDirectoryTest {
         }
     }
 
+    @Test
+    void lobbyCatalogIsBoundedSoConnectionMetadataAlwaysFitsTheProtocol() {
+        Set<String> excessiveCatalog = java.util.stream.IntStream.range(0, 33)
+                .mapToObj(index -> "MAP_" + index).collect(java.util.stream.Collectors.toSet());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new LobbyConfiguration(2, 4, excessiveCatalog));
+    }
+
     private static LobbyDirectory directory(int minimumPlayers, int maximumPlayers) {
         LobbyConfiguration configuration = new LobbyConfiguration(minimumPlayers, maximumPlayers,
                 Set.of(FIRST_MAP, SECOND_MAP, "ISLAND_CHAINS"));

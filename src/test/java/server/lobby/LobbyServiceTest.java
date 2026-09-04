@@ -48,6 +48,11 @@ class LobbyServiceTest {
         LobbyCommandResponse createResponse = (LobbyCommandResponse) fixture.outbound.get(0).message().payload();
         assertEquals("LOBBY_CREATED", createResponse.resultCode());
         assertEquals(lobbyId.toString(), createResponse.lobbyId());
+        assertEquals(fixture.host.toString(), createResponse.result().get("playerId"));
+        assertEquals("2", createResponse.result().get("minimumPlayers"));
+        assertEquals("4", createResponse.result().get("maximumPlayers"));
+        assertEquals("BALANCED_PANGAEA,ISLAND_CHAINS,TWIN_CONTINENTS",
+                createResponse.result().get("availableMapIds"));
         assertTrue(fixture.outbound.get(1).message().payload() instanceof LobbyStateBroadcast);
 
         fixture.outbound.clear();

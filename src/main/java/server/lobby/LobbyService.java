@@ -136,7 +136,7 @@ public final class LobbyService {
         try {
             LobbyChange change = Objects.requireNonNull(
                     operation.apply(identity.orElseThrow().playerId()), "lobby change");
-            return accepted(connectionId, request, command, change);
+            return accepted(connectionId, identity.orElseThrow().playerId(), request, command, change);
         } catch (LobbyException exception) {
             return rejected(connectionId, request, exception.code(), exception.getMessage(),
                     exception.details(), false);
@@ -145,11 +145,18 @@ public final class LobbyService {
 
     private LobbyExecution accepted(
             ConnectionId connectionId,
+            OwnerId playerId,
             MessageEnvelope<? extends LobbyMessage> request,
             String command,
             LobbyChange change
     ) {
         Map<String, String> result = new LinkedHashMap<>();
+        LobbyConfiguration configuration = directory.configuration();
+        result.put("playerId", playerId.toString());
+        result.put("minimumPlayers", String.valueOf(configuration.minimumPlayers()));
+        result.put("maximumPlayers", String.valueOf(configuration.maximumPlayers()));
+        result.put("availableMapIds", configuration.availableMapIds().stream().sorted()
+                .collect(java.util.stream.Collectors.joining(",")));
         change.snapshot().ifPresent(snapshot -> {
             result.put("status", snapshot.status().name());
             result.put("playerCount", String.valueOf(snapshot.members().size()));

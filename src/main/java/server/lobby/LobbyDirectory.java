@@ -127,6 +127,10 @@ public final class LobbyDirectory {
         }
     }
 
+    public LobbyConfiguration configuration() {
+        return configuration;
+    }
+
     private LobbyId nextAvailableId() {
         LobbyId id;
         do {

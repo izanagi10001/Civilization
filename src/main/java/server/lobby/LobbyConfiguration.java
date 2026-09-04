@@ -11,6 +11,7 @@ public record LobbyConfiguration(
         int maximumPlayers,
         Set<String> availableMapIds
 ) {
+    private static final int MAXIMUM_MAPS = 32;
     private static final Pattern MAP_ID = Pattern.compile("[A-Z][A-Z0-9_]{0,63}");
 
     public LobbyConfiguration {
@@ -28,6 +29,9 @@ public record LobbyConfiguration(
             maps.add(value);
         }
         if (maps.isEmpty()) throw new IllegalArgumentException("at least one map must be available");
+        if (maps.size() > MAXIMUM_MAPS) {
+            throw new IllegalArgumentException("no more than " + MAXIMUM_MAPS + " maps can be available");
+        }
         availableMapIds = Collections.unmodifiableSet(maps);
     }
 
