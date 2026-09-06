@@ -3,6 +3,8 @@ package server.bootstrap;
 import protocol.json.MessageCodec;
 import protocol.message.MessageType;
 import server.identity.ConnectionIdentityRegistry;
+import server.game.MatchDirectory;
+import server.game.MatchServerMessageHandler;
 import server.lobby.LobbyConfiguration;
 import server.lobby.LobbyDirectory;
 import server.lobby.LobbyServerMessageHandler;
@@ -18,23 +20,33 @@ import server.network.ServerMessageRouter;
 import server.network.TcpMessageDispatcher;
 import server.network.TcpServer;
 import server.network.TcpServerConfiguration;
+import server.persistence.FileMatchSaveStore;
+import server.persistence.MatchSaveStore;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 public final class LobbyServerApplication implements AutoCloseable {
     private final TcpServer server;
     private final MultiplayerMapCatalog maps;
+    private final MatchDirectory matches;
     private final AtomicBoolean closed = new AtomicBoolean();
 
-    private LobbyServerApplication(TcpServer server, MultiplayerMapCatalog maps) {
+    private LobbyServerApplication(TcpServer server, MultiplayerMapCatalog maps, MatchDirectory matches) {
         this.server = server;
         this.maps = maps;
+        this.matches = matches;
     }
 
     public static LobbyServerApplication start(int port) throws IOException {
+        return start(port, new FileMatchSaveStore(Path.of("online-server-data", "matches")));
+    }
+
+    public static LobbyServerApplication start(int port, MatchSaveStore saves) throws IOException {
         ConnectionIdentityRegistry identities = new ConnectionIdentityRegistry();
         DeferredServerMessageHandler inbound = new DeferredServerMessageHandler();
         DeferredServerEventListener events = new DeferredServerEventListener();
@@ -42,14 +54,20 @@ public final class LobbyServerApplication implements AutoCloseable {
                 new MessageCodec(), inbound, events);
         MultiplayerMapCatalog maps = MultiplayerMapCatalog.standard();
         LobbyDirectory directory = new LobbyDirectory(new LobbyConfiguration(2, 4, maps.availableMapIds()));
-        LobbyService lobbies = new LobbyService(directory, identities, new TcpMessageDispatcher(server));
+        TcpMessageDispatcher dispatcher = new TcpMessageDispatcher(server);
+        MatchDirectory matches = new MatchDirectory(maps, identities, dispatcher,
+                Objects.requireNonNull(saves, "saves"));
+        LobbyService lobbies = new LobbyService(directory, identities, dispatcher,
+                new protocol.message.MessageFactory(), matches);
         LobbyServerMessageHandler lobbyHandler = new LobbyServerMessageHandler(lobbies);
-        Map<MessageType, ServerMessageHandler> routes = lobbyHandler.handledTypes().stream()
-                .collect(Collectors.toUnmodifiableMap(type -> type, type -> lobbyHandler));
-        inbound.bind(new ServerMessageRouter(routes));
+        MatchServerMessageHandler matchHandler = new MatchServerMessageHandler(matches);
+        EnumMap<MessageType, ServerMessageHandler> routes = new EnumMap<>(MessageType.class);
+        lobbyHandler.handledTypes().forEach(type -> routes.put(type, lobbyHandler));
+        routes.put(MessageType.ACTION_REQUEST, matchHandler);
+        inbound.bind(new ServerMessageRouter(Map.copyOf(routes)));
         events.bind(new EphemeralIdentityLifecycleListener(identities,
                 new LobbyConnectionLifecycleListener(lobbies)));
-        LobbyServerApplication application = new LobbyServerApplication(server, maps);
+        LobbyServerApplication application = new LobbyServerApplication(server, maps, matches);
         try {
             server.start();
             return application;
@@ -69,6 +87,10 @@ public final class LobbyServerApplication implements AutoCloseable {
 
     public PreparedMultiplayerMap prepareMap(String mapId, int playerCount) {
         return maps.prepare(mapId, playerCount);
+    }
+
+    public int matchCount() {
+        return matches.matchCount();
     }
 
     @Override

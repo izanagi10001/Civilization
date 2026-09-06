@@ -32,9 +32,19 @@ final class MessageFields {
     }
 
     static Map<String, String> immutableMap(Map<String, String> values, String fieldName) {
+        return immutableMap(values, fieldName, MAX_ENTRIES);
+    }
+
+    static Map<String, String> immutableMap(
+            Map<String, String> values,
+            String fieldName,
+            int maximumEntries
+    ) {
         Objects.requireNonNull(values, fieldName);
-        if (values.size() > MAX_ENTRIES) {
-            throw new IllegalArgumentException(fieldName + " cannot contain more than " + MAX_ENTRIES + " entries");
+        if (maximumEntries < 1) throw new IllegalArgumentException("maximumEntries must be positive");
+        if (values.size() > maximumEntries) {
+            throw new IllegalArgumentException(fieldName + " cannot contain more than "
+                    + maximumEntries + " entries");
         }
         Map<String, String> copy = new LinkedHashMap<>();
         values.forEach((key, value) -> {

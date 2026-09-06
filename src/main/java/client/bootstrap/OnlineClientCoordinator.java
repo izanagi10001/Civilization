@@ -3,7 +3,11 @@ package client.bootstrap;
 import client.controller.LobbyController;
 import client.controller.LobbyEntryMode;
 import client.controller.LobbyUiActions;
+import client.controller.MatchUiActions;
 import client.controller.OnlineConnectionIntent;
+import client.controller.RemoteActionController;
+import client.match.MatchStateParser;
+import client.match.MatchViewState;
 import client.lobby.LobbyStateStore;
 import client.lobby.LobbyViewState;
 import client.lobby.LobbyViewStatus;
@@ -19,6 +23,7 @@ import client.network.TcpClientConfiguration;
 import client.state.ClientStateStore;
 import protocol.json.MessageCodec;
 import protocol.message.ErrorResponse;
+import protocol.message.ActionResponse;
 import protocol.message.LobbyCommandResponse;
 import protocol.message.MessageId;
 import view.multiplayer.MultiplayerMessageListener;
@@ -29,17 +34,19 @@ import javax.swing.SwingUtilities;
 import java.util.Objects;
 import java.util.Optional;
 
-final class OnlineClientCoordinator implements LobbyUiActions {
+final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
     private final OnlineWindow window;
     private long generation;
     private OnlineConnectionIntent pendingIntent;
     private TcpClient client;
     private LobbyController lobbies;
     private LobbyStateStore lobbyStates;
+    private ClientStateStore matchStates;
+    private RemoteActionController matchActions;
     private ClientEventSubscription inboundSubscription;
 
     OnlineClientCoordinator() {
-        window = new OnlineWindow(this::connect, this, this::shutdown);
+        window = new OnlineWindow(this::connect, this, this, this::shutdown);
     }
 
     void show() {
@@ -68,6 +75,26 @@ final class OnlineClientCoordinator implements LobbyUiActions {
         return lobbies == null ? unavailable() : lobbies.start(lobbyId);
     }
 
+    @Override
+    public SendReceipt moveUnit(String unitId, int row, int column) {
+        return matchActions == null ? unavailable() : matchActions.submit("MOVE_UNIT", java.util.Map.of(
+                "unitId", unitId,
+                "row", String.valueOf(row),
+                "column", String.valueOf(column)
+        ));
+    }
+
+    @Override
+    public SendReceipt endTurn() {
+        return matchActions == null ? unavailable() : matchActions.submit("END_TURN", java.util.Map.of());
+    }
+
+    @Override
+    public SendReceipt refreshState() {
+        return matchActions == null ? unavailable()
+                : matchActions.submit("REQUEST_STATE", java.util.Map.of());
+    }
+
     private void connect(OnlineConnectionIntent intent) {
         requireEdt();
         closeSession();
@@ -75,12 +102,14 @@ final class OnlineClientCoordinator implements LobbyUiActions {
         long sessionGeneration = ++generation;
         ClientInboundEventBus inbound = new ClientInboundEventBus();
         lobbyStates = new LobbyStateStore();
+        matchStates = new ClientStateStore();
         SwingInboundMessageDispatcher dispatcher = new SwingInboundMessageDispatcher(
-                new ClientStateStore(), lobbyStates, new ScopedMessageListener(sessionGeneration));
+                matchStates, lobbyStates, new ScopedMessageListener(sessionGeneration));
         inboundSubscription = inbound.subscribe(dispatcher);
         client = new TcpClient(TcpClientConfiguration.defaults(intent.host(), intent.port()),
                 new MessageCodec(), new ScopedNetworkListener(sessionGeneration), inbound);
         lobbies = new LobbyController(client);
+        matchActions = new RemoteActionController(client);
         window.showConnecting(intent.host() + ":" + intent.port());
         client.start();
     }
@@ -134,11 +163,24 @@ final class OnlineClientCoordinator implements LobbyUiActions {
         window.showLobbyMessage(humanize(response.resultCode()), false);
     }
 
+    private void handleMatchState(long sessionGeneration, client.state.ClientState state) {
+        if (!isCurrent(sessionGeneration)) return;
+        MatchViewState view = new MatchStateParser().parse(state);
+        window.showMatch(view);
+    }
+
+    private void handleActionResponse(long sessionGeneration, ActionResponse response) {
+        if (!isCurrent(sessionGeneration)) return;
+        window.showMatchMessage(humanize(response.resultCode()), false);
+    }
+
     private void handleServerError(long sessionGeneration, ErrorResponse error) {
         if (!isCurrent(sessionGeneration)) return;
         String message = error.message();
         if (!error.details().isEmpty()) message += "  " + error.details();
-        if (lobbyStates != null && lobbyStates.current().isPresent()) {
+        if (matchStates != null && matchStates.current().isPresent()) {
+            window.showMatchMessage(message, true);
+        } else if (lobbyStates != null && lobbyStates.current().isPresent()) {
             window.showLobbyMessage(message, true);
         } else {
             window.showConnectionError(message);
@@ -150,10 +192,13 @@ final class OnlineClientCoordinator implements LobbyUiActions {
         if (inboundSubscription != null) inboundSubscription.close();
         if (client != null) client.close();
         if (lobbyStates != null) lobbyStates.clear();
+        if (matchStates != null) matchStates.clear();
         inboundSubscription = null;
         client = null;
         lobbies = null;
         lobbyStates = null;
+        matchStates = null;
+        matchActions = null;
         pendingIntent = null;
     }
 
@@ -210,6 +255,19 @@ final class OnlineClientCoordinator implements LobbyUiActions {
 
         private ScopedMessageListener(long sessionGeneration) {
             this.sessionGeneration = sessionGeneration;
+        }
+
+        @Override
+        public void onStateChanged(client.state.ClientState state) {
+            handleMatchState(sessionGeneration, state);
+        }
+
+        @Override
+        public void onActionResponse(
+                ActionResponse response,
+                Optional<MessageId> correlation
+        ) {
+            handleActionResponse(sessionGeneration, response);
         }
 
         @Override

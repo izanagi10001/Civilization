@@ -1,0 +1,192 @@
+package server.game;
+
+import controller.TurnController;
+import model.buildings.Building;
+import model.climate.MapPosition;
+import model.entity.OwnerId;
+import model.map.GameMap;
+import model.map.Hex;
+import model.units.Unit;
+import server.visibility.VisibleAreaCalculator;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+public final class AuthoritativeMatchState implements Serializable {
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    private final MatchId id;
+    private final Instant createdAt;
+    private final String lobbyId;
+    private final String mapId;
+    private final GameMap gameMap;
+    private final LinkedHashMap<OwnerId, MatchPlayer> players;
+    private final List<OwnerId> turnOrder;
+    private final LinkedHashMap<MapPosition, OwnerId> territoryOwners;
+    private int activePlayerIndex;
+    private int round;
+    private long revision;
+
+    public AuthoritativeMatchState(
+            MatchId id,
+            Instant createdAt,
+            String lobbyId,
+            String mapId,
+            GameMap gameMap,
+            List<MatchPlayer> players,
+            Map<MapPosition, OwnerId> territoryOwners
+    ) {
+        this.id = Objects.requireNonNull(id, "id");
+        this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+        this.lobbyId = requireText(lobbyId, "lobbyId");
+        this.mapId = requireText(mapId, "mapId");
+        this.gameMap = Objects.requireNonNull(gameMap, "gameMap");
+        List<MatchPlayer> orderedPlayers = List.copyOf(Objects.requireNonNull(players, "players"));
+        if (orderedPlayers.size() < 2 || orderedPlayers.size() > 4) {
+            throw new IllegalArgumentException("a match requires two to four players");
+        }
+        this.players = new LinkedHashMap<>();
+        for (MatchPlayer player : orderedPlayers) {
+            if (this.players.putIfAbsent(player.playerId(), player) != null) {
+                throw new IllegalArgumentException("duplicate match player");
+            }
+        }
+        this.turnOrder = List.copyOf(this.players.keySet());
+        this.territoryOwners = new LinkedHashMap<>(Objects.requireNonNull(territoryOwners, "territoryOwners"));
+        activePlayerIndex = 0;
+        round = 1;
+        revision = 1;
+        refreshExploration();
+    }
+
+    public void endTurn(OwnerId playerId) {
+        requireActivePlayer(playerId);
+        MatchPlayer player = requirePlayer(playerId);
+        new TurnController(player.gameState()).endTurn();
+        activePlayerIndex = (activePlayerIndex + 1) % turnOrder.size();
+        if (activePlayerIndex == 0) round = Math.incrementExact(round);
+        refreshExploration();
+        advanceRevision();
+    }
+
+    public void refreshExploration() {
+        VisibleAreaCalculator calculator = new VisibleAreaCalculator();
+        for (MatchPlayer player : players.values()) {
+            player.remember(visibleHexes(player.playerId(), calculator));
+        }
+    }
+
+    public Set<MapPosition> visibleHexes(OwnerId playerId) {
+        return visibleHexes(playerId, new VisibleAreaCalculator());
+    }
+
+    private Set<MapPosition> visibleHexes(OwnerId playerId, VisibleAreaCalculator calculator) {
+        MatchPlayer player = requirePlayer(playerId);
+        LinkedHashSet<MapPosition> visible = new LinkedHashSet<>();
+        for (Hex hex : gameMap.getAllHexes()) {
+            Building building = hex.getBuilding();
+            if (building != null && building.isActive() && building.isOwnedBy(playerId)) {
+                visible.addAll(calculator.calculate(gameMap, hex, building.getVisionRadius()));
+            }
+        }
+        for (Unit unit : player.gameState().getPlayerUnits()) {
+            if (unit.isAlive() && unit.getCurrentHex() != null) {
+                visible.addAll(calculator.calculate(gameMap, unit.getCurrentHex(), unit.getVisionRadius()));
+            }
+        }
+        return Set.copyOf(visible);
+    }
+
+    public Optional<Unit> findUnit(String unitId) {
+        if (unitId == null || unitId.isBlank()) return Optional.empty();
+        return players.values().stream()
+                .flatMap(player -> player.gameState().getActiveUnits().stream())
+                .filter(unit -> unit.getId().toString().equals(unitId.trim()))
+                .findFirst();
+    }
+
+    public Optional<OwnerId> findUnitOwner(String unitId) {
+        return findUnit(unitId).map(Unit::getOwnerId);
+    }
+
+    public void advanceRevision() {
+        revision = Math.incrementExact(revision);
+    }
+
+    public MatchPlayer requirePlayer(OwnerId playerId) {
+        MatchPlayer player = players.get(Objects.requireNonNull(playerId, "playerId"));
+        if (player == null) throw new IllegalArgumentException("player is not part of this match");
+        return player;
+    }
+
+    public void requireActivePlayer(OwnerId playerId) {
+        if (!activePlayerId().equals(Objects.requireNonNull(playerId, "playerId"))) {
+            throw new IllegalStateException("player is not active");
+        }
+    }
+
+    public MatchId id() {
+        return id;
+    }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    public String lobbyId() {
+        return lobbyId;
+    }
+
+    public String mapId() {
+        return mapId;
+    }
+
+    public GameMap gameMap() {
+        return gameMap;
+    }
+
+    public List<MatchPlayer> players() {
+        return Collections.unmodifiableList(new ArrayList<>(players.values()));
+    }
+
+    public List<OwnerId> turnOrder() {
+        return turnOrder;
+    }
+
+    public OwnerId activePlayerId() {
+        return turnOrder.get(activePlayerIndex);
+    }
+
+    public Optional<OwnerId> territoryOwner(MapPosition position) {
+        return Optional.ofNullable(territoryOwners.get(Objects.requireNonNull(position, "position")));
+    }
+
+    public Map<MapPosition, OwnerId> territoryOwners() {
+        return Collections.unmodifiableMap(territoryOwners);
+    }
+
+    public int round() {
+        return round;
+    }
+
+    public long revision() {
+        return revision;
+    }
+
+    private static String requireText(String value, String field) {
+        String text = Objects.requireNonNull(value, field).trim();
+        if (text.isEmpty()) throw new IllegalArgumentException(field + " cannot be blank");
+        return text;
+    }
+}

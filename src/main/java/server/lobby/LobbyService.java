@@ -34,13 +34,14 @@ public final class LobbyService {
     private final ConnectionIdentityRegistry identities;
     private final PostCommitDispatcher<OutboundMessage> dispatcher;
     private final MessageFactory messages;
+    private final LobbyStartedHandler startedHandler;
 
     public LobbyService(
             LobbyDirectory directory,
             ConnectionIdentityRegistry identities,
             PostCommitDispatcher<OutboundMessage> dispatcher
     ) {
-        this(directory, identities, dispatcher, new MessageFactory());
+        this(directory, identities, dispatcher, new MessageFactory(), LobbyStartedHandler.noop());
     }
 
     public LobbyService(
@@ -49,10 +50,21 @@ public final class LobbyService {
             PostCommitDispatcher<OutboundMessage> dispatcher,
             MessageFactory messages
     ) {
+        this(directory, identities, dispatcher, messages, LobbyStartedHandler.noop());
+    }
+
+    public LobbyService(
+            LobbyDirectory directory,
+            ConnectionIdentityRegistry identities,
+            PostCommitDispatcher<OutboundMessage> dispatcher,
+            MessageFactory messages,
+            LobbyStartedHandler startedHandler
+    ) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.messages = Objects.requireNonNull(messages, "messages");
+        this.startedHandler = Objects.requireNonNull(startedHandler, "startedHandler");
     }
 
     public LobbyExecution create(
@@ -102,8 +114,12 @@ public final class LobbyService {
             ConnectionId connectionId,
             MessageEnvelope<LobbyStartRequest> request
     ) {
-        return execute(connectionId, request, "START_LOBBY",
+        LobbyExecution execution = execute(connectionId, request, "START_LOBBY",
                 playerId -> directory.start(parseLobbyId(request.payload().lobbyId()), playerId));
+        if (execution.accepted() && "LOBBY_STARTED".equals(execution.code())) {
+            startedHandler.onLobbyStarted(execution.snapshot().orElseThrow());
+        }
+        return execution;
     }
 
     public DispatchReport disconnect(ConnectionId connectionId) {

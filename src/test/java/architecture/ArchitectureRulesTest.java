@@ -57,6 +57,9 @@ class ArchitectureRulesTest {
         assertForbidden("server.bootstrap.LobbyServerApplication", "util.GameSaveManager");
         assertForbidden("server.bootstrap.LobbyServerApplication", "client.network.TcpClient");
         assertForbidden("server.bootstrap.LobbyServerApplication", "controller.session.LocalGameSession");
+        assertForbidden("server.persistence.FileMatchSaveStore", "util.save.GameSaveService");
+        assertForbidden("server.visibility.MatchStateProjector", "view.multiplayer.MatchPanel");
+        assertForbidden("server.visibility.MatchStateProjector", "client.state.ClientState");
         assertForbidden("server.map.MultiplayerMapCatalog", "model.generator.MapGenerator");
         assertForbidden("server.map.MultiplayerMapCatalog", "offline.bootstrap.OfflineDesktopApplication");
     }
@@ -75,6 +78,8 @@ class ArchitectureRulesTest {
         assertForbidden("client.controller.LobbyController", "javax.swing.JPanel");
         assertForbidden("client.lobby.LobbyViewState", "model.game.GameState");
         assertForbidden("client.lobby.LobbyViewState", "javax.swing.JComponent");
+        assertForbidden("client.match.MatchViewState", "model.game.GameState");
+        assertForbidden("client.match.MatchStateParser", "model.map.GameMap");
         assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
         assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.OnlineDesktopApplication");
@@ -108,6 +113,8 @@ class ArchitectureRulesTest {
         assertAllowed("view.multiplayer.LobbyPanel", "client.controller.LobbyUiActions");
         assertAllowed("client.bootstrap.OnlineDesktopApplication", "view.multiplayer.OnlineWindow");
         assertAllowed("view.multiplayer.MatchPanel", "client.controller.MatchController");
+        assertAllowed("view.multiplayer.MatchPanel", "client.controller.MatchUiActions");
+        assertAllowed("server.visibility.MatchStateProjector", "protocol.message.StateUpdateBroadcast");
         assertAllowed("view.multiplayer.MatchPanel", "javax.swing.JPanel");
         assertAllowed("controller.session.LocalGameSession", "util.save.GameSaveService");
         assertAllowed("view.settings.AudioSettingsDialog", "audio.AudioSettings");

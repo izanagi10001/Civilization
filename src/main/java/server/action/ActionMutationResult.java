@@ -40,4 +40,8 @@ public record ActionMutationResult(
     public static ActionMutationResult unchanged(String resultCode, Map<String, String> details) {
         return new ActionMutationResult(false, resultCode, details, List.of());
     }
+
+    public ActionMutationResult withNotifications(List<OutboundMessage> outbound) {
+        return new ActionMutationResult(stateChanged, resultCode, details, outbound);
+    }
 }
