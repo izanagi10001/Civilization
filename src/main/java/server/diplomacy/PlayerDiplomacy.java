@@ -106,6 +106,12 @@ public final class PlayerDiplomacy implements Serializable {
         return !first.equals(second) && relation(first, second) == PlayerRelationStatus.ALLIED;
     }
 
+    public List<OwnerId> alliesOf(OwnerId viewer) {
+        requirePlayer(viewer);
+        return players.stream().filter(player -> !player.equals(viewer) && areAllied(viewer, player))
+                .toList();
+    }
+
     public Map<String, PlayerRelationStatus> relationsFor(OwnerId viewer) {
         requirePlayer(viewer);
         java.util.LinkedHashMap<String, PlayerRelationStatus> result = new java.util.LinkedHashMap<>();

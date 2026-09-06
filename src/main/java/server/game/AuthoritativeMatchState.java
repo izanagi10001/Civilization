@@ -123,6 +123,19 @@ public final class AuthoritativeMatchState implements Serializable {
     }
 
     private Set<MapPosition> visibleHexes(OwnerId playerId, VisibleAreaCalculator calculator) {
+        requirePlayer(playerId);
+        LinkedHashSet<MapPosition> visible = new LinkedHashSet<>();
+        visible.addAll(privateVisibleHexes(playerId, calculator));
+        for (OwnerId allyId : diplomacy().alliesOf(playerId)) {
+            visible.addAll(privateVisibleHexes(allyId, calculator));
+        }
+        return Set.copyOf(visible);
+    }
+
+    private Set<MapPosition> privateVisibleHexes(
+            OwnerId playerId,
+            VisibleAreaCalculator calculator
+    ) {
         MatchPlayer player = requirePlayer(playerId);
         LinkedHashSet<MapPosition> visible = new LinkedHashSet<>();
         for (Hex hex : gameMap.getAllHexes()) {
@@ -190,7 +203,9 @@ public final class AuthoritativeMatchState implements Serializable {
 
     public boolean acceptAlliance(AllianceRequestId requestId, OwnerId recipient) {
         requirePlayer(recipient);
-        return diplomacy().acceptAlliance(requestId, recipient);
+        boolean changed = diplomacy().acceptAlliance(requestId, recipient);
+        if (changed) refreshExploration();
+        return changed;
     }
 
     public void rejectAlliance(AllianceRequestId requestId, OwnerId recipient) {
@@ -206,6 +221,10 @@ public final class AuthoritativeMatchState implements Serializable {
 
     public boolean areAllied(OwnerId first, OwnerId second) {
         return diplomacy().areAllied(first, second);
+    }
+
+    public List<OwnerId> alliesOf(OwnerId playerId) {
+        return diplomacy().alliesOf(playerId);
     }
 
     public void advanceRevision() {

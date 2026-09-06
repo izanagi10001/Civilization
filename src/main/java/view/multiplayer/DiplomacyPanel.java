@@ -194,7 +194,7 @@ public final class DiplomacyPanel extends JPanel {
                 : "The other player must accept during their turn");
         breakAlliance.setToolTipText("An alliance may be broken at any time");
         String relationName = player == null ? "Select a player" : player.relation();
-        relation.setText("Relation: " + relationName);
+        relation.setText("Relation: " + relationName + (allied ? "  •  shared vision" : ""));
         relation.setForeground(relationColor(relationName));
     }
 

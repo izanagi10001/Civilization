@@ -89,6 +89,47 @@ class MatchStateProjectorTest {
                 .anyMatch(key -> key.startsWith("diplomacy.allianceRequests.0.")));
     }
 
+    @Test
+    void allianceSharesCurrentMapVisionButNotPrivateActionPointsAndBreakRevokesIt() {
+        AuthoritativeMatchState match = MatchTestAccess.twoPlayerMatch();
+        MatchPlayer viewer = match.players().get(0);
+        MatchPlayer ally = match.players().get(1);
+        AllianceRequest request = new AllianceRequest(
+                new AllianceRequestId(UUID.nameUUIDFromBytes("shared-vision".getBytes())),
+                Instant.parse("2026-09-06T12:20:00Z"), viewer.playerId(), ally.playerId());
+        match.requestAlliance(request);
+        assertTrue(match.acceptAlliance(request.id(), ally.playerId()));
+        match.advanceRevision();
+        MatchStateProjector projector = new MatchStateProjector();
+
+        Map<String, String> alliedState = projector.project(
+                match, viewer.playerId(), match.revision(), "ALLIANCE_ACCEPTED").visibleState();
+        var allyUnit = ally.gameState().getPlayerUnits().get(0);
+        var allyTownHall = ally.gameState().getPlayerTownHall();
+        int allyUnitIndex = findIndex(alliedState, MatchStateFields.UNIT_COUNT,
+                "units", "id", allyUnit.getId().toString());
+        int allyBuildingIndex = findIndex(alliedState, MatchStateFields.BUILDING_COUNT,
+                "buildings", "id", allyTownHall.getId().toString());
+
+        assertTrue(allyUnitIndex >= 0);
+        assertTrue(allyBuildingIndex >= 0);
+        assertFalse(alliedState.containsKey(MatchStateFields.unit(allyUnitIndex, "actionPoints")));
+        assertEquals("ALLIED", indexedPlayerRelation(alliedState, ally.playerId()));
+
+        assertTrue(match.breakAlliance(viewer.playerId(), ally.playerId()));
+        match.advanceRevision();
+        Map<String, String> separatedState = projector.project(
+                match, viewer.playerId(), match.revision(), "ALLIANCE_BROKEN").visibleState();
+        MapPosition formerCapital = new MapPosition(
+                allyTownHall.getCurrentHex().getRow(), allyTownHall.getCurrentHex().getCol());
+        int capitalIndex = findHexIndex(separatedState, formerCapital);
+
+        assertEquals(-1, findIndex(separatedState, MatchStateFields.BUILDING_COUNT,
+                "buildings", "id", allyTownHall.getId().toString()));
+        assertTrue(capitalIndex >= 0);
+        assertEquals("EXPLORED", separatedState.get(MatchStateFields.hex(capitalIndex, "visibility")));
+    }
+
     private static java.util.Set<String> indexedValues(
             Map<String, String> state,
             String group,
@@ -122,5 +163,25 @@ class MatchStateProjectorTest {
             if (expected.equals(state.get(key))) return index;
         }
         return -1;
+    }
+
+    private static int findHexIndex(Map<String, String> state, MapPosition position) {
+        int count = Integer.parseInt(state.get(MatchStateFields.HEX_COUNT));
+        for (int index = 0; index < count; index++) {
+            if (String.valueOf(position.row()).equals(state.get(MatchStateFields.hex(index, "row")))
+                    && String.valueOf(position.column()).equals(
+                    state.get(MatchStateFields.hex(index, "column")))) return index;
+        }
+        return -1;
+    }
+
+    private static String indexedPlayerRelation(Map<String, String> state, OwnerId playerId) {
+        int count = Integer.parseInt(state.get(MatchStateFields.PLAYER_COUNT));
+        for (int index = 0; index < count; index++) {
+            if (playerId.toString().equals(state.get(MatchStateFields.player(index, "id")))) {
+                return state.get(MatchStateFields.player(index, "relation"));
+            }
+        }
+        throw new AssertionError("player is missing from projection");
     }
 }

@@ -64,6 +64,18 @@ public final class RemoteMapCanvas extends JComponent {
         return selectedUnitId;
     }
 
+    Color territoryBorderColor(String ownerId) {
+        if (state == null || ownerId == null || ownerId.isBlank()) return new Color(74, 88, 102);
+        if (ownerId.equals(state.localPlayerId())) return MultiplayerTheme.GOLD;
+        String relation = state.players().stream().filter(player -> player.id().equals(ownerId))
+                .map(client.match.RemotePlayerState::relation).findFirst().orElse("NEUTRAL");
+        return switch (relation) {
+            case "ENEMY" -> MultiplayerTheme.DANGER;
+            case "ALLIED" -> MultiplayerTheme.SUCCESS;
+            default -> MultiplayerTheme.MUTED;
+        };
+    }
+
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
@@ -76,9 +88,10 @@ public final class RemoteMapCanvas extends JComponent {
             Polygon polygon = polygon(hex.row(), hex.column());
             g2.setColor(terrainColor(hex.terrain(), hex.currentlyVisible()));
             g2.fillPolygon(polygon);
+            boolean claimed = !hex.territoryOwnerId().isBlank();
             boolean ownTerritory = hex.territoryOwnerId().equals(state.localPlayerId());
-            g2.setStroke(new BasicStroke(ownTerritory ? 3f : 1f));
-            g2.setColor(ownTerritory ? MultiplayerTheme.GOLD : new Color(74, 88, 102));
+            g2.setStroke(new BasicStroke(ownTerritory ? 3f : claimed ? 2.25f : 1f));
+            g2.setColor(territoryBorderColor(hex.territoryOwnerId()));
             g2.drawPolygon(polygon);
             drawHexContent(g2, hex, buildings.get(key(hex.row(), hex.column())),
                     units.get(key(hex.row(), hex.column())));

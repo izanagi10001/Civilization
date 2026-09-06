@@ -1,8 +1,13 @@
 package server.game;
 
 import model.entity.OwnerId;
+import model.climate.MapPosition;
 import model.resources.ResourceType;
 import org.junit.jupiter.api.Test;
+import server.diplomacy.AllianceRequest;
+import server.diplomacy.AllianceRequestId;
+
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,5 +56,50 @@ class AuthoritativeMatchStateTest {
         assertEquals(2, match.round());
         assertEquals(3, match.revision());
         assertTrue(match.requirePlayer(second).gameState().getCurrentTurn() >= 2);
+    }
+
+    @Test
+    void alliedVisionIsDirectSharedAndRevokedWithoutErasingExploration() {
+        AuthoritativeMatchState match = MatchTestFactory.create(3).state();
+        OwnerId first = match.players().get(0).playerId();
+        OwnerId second = match.players().get(1).playerId();
+        OwnerId third = match.players().get(2).playerId();
+        MapPosition secondCapital = capitalPosition(match, second);
+        MapPosition thirdCapital = capitalPosition(match, third);
+
+        assertFalse(match.visibleHexes(first).contains(secondCapital));
+        acceptAlliance(match, first, second, "first-second");
+
+        assertEquals(java.util.List.of(second), match.alliesOf(first));
+        assertTrue(match.visibleHexes(first).contains(secondCapital));
+        assertTrue(match.requirePlayer(first).hasExplored(secondCapital));
+
+        acceptAlliance(match, second, third, "second-third");
+
+        assertFalse(match.alliesOf(first).contains(third));
+        assertFalse(match.visibleHexes(first).contains(thirdCapital));
+
+        assertTrue(match.breakAlliance(first, second));
+
+        assertFalse(match.visibleHexes(first).contains(secondCapital));
+        assertTrue(match.requirePlayer(first).hasExplored(secondCapital));
+    }
+
+    private static void acceptAlliance(
+            AuthoritativeMatchState match,
+            OwnerId requester,
+            OwnerId recipient,
+            String seed
+    ) {
+        AllianceRequest request = new AllianceRequest(
+                new AllianceRequestId(UUID.nameUUIDFromBytes(seed.getBytes())),
+                MatchTestFactory.NOW, requester, recipient);
+        match.requestAlliance(request);
+        assertTrue(match.acceptAlliance(request.id(), recipient));
+    }
+
+    private static MapPosition capitalPosition(AuthoritativeMatchState match, OwnerId playerId) {
+        var hex = match.requirePlayer(playerId).gameState().getPlayerTownHall().getCurrentHex();
+        return new MapPosition(hex.getRow(), hex.getCol());
     }
 }
