@@ -15,6 +15,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
+import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -36,6 +37,7 @@ public final class MatchPanel extends JPanel {
     private final ChatPanel chatPanel;
     private final BattleReportPanel battleReportPanel = new BattleReportPanel();
     private final DiplomacyPanel diplomacyPanel;
+    private final TradePanel tradePanel;
     private MatchViewState state;
     private final ArrayDeque<BattleReportView> pendingBattleReports = new ArrayDeque<>();
 
@@ -49,6 +51,7 @@ public final class MatchPanel extends JPanel {
         map = new RemoteMapCanvas(actions, this::showServerMessage);
         chatPanel = new ChatPanel(chatActions);
         diplomacyPanel = new DiplomacyPanel(actions, this::submit);
+        tradePanel = new TradePanel(actions, this::submit);
         setLayout(new BorderLayout(12, 12));
         setBackground(MultiplayerTheme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
@@ -57,7 +60,7 @@ public final class MatchPanel extends JPanel {
         scroll.setBorder(BorderFactory.createLineBorder(MultiplayerTheme.SURFACE_LIGHT));
         scroll.getViewport().setBackground(map.getBackground());
         add(scroll, BorderLayout.CENTER);
-        add(chatPanel, BorderLayout.EAST);
+        add(sidebar(), BorderLayout.EAST);
         add(south(), BorderLayout.SOUTH);
     }
 
@@ -76,6 +79,7 @@ public final class MatchPanel extends JPanel {
         endTurn.setToolTipText(state.localTurn() ? "Finish your current turn"
                 : "Only the active player can end the turn");
         diplomacyPanel.render(state);
+        tradePanel.render(state);
         status.setForeground(MultiplayerTheme.MUTED);
         String disconnected = state.players().stream().filter(player -> !player.connected())
                 .map(player -> player.username() + " reconnecting").collect(Collectors.joining(", "));
@@ -143,6 +147,14 @@ public final class MatchPanel extends JPanel {
         south.add(battleReportPanel, BorderLayout.CENTER);
         south.add(footer(), BorderLayout.SOUTH);
         return south;
+    }
+
+    private JTabbedPane sidebar() {
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.setPreferredSize(new java.awt.Dimension(340, 100));
+        tabs.addTab("Chat", chatPanel);
+        tabs.addTab("Trade", tradePanel);
+        return tabs;
     }
 
     private JPanel footer() {

@@ -8,6 +8,9 @@ import server.game.MatchTestAccess;
 import server.visibility.MatchStateProjector;
 import server.diplomacy.AllianceRequest;
 import server.diplomacy.AllianceRequestId;
+import server.trade.PlayerTradeOffer;
+import server.trade.TradeOfferId;
+import model.resources.ResourceType;
 
 import java.time.Instant;
 import java.util.Map;
@@ -68,5 +71,30 @@ class MatchStateParserTest {
         assertTrue(remote.incomingFor(view.localPlayerId()));
         assertThrows(UnsupportedOperationException.class,
                 () -> view.allianceRequests().add(remote));
+    }
+
+    @Test
+    void parserIncludesImmutableTradeInboxAndReservedBalances() {
+        AuthoritativeMatchState match = MatchTestAccess.twoPlayerMatch();
+        var requester = match.players().get(0).playerId();
+        var recipient = match.players().get(1).playerId();
+        PlayerTradeOffer offer = new PlayerTradeOffer(
+                new TradeOfferId(UUID.nameUUIDFromBytes("parser-trade".getBytes())),
+                Instant.parse("2026-09-06T13:15:00Z"), requester, recipient,
+                Map.of(ResourceType.WOOD, 8), Map.of(ResourceType.STONE, 3));
+        match.createTradeOffer(offer);
+        match.advanceRevision();
+
+        MatchViewState view = new MatchStateParser().parse(ClientState.from(
+                new MatchStateProjector().project(
+                        match, requester, match.revision(), "TRADE_OFFER_CREATED")));
+
+        assertEquals(42, view.resources().get("WOOD"));
+        assertEquals(8, view.reservedResources().get("WOOD"));
+        assertEquals(1, view.tradeOffers().size());
+        assertEquals(Map.of("WOOD", 8), view.tradeOffers().get(0).offeredResources());
+        assertEquals(Map.of("STONE", 3), view.tradeOffers().get(0).requestedResources());
+        assertThrows(UnsupportedOperationException.class,
+                () -> view.tradeOffers().add(view.tradeOffers().get(0)));
     }
 }

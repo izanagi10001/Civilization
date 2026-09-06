@@ -27,7 +27,8 @@ public final class MatchStateParser {
                 bool(values, "local.starving"),
                 integer(values, "local.townHallHp", 0),
                 integer(values, "local.townHallMaxHp", 0),
-                resources(values), players(values), allianceRequests(values), hexes(values),
+                resources(values), reservedResources(values), players(values),
+                allianceRequests(values), tradeOffers(values), hexes(values),
                 units(values), buildings(values)
         );
     }
@@ -36,6 +37,14 @@ public final class MatchStateParser {
         LinkedHashMap<String, Integer> result = new LinkedHashMap<>();
         for (String type : List.of("FOOD", "WOOD", "STONE", "IRON")) {
             result.put(type, integer(values, MatchStateFields.resource(type), 0));
+        }
+        return result;
+    }
+
+    private static Map<String, Integer> reservedResources(Map<String, String> values) {
+        LinkedHashMap<String, Integer> result = new LinkedHashMap<>();
+        for (String type : List.of("FOOD", "WOOD", "STONE", "IRON")) {
+            result.put(type, integer(values, MatchStateFields.reservedResource(type), 0));
         }
         return result;
     }
@@ -66,6 +75,32 @@ public final class MatchStateParser {
                     values.getOrDefault(MatchStateFields.hex(index, "resource"), ""),
                     values.getOrDefault(MatchStateFields.hex(index, "territoryOwnerId"), ""),
                     integer(values, MatchStateFields.hex(index, "riverEdges"), 0)
+            ));
+        }
+        return result;
+    }
+
+    private static List<RemoteTradeOffer> tradeOffers(Map<String, String> values) {
+        List<RemoteTradeOffer> result = new ArrayList<>();
+        for (int index = 0; index < integer(values, MatchStateFields.TRADE_OFFER_COUNT, 0); index++) {
+            LinkedHashMap<String, Integer> offered = new LinkedHashMap<>();
+            LinkedHashMap<String, Integer> requested = new LinkedHashMap<>();
+            for (String resource : List.of("FOOD", "WOOD", "STONE", "IRON")) {
+                int offeredAmount = integer(values,
+                        MatchStateFields.tradeOffer(index, "offered." + resource), 0);
+                int requestedAmount = integer(values,
+                        MatchStateFields.tradeOffer(index, "requested." + resource), 0);
+                if (offeredAmount > 0) offered.put(resource, offeredAmount);
+                if (requestedAmount > 0) requested.put(resource, requestedAmount);
+            }
+            result.add(new RemoteTradeOffer(
+                    required(values, MatchStateFields.tradeOffer(index, "id")),
+                    instant(values, MatchStateFields.tradeOffer(index, "createdAt")),
+                    required(values, MatchStateFields.tradeOffer(index, "requesterId")),
+                    required(values, MatchStateFields.tradeOffer(index, "requesterUsername")),
+                    required(values, MatchStateFields.tradeOffer(index, "recipientId")),
+                    required(values, MatchStateFields.tradeOffer(index, "recipientUsername")),
+                    offered, requested
             ));
         }
         return result;

@@ -17,6 +17,7 @@ import server.validation.ActionValidationCode;
 import server.validation.ActiveTurnRule;
 import server.validation.AuthenticatedAction;
 import server.diplomacy.MatchDiplomacyActionFactory;
+import server.trade.MatchTradeActionFactory;
 import server.validation.OwnedEntityRule;
 
 import java.util.List;
@@ -66,6 +67,7 @@ public final class MatchActionRegistryFactory {
         ArrayList<ServerActionDefinition<AuthoritativeMatchState>> definitions = new ArrayList<>(List.of(
                 endTurn(), moveUnit(), attackHex(), requestState()));
         definitions.addAll(new MatchDiplomacyActionFactory(broadcaster, clock).definitions());
+        definitions.addAll(new MatchTradeActionFactory(broadcaster, clock).definitions());
         return new ServerActionRegistry<>(definitions);
     }
 

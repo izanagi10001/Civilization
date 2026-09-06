@@ -3,6 +3,7 @@ package server.visibility;
 import model.buildings.TownHall;
 import model.climate.MapPosition;
 import model.entity.OwnerId;
+import model.resources.ResourceType;
 import org.junit.jupiter.api.Test;
 import protocol.message.StateUpdateBroadcast;
 import protocol.state.MatchStateFields;
@@ -11,6 +12,8 @@ import server.game.MatchPlayer;
 import server.game.MatchTestAccess;
 import server.diplomacy.AllianceRequest;
 import server.diplomacy.AllianceRequestId;
+import server.trade.PlayerTradeOffer;
+import server.trade.TradeOfferId;
 
 import java.time.Instant;
 import java.util.Map;
@@ -128,6 +131,38 @@ class MatchStateProjectorTest {
                 "buildings", "id", allyTownHall.getId().toString()));
         assertTrue(capitalIndex >= 0);
         assertEquals("EXPLORED", separatedState.get(MatchStateFields.hex(capitalIndex, "visibility")));
+    }
+
+    @Test
+    void tradeInboxAndReservationsAreProjectedOnlyToTheirOwnersAndRecipient() {
+        AuthoritativeMatchState match = MatchTestAccess.threePlayerMatch();
+        OwnerId requester = match.players().get(0).playerId();
+        OwnerId recipient = match.players().get(1).playerId();
+        OwnerId outsider = match.players().get(2).playerId();
+        PlayerTradeOffer offer = new PlayerTradeOffer(
+                new TradeOfferId(UUID.nameUUIDFromBytes("private-trade".getBytes())),
+                Instant.parse("2026-09-06T13:10:00Z"), requester, recipient,
+                Map.of(ResourceType.WOOD, 10), Map.of(ResourceType.FOOD, 5));
+        match.createTradeOffer(offer);
+        match.advanceRevision();
+        MatchStateProjector projector = new MatchStateProjector();
+
+        Map<String, String> requesterState = projector.project(
+                match, requester, match.revision(), "TRADE_OFFER_CREATED").visibleState();
+        Map<String, String> recipientState = projector.project(
+                match, recipient, match.revision(), "TRADE_OFFER_CREATED").visibleState();
+        Map<String, String> outsiderState = projector.project(
+                match, outsider, match.revision(), "STATE_REFRESHED").visibleState();
+
+        assertEquals("1", requesterState.get(MatchStateFields.TRADE_OFFER_COUNT));
+        assertEquals("40", requesterState.get(MatchStateFields.resource("WOOD")));
+        assertEquals("10", requesterState.get(MatchStateFields.reservedResource("WOOD")));
+        assertEquals(offer.id().toString(),
+                recipientState.get(MatchStateFields.tradeOffer(0, "id")));
+        assertEquals("0", recipientState.get(MatchStateFields.reservedResource("WOOD")));
+        assertEquals("0", outsiderState.get(MatchStateFields.TRADE_OFFER_COUNT));
+        assertFalse(outsiderState.keySet().stream()
+                .anyMatch(key -> key.startsWith("trade.offers.0.")));
     }
 
     private static java.util.Set<String> indexedValues(

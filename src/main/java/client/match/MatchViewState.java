@@ -20,16 +20,20 @@ public record MatchViewState(
         int townHallHp,
         int townHallMaxHp,
         Map<String, Integer> resources,
+        Map<String, Integer> reservedResources,
         List<RemotePlayerState> players,
         List<RemoteAllianceRequest> allianceRequests,
+        List<RemoteTradeOffer> tradeOffers,
         List<RemoteHexState> hexes,
         List<RemoteUnitState> units,
         List<RemoteBuildingState> buildings
 ) {
     public MatchViewState {
         resources = Map.copyOf(resources);
+        reservedResources = Map.copyOf(reservedResources);
         players = List.copyOf(players);
         allianceRequests = List.copyOf(allianceRequests);
+        tradeOffers = List.copyOf(tradeOffers);
         hexes = List.copyOf(hexes);
         units = List.copyOf(units);
         buildings = List.copyOf(buildings);

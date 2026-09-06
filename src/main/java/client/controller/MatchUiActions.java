@@ -2,6 +2,8 @@ package client.controller;
 
 import client.network.SendReceipt;
 
+import java.util.Map;
+
 public interface MatchUiActions {
     SendReceipt moveUnit(String unitId, int row, int column);
 
@@ -31,6 +33,26 @@ public interface MatchUiActions {
 
     default SendReceipt breakAlliance(String targetPlayerId) {
         return unavailable("Diplomacy is unavailable");
+    }
+
+    default SendReceipt createTradeOffer(
+            String targetPlayerId,
+            Map<String, Integer> offeredResources,
+            Map<String, Integer> requestedResources
+    ) {
+        return unavailable("Player trade is unavailable");
+    }
+
+    default SendReceipt acceptTradeOffer(String tradeOfferId) {
+        return unavailable("Player trade is unavailable");
+    }
+
+    default SendReceipt rejectTradeOffer(String tradeOfferId) {
+        return unavailable("Player trade is unavailable");
+    }
+
+    default SendReceipt cancelTradeOffer(String tradeOfferId) {
+        return unavailable("Player trade is unavailable");
     }
 
     private static SendReceipt unavailable(String message) {

@@ -150,6 +150,37 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
     }
 
     @Override
+    public SendReceipt createTradeOffer(
+            String targetPlayerId,
+            java.util.Map<String, Integer> offeredResources,
+            java.util.Map<String, Integer> requestedResources
+    ) {
+        if (matchActions == null) return unavailable();
+        java.util.LinkedHashMap<String, String> arguments = new java.util.LinkedHashMap<>();
+        arguments.put("targetPlayerId", targetPlayerId);
+        offeredResources.forEach((resource, amount) ->
+                arguments.put("offer." + resource, String.valueOf(amount)));
+        requestedResources.forEach((resource, amount) ->
+                arguments.put("request." + resource, String.valueOf(amount)));
+        return matchActions.submit("CREATE_TRADE_OFFER", arguments);
+    }
+
+    @Override
+    public SendReceipt acceptTradeOffer(String tradeOfferId) {
+        return submitTradeResponse("ACCEPT_TRADE_OFFER", tradeOfferId);
+    }
+
+    @Override
+    public SendReceipt rejectTradeOffer(String tradeOfferId) {
+        return submitTradeResponse("REJECT_TRADE_OFFER", tradeOfferId);
+    }
+
+    @Override
+    public SendReceipt cancelTradeOffer(String tradeOfferId) {
+        return submitTradeResponse("CANCEL_TRADE_OFFER", tradeOfferId);
+    }
+
+    @Override
     public SendReceipt sendChat(String text) {
         return chat == null ? unavailable() : chat.sendChat(text);
     }
@@ -162,6 +193,11 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
     private SendReceipt submitAllianceResponse(String action, String allianceRequestId) {
         return matchActions == null ? unavailable() : matchActions.submit(action,
                 java.util.Map.of("allianceRequestId", allianceRequestId));
+    }
+
+    private SendReceipt submitTradeResponse(String action, String tradeOfferId) {
+        return matchActions == null ? unavailable() : matchActions.submit(action,
+                java.util.Map.of("tradeOfferId", tradeOfferId));
     }
 
     private void connect(OnlineConnectionIntent intent) {

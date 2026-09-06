@@ -11,6 +11,7 @@ import protocol.state.MatchStateFields;
 import server.game.AuthoritativeMatchState;
 import server.game.MatchPlayer;
 import server.diplomacy.AllianceRequest;
+import server.trade.PlayerTradeOffer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,6 +36,7 @@ public final class MatchStateProjector {
         putMetadata(state, match, viewer);
         putPlayers(state, match, viewer.playerId());
         putAllianceRequests(state, match, viewer.playerId());
+        putTradeOffers(state, match, viewer.playerId());
         putResources(state, viewer);
         putHexes(state, match, viewer, currentlyVisible);
         putUnits(state, match, viewerId, currentlyVisible);
@@ -96,6 +98,35 @@ public final class MatchStateProjector {
         )) {
             state.put(MatchStateFields.resource(resource.name()), String.valueOf(
                     viewer.gameState().getPlayerTownHall().getTreasury().getAmount(resource)));
+            state.put(MatchStateFields.reservedResource(resource.name()), String.valueOf(
+                    viewer.gameState().getPlayerTownHall().getTreasury().getReservedAmount(resource)));
+        }
+    }
+
+    private static void putTradeOffers(
+            Map<String, String> state,
+            AuthoritativeMatchState match,
+            OwnerId viewerId
+    ) {
+        List<PlayerTradeOffer> offers = match.tradeOffersFor(viewerId);
+        state.put(MatchStateFields.TRADE_OFFER_COUNT, String.valueOf(offers.size()));
+        for (int index = 0; index < offers.size(); index++) {
+            PlayerTradeOffer offer = offers.get(index);
+            state.put(MatchStateFields.tradeOffer(index, "id"), offer.id().toString());
+            state.put(MatchStateFields.tradeOffer(index, "createdAt"), offer.createdAt().toString());
+            state.put(MatchStateFields.tradeOffer(index, "requesterId"), offer.requesterId().toString());
+            state.put(MatchStateFields.tradeOffer(index, "requesterUsername"),
+                    match.requirePlayer(offer.requesterId()).username());
+            state.put(MatchStateFields.tradeOffer(index, "recipientId"), offer.recipientId().toString());
+            state.put(MatchStateFields.tradeOffer(index, "recipientUsername"),
+                    match.requirePlayer(offer.recipientId()).username());
+            for (ResourceType resource : List.of(
+                    ResourceType.FOOD, ResourceType.WOOD, ResourceType.STONE, ResourceType.IRON)) {
+                state.put(MatchStateFields.tradeOffer(index, "offered." + resource.name()),
+                        String.valueOf(offer.offeredResources().getOrDefault(resource, 0)));
+                state.put(MatchStateFields.tradeOffer(index, "requested." + resource.name()),
+                        String.valueOf(offer.requestedResources().getOrDefault(resource, 0)));
+            }
         }
     }
 

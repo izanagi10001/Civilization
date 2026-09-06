@@ -16,6 +16,7 @@ public final class MatchStateFields {
     public static final String UNIT_COUNT = "units.count";
     public static final String BUILDING_COUNT = "buildings.count";
     public static final String ALLIANCE_REQUEST_COUNT = "diplomacy.allianceRequests.count";
+    public static final String TRADE_OFFER_COUNT = "trade.offers.count";
 
     private MatchStateFields() {
     }
@@ -40,8 +41,16 @@ public final class MatchStateFields {
         return indexed("diplomacy.allianceRequests", index, property);
     }
 
+    public static String tradeOffer(int index, String property) {
+        return indexed("trade.offers", index, property);
+    }
+
     public static String resource(String resourceType) {
         return "local.resources." + resourceType;
+    }
+
+    public static String reservedResource(String resourceType) {
+        return "local.reservedResources." + resourceType;
     }
 
     private static String indexed(String group, int index, String property) {

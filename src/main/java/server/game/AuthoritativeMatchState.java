@@ -12,6 +12,10 @@ import server.diplomacy.PlayerDiplomacy;
 import server.diplomacy.PlayerRelationStatus;
 import server.diplomacy.AllianceRequest;
 import server.diplomacy.AllianceRequestId;
+import server.trade.PlayerTradeLedger;
+import server.trade.PlayerTradeOffer;
+import server.trade.TradeOfferId;
+import model.resources.Treasury;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -45,6 +49,7 @@ public final class AuthoritativeMatchState implements Serializable {
     private int round;
     private long revision;
     private PlayerDiplomacy diplomacy;
+    private PlayerTradeLedger trades;
 
     public AuthoritativeMatchState(
             MatchId id,
@@ -72,6 +77,7 @@ public final class AuthoritativeMatchState implements Serializable {
         }
         this.turnOrder = List.copyOf(this.players.keySet());
         diplomacy = new PlayerDiplomacy(turnOrder);
+        trades = new PlayerTradeLedger(turnOrder);
         this.territoryOwners = new LinkedHashMap<>(Objects.requireNonNull(territoryOwners, "territoryOwners"));
         activePlayerIndex = 0;
         round = 1;
@@ -175,7 +181,9 @@ public final class AuthoritativeMatchState implements Serializable {
     public boolean declareWar(OwnerId declarer, OwnerId target) {
         requirePlayer(declarer);
         requirePlayer(target);
-        return diplomacy().declareWar(declarer, target);
+        boolean changed = diplomacy().declareWar(declarer, target);
+        if (changed) cancelTradesBetween(declarer, target);
+        return changed;
     }
 
     public boolean areEnemies(OwnerId first, OwnerId second) {
@@ -225,6 +233,60 @@ public final class AuthoritativeMatchState implements Serializable {
 
     public List<OwnerId> alliesOf(OwnerId playerId) {
         return diplomacy().alliesOf(playerId);
+    }
+
+    public void createTradeOffer(PlayerTradeOffer offer) {
+        PlayerTradeOffer value = Objects.requireNonNull(offer, "offer");
+        Treasury requester = treasury(value.requesterId());
+        if (!requester.reserve(value.offeredResources())) {
+            throw new IllegalStateException("offered resources became unavailable before reservation");
+        }
+        try {
+            trades().add(value);
+        } catch (RuntimeException failure) {
+            requester.releaseReservation(value.offeredResources());
+            throw failure;
+        }
+    }
+
+    public Optional<PlayerTradeOffer> tradeOffer(TradeOfferId offerId) {
+        return trades().find(offerId);
+    }
+
+    public List<PlayerTradeOffer> tradeOffersFor(OwnerId viewer) {
+        requirePlayer(viewer);
+        return trades().offersFor(viewer);
+    }
+
+    public void acceptTradeOffer(TradeOfferId offerId, OwnerId recipientId) {
+        PlayerTradeOffer offer = trades().requireRecipient(offerId, recipientId);
+        Treasury requester = treasury(offer.requesterId());
+        Treasury recipient = treasury(offer.recipientId());
+        if (!recipient.canAfford(offer.requestedResources())
+                || !recipient.canStore(offer.offeredResources())
+                || !requester.canStore(offer.requestedResources())) {
+            throw new IllegalStateException("validated trade settlement became invalid");
+        }
+        if (!recipient.spend(offer.requestedResources())) {
+            throw new IllegalStateException("requested resources became unavailable during settlement");
+        }
+        if (!requester.commitReservation(offer.offeredResources())) {
+            recipient.refund(offer.requestedResources());
+            throw new IllegalStateException("reserved resources became unavailable during settlement");
+        }
+        recipient.refund(offer.offeredResources());
+        requester.refund(offer.requestedResources());
+        trades().remove(offer);
+    }
+
+    public void rejectTradeOffer(TradeOfferId offerId, OwnerId recipientId) {
+        PlayerTradeOffer offer = trades().requireRecipient(offerId, recipientId);
+        releaseAndRemove(offer);
+    }
+
+    public void cancelTradeOffer(TradeOfferId offerId, OwnerId requesterId) {
+        PlayerTradeOffer offer = trades().requireRequester(offerId, requesterId);
+        releaseAndRemove(offer);
     }
 
     public void advanceRevision() {
@@ -299,10 +361,30 @@ public final class AuthoritativeMatchState implements Serializable {
         return Objects.requireNonNull(diplomacy, "diplomacy");
     }
 
+    private PlayerTradeLedger trades() {
+        return Objects.requireNonNull(trades, "trades");
+    }
+
+    private Treasury treasury(OwnerId playerId) {
+        return requirePlayer(playerId).gameState().getPlayerTownHall().getTreasury();
+    }
+
+    private void cancelTradesBetween(OwnerId first, OwnerId second) {
+        for (PlayerTradeOffer offer : trades().offersBetween(first, second)) releaseAndRemove(offer);
+    }
+
+    private void releaseAndRemove(PlayerTradeOffer offer) {
+        if (!treasury(offer.requesterId()).releaseReservation(offer.offeredResources())) {
+            throw new IllegalStateException("reserved trade resources became unavailable");
+        }
+        trades().remove(offer);
+    }
+
     @Serial
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
         input.defaultReadObject();
         if (diplomacy == null) diplomacy = new PlayerDiplomacy(turnOrder);
+        if (trades == null) trades = new PlayerTradeLedger(turnOrder);
     }
 
     private static String requireText(String value, String field) {
