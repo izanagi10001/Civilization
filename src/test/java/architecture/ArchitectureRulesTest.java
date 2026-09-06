@@ -80,6 +80,9 @@ class ArchitectureRulesTest {
         assertForbidden("client.lobby.LobbyViewState", "javax.swing.JComponent");
         assertForbidden("client.match.MatchViewState", "model.game.GameState");
         assertForbidden("client.match.MatchStateParser", "model.map.GameMap");
+        assertForbidden("protocol.message.BattleReportBroadcast", "model.game.GameState");
+        assertForbidden("client.combat.BattleReportView", "model.game.GameState");
+        assertForbidden("client.combat.BattleReportView", "java.net.Socket");
         assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
         assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.OnlineDesktopApplication");
@@ -91,6 +94,8 @@ class ArchitectureRulesTest {
         assertForbidden("client.controller.SessionController", "java.net.Socket");
         assertForbidden("server.chat.ChatService", "javax.swing.JPanel");
         assertForbidden("server.session.SessionResumeService", "client.network.TcpClient");
+        assertForbidden("server.combat.ServerPvpCombatService", "client.network.TcpClient");
+        assertForbidden("server.combat.ServerPvpCombatService", "javax.swing.JPanel");
     }
 
     @Test

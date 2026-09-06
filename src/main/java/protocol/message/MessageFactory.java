@@ -123,6 +123,10 @@ public final class MessageFactory {
         return envelope(MessageKind.BROADCAST, MessageType.CHAT_MESSAGE_BROADCAST, null, payload);
     }
 
+    public MessageEnvelope<BattleReportBroadcast> battleReport(BattleReportBroadcast payload) {
+        return envelope(MessageKind.BROADCAST, MessageType.BATTLE_REPORT_BROADCAST, null, payload);
+    }
+
     private MessageId requestId(MessageEnvelope<? extends ProtocolMessage> request) {
         Objects.requireNonNull(request, "request");
         if (request.kind() != MessageKind.REQUEST) {

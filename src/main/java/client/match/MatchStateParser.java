@@ -47,7 +47,8 @@ public final class MatchStateParser {
                     required(values, MatchStateFields.player(index, "username")),
                     instant(values, MatchStateFields.player(index, "createdAt")),
                     bool(values, MatchStateFields.player(index, "connected")),
-                    optionalInstant(values, MatchStateFields.player(index, "reconnectDeadline"))
+                    optionalInstant(values, MatchStateFields.player(index, "reconnectDeadline")),
+                    values.getOrDefault(MatchStateFields.player(index, "relation"), "NEUTRAL")
             ));
         }
         return result;

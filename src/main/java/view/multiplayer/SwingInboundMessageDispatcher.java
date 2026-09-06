@@ -15,6 +15,7 @@ import protocol.message.StateUpdateBroadcast;
 import protocol.message.ChatMessageBroadcast;
 import protocol.message.ChatSendResponse;
 import protocol.message.SessionResumeResponse;
+import protocol.message.BattleReportBroadcast;
 
 import javax.swing.SwingUtilities;
 import java.util.Objects;
@@ -77,6 +78,10 @@ public final class SwingInboundMessageDispatcher implements ClientInboundMessage
         }
         if (payload instanceof ChatMessageBroadcast chat) {
             notifySafely(() -> listener.onChatMessage(chat));
+            return;
+        }
+        if (payload instanceof BattleReportBroadcast report) {
+            notifySafely(() -> listener.onBattleReport(report));
             return;
         }
         if (payload instanceof ErrorResponse error) {

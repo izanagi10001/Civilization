@@ -10,6 +10,7 @@ import client.controller.OnlineConnectionIntent;
 import client.controller.RemoteActionController;
 import client.controller.SessionController;
 import client.chat.ChatStateStore;
+import client.combat.BattleReportView;
 import client.match.MatchStateParser;
 import client.match.MatchViewState;
 import client.lobby.LobbyStateStore;
@@ -34,6 +35,7 @@ import protocol.message.ChatSendResponse;
 import protocol.message.LobbyCommandResponse;
 import protocol.message.MessageId;
 import protocol.message.SessionResumeResponse;
+import protocol.message.BattleReportBroadcast;
 import view.multiplayer.MultiplayerMessageListener;
 import view.multiplayer.OnlineWindow;
 import view.multiplayer.SwingInboundMessageDispatcher;
@@ -111,6 +113,20 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
     public SendReceipt refreshState() {
         return matchActions == null ? unavailable()
                 : matchActions.submit("REQUEST_STATE", java.util.Map.of());
+    }
+
+    @Override
+    public SendReceipt attackHex(String attackerUnitId, int targetRow, int targetColumn) {
+        return matchActions == null ? unavailable() : matchActions.submit("ATTACK_HEX",
+                java.util.Map.of("attackerUnitId", attackerUnitId,
+                        "targetRow", String.valueOf(targetRow),
+                        "targetColumn", String.valueOf(targetColumn)));
+    }
+
+    @Override
+    public SendReceipt declareWar(String targetPlayerId) {
+        return matchActions == null ? unavailable() : matchActions.submit("DECLARE_WAR",
+                java.util.Map.of("targetPlayerId", targetPlayerId));
     }
 
     @Override
@@ -226,6 +242,11 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
         if (!"CHAT_SENT".equals(response.resultCode())) {
             window.showMatchMessage(humanize(response.resultCode()), true);
         }
+    }
+
+    private void handleBattleReport(long sessionGeneration, BattleReportBroadcast report) {
+        if (!isCurrent(sessionGeneration)) return;
+        window.showBattleReport(BattleReportView.from(report));
     }
 
     private void handleMatchState(long sessionGeneration, client.state.ClientState state) {
@@ -413,6 +434,11 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
         @Override
         public void onChatMessage(ChatMessageBroadcast message) {
             handleChatMessage(sessionGeneration, message);
+        }
+
+        @Override
+        public void onBattleReport(BattleReportBroadcast report) {
+            handleBattleReport(sessionGeneration, report);
         }
 
         @Override

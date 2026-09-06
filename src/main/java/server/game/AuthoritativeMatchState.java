@@ -8,9 +8,13 @@ import model.map.GameMap;
 import model.map.Hex;
 import model.units.Unit;
 import server.visibility.VisibleAreaCalculator;
+import server.diplomacy.PlayerDiplomacy;
+import server.diplomacy.PlayerRelationStatus;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -38,6 +42,7 @@ public final class AuthoritativeMatchState implements Serializable {
     private int activePlayerIndex;
     private int round;
     private long revision;
+    private PlayerDiplomacy diplomacy;
 
     public AuthoritativeMatchState(
             MatchId id,
@@ -64,6 +69,7 @@ public final class AuthoritativeMatchState implements Serializable {
             }
         }
         this.turnOrder = List.copyOf(this.players.keySet());
+        diplomacy = new PlayerDiplomacy(turnOrder);
         this.territoryOwners = new LinkedHashMap<>(Objects.requireNonNull(territoryOwners, "territoryOwners"));
         activePlayerIndex = 0;
         round = 1;
@@ -143,6 +149,24 @@ public final class AuthoritativeMatchState implements Serializable {
         return findUnit(unitId).map(Unit::getOwnerId);
     }
 
+    public void purgeDeadUnits() {
+        players.values().forEach(player -> player.gameState().purgeDeadUnits());
+    }
+
+    public PlayerRelationStatus relation(OwnerId first, OwnerId second) {
+        return diplomacy().relation(first, second);
+    }
+
+    public boolean declareWar(OwnerId declarer, OwnerId target) {
+        requirePlayer(declarer);
+        requirePlayer(target);
+        return diplomacy().declareWar(declarer, target);
+    }
+
+    public boolean areEnemies(OwnerId first, OwnerId second) {
+        return diplomacy().areEnemies(first, second);
+    }
+
     public void advanceRevision() {
         revision = Math.incrementExact(revision);
     }
@@ -151,6 +175,10 @@ public final class AuthoritativeMatchState implements Serializable {
         MatchPlayer player = players.get(Objects.requireNonNull(playerId, "playerId"));
         if (player == null) throw new IllegalArgumentException("player is not part of this match");
         return player;
+    }
+
+    public boolean containsPlayer(OwnerId playerId) {
+        return playerId != null && players.containsKey(playerId);
     }
 
     public void requireActivePlayer(OwnerId playerId) {
@@ -205,6 +233,16 @@ public final class AuthoritativeMatchState implements Serializable {
 
     public long revision() {
         return revision;
+    }
+
+    private PlayerDiplomacy diplomacy() {
+        return Objects.requireNonNull(diplomacy, "diplomacy");
+    }
+
+    @Serial
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (diplomacy == null) diplomacy = new PlayerDiplomacy(turnOrder);
     }
 
     private static String requireText(String value, String field) {

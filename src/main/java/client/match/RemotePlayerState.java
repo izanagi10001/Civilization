@@ -8,9 +8,11 @@ public record RemotePlayerState(
         String username,
         Instant createdAt,
         boolean connected,
-        Optional<Instant> reconnectDeadline
+        Optional<Instant> reconnectDeadline,
+        String relation
 ) {
     public RemotePlayerState {
         reconnectDeadline = java.util.Objects.requireNonNull(reconnectDeadline, "reconnectDeadline");
+        relation = java.util.Objects.requireNonNull(relation, "relation");
     }
 }

@@ -32,7 +32,7 @@ public final class MatchStateProjector {
         Set<MapPosition> currentlyVisible = match.visibleHexes(viewerId);
         LinkedHashMap<String, String> state = new LinkedHashMap<>();
         putMetadata(state, match, viewer);
-        putPlayers(state, match.players());
+        putPlayers(state, match, viewer.playerId());
         putResources(state, viewer);
         putHexes(state, match, viewer, currentlyVisible);
         putUnits(state, match, viewerId, currentlyVisible);
@@ -64,7 +64,12 @@ public final class MatchStateProjector {
                 String.valueOf(viewer.gameState().getPlayerTownHall().getMaxHitPoints()));
     }
 
-    private static void putPlayers(Map<String, String> state, List<MatchPlayer> players) {
+    private static void putPlayers(
+            Map<String, String> state,
+            AuthoritativeMatchState match,
+            OwnerId viewerId
+    ) {
+        List<MatchPlayer> players = match.players();
         state.put(MatchStateFields.PLAYER_COUNT, String.valueOf(players.size()));
         for (int index = 0; index < players.size(); index++) {
             int fieldIndex = index;
@@ -73,6 +78,8 @@ public final class MatchStateProjector {
             state.put(MatchStateFields.player(index, "username"), player.username());
             state.put(MatchStateFields.player(index, "createdAt"), player.createdAt().toString());
             state.put(MatchStateFields.player(index, "connected"), String.valueOf(player.connected()));
+            state.put(MatchStateFields.player(index, "relation"),
+                    match.relation(viewerId, player.playerId()).name());
             player.reconnectDeadline().ifPresent(deadline -> state.put(
                     MatchStateFields.player(fieldIndex, "reconnectDeadline"), deadline.toString()));
         }

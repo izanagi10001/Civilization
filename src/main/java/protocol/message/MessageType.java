@@ -20,6 +20,7 @@ public enum MessageType {
     CHAT_SEND_REQUEST(MessageKind.REQUEST, ChatSendRequest.class),
     CHAT_SEND_RESPONSE(MessageKind.RESPONSE, ChatSendResponse.class),
     CHAT_MESSAGE_BROADCAST(MessageKind.BROADCAST, ChatMessageBroadcast.class),
+    BATTLE_REPORT_BROADCAST(MessageKind.BROADCAST, BattleReportBroadcast.class),
     PING_REQUEST(MessageKind.REQUEST, PingRequest.class),
     PONG_RESPONSE(MessageKind.RESPONSE, PongResponse.class),
     HEARTBEAT_SIGNAL(MessageKind.REQUEST, HeartbeatSignal.class),

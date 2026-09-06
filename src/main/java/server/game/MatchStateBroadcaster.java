@@ -5,6 +5,7 @@ import protocol.message.ActionRequest;
 import protocol.message.MessageEnvelope;
 import protocol.message.MessageFactory;
 import protocol.message.StateUpdateBroadcast;
+import protocol.message.BattleReportBroadcast;
 import server.identity.ConnectionIdentityRegistry;
 import server.network.OutboundMessage;
 import server.visibility.MatchStateProjector;
@@ -46,6 +47,13 @@ public final class MatchStateBroadcaster {
 
     public List<OutboundMessage> stateChange(AuthoritativeMatchState match, String reason) {
         return broadcast(match, reason, null);
+    }
+
+    public List<OutboundMessage> battleReport(OwnerId playerId, BattleReportBroadcast report) {
+        Objects.requireNonNull(report, "report");
+        return identities.connectionFor(Objects.requireNonNull(playerId, "playerId"))
+                .map(connection -> new OutboundMessage(connection, messages.battleReport(report)))
+                .map(List::of).orElseGet(List::of);
     }
 
     public List<OutboundMessage> forPlayer(

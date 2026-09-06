@@ -14,6 +14,7 @@ import protocol.message.ChatSendRequest;
 import protocol.message.ChatSendResponse;
 import protocol.message.SessionResumeRequest;
 import protocol.message.SessionResumeResponse;
+import protocol.message.BattleReportBroadcast;
 import java.time.Instant;
 
 import javax.swing.SwingUtilities;
@@ -64,8 +65,8 @@ class SwingInboundMessageDispatcherTest {
     }
 
     @Test
-    void reconnectAndChatNotificationsAreDeliveredOnTheEdt() throws Exception {
-        CountDownLatch delivered = new CountDownLatch(3);
+    void reconnectChatAndBattleNotificationsAreDeliveredOnTheEdt() throws Exception {
+        CountDownLatch delivered = new CountDownLatch(4);
         List<String> events = new ArrayList<>();
         List<Boolean> edt = new ArrayList<>();
         MultiplayerMessageListener listener = new MultiplayerMessageListener() {
@@ -83,6 +84,11 @@ class SwingInboundMessageDispatcherTest {
             public void onChatMessage(ChatMessageBroadcast message) {
                 record("chat-message", events, edt, delivered);
             }
+
+            @Override
+            public void onBattleReport(BattleReportBroadcast report) {
+                record("battle-report", events, edt, delivered);
+            }
         };
         SwingInboundMessageDispatcher dispatcher = new SwingInboundMessageDispatcher(
                 new ClientStateStore(), listener);
@@ -97,9 +103,14 @@ class SwingInboundMessageDispatcherTest {
                 new ChatSendResponse("chat", "CHAT_SENT")));
         dispatcher.onMessage(messages.chatMessage(new ChatMessageBroadcast("chat", Instant.now(),
                 "match:one", "player", "Alice", "hello")));
+        dispatcher.onMessage(messages.battleReport(new BattleReportBroadcast(
+                "battle", Instant.now(), "match", 2, "first", "Alice", "second", "Bob",
+                "UNIT_STACK", List.of("SWORDSMAN:6=6"), List.of("ARCHER:2=2"),
+                List.of("6 vs 2 -> ATTACKER"), 0, 1, 0, List.of("unit"), false,
+                "Alice attacked Bob.")));
 
         assertTrue(delivered.await(2, TimeUnit.SECONDS));
-        assertEquals(List.of("resume", "chat-response", "chat-message"), events);
+        assertEquals(List.of("resume", "chat-response", "chat-message", "battle-report"), events);
         assertTrue(edt.stream().allMatch(Boolean::booleanValue));
     }
 

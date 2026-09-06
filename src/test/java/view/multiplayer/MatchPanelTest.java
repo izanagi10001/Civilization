@@ -1,5 +1,6 @@
 package view.multiplayer;
 
+import client.combat.BattleReportView;
 import client.controller.MatchUiActions;
 import client.match.MatchStateParser;
 import client.network.SendReceipt;
@@ -12,6 +13,8 @@ import server.game.MatchTestAccess;
 import server.visibility.MatchStateProjector;
 
 import javax.swing.SwingUtilities;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +40,35 @@ class MatchPanelTest {
         });
 
         assertFalse(reference.get().isEndTurnEnabled());
+    }
+
+    @Test
+    void defenderBattleReportRemainsQueuedUntilTheirTurnStarts() throws Exception {
+        AuthoritativeMatchState match = MatchTestAccess.twoPlayerMatch();
+        var host = match.players().get(0).playerId();
+        var guest = match.players().get(1).playerId();
+        var waitingView = parse(match, guest);
+        BattleReportView report = new BattleReportView(
+                "battle", Instant.parse("2026-09-06T12:00:00Z"), 1, "Host", "Guest",
+                "UNIT_STACK", List.of("SWORDSMAN:6=6"), List.of("ARCHER:2=2"),
+                List.of("6 vs 2 -> ATTACKER"), 0, 1, 0, List.of("unit"), false,
+                "Host attacked the defending army.");
+
+        SwingUtilities.invokeAndWait(() -> {
+            MatchPanel panel = new MatchPanel(new NoOpActions());
+            panel.render(waitingView);
+            panel.showBattleReport(report);
+            panel.showBattleReport(new BattleReportView(
+                    "battle-2", report.createdAt(), report.round(), "Host", "Guest",
+                    "BUILDING", List.of(), List.of(), List.of(), 0, 0, 20,
+                    List.of(), false, "A second attack damaged the farm."));
+            assertEquals("", panel.displayedBattleReport());
+            match.endTurn(host);
+            panel.render(parse(match, guest));
+            assertTrue(panel.displayedBattleReport().contains("Host attacked"));
+            assertTrue(panel.displayedBattleReport().contains("6 vs 2"));
+            assertTrue(panel.displayedBattleReport().contains("second attack"));
+        });
     }
 
     private static client.match.MatchViewState parse(

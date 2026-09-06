@@ -15,6 +15,7 @@ import protocol.message.ChatSendRequest;
 import protocol.message.ChatSendResponse;
 import protocol.message.SessionResumeRequest;
 import protocol.message.SessionResumeResponse;
+import protocol.message.BattleReportBroadcast;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -172,6 +173,23 @@ class MessageCodecTest {
     void chatRejectsBlankAndOversizedPayloads() {
         assertThrows(IllegalArgumentException.class, () -> new ChatSendRequest("   "));
         assertThrows(IllegalArgumentException.class, () -> new ChatSendRequest("x".repeat(501)));
+    }
+
+    @Test
+    void battleReportRoundTripsAsAStandaloneFilteredBroadcast() throws Exception {
+        BattleReportBroadcast report = new BattleReportBroadcast(
+                "battle-1", NOW, "match-1", 4, "player-1", "Alice",
+                "player-2", "Bob", "UNIT_STACK", List.of("SWORDSMAN:6=6"),
+                List.of("ARCHER:3=3"), List.of("6 vs 3 -> ATTACKER"),
+                0, 1, 0, List.of("unit-2"), false, "Alice won the comparison.");
+        var envelope = new MessageFactory().battleReport(report);
+
+        var decoded = codec.decode(codec.encode(envelope), BattleReportBroadcast.class);
+
+        assertEquals(envelope, decoded);
+        assertEquals(MessageType.BATTLE_REPORT_BROADCAST, decoded.type());
+        assertTrue(decoded.correlation().isEmpty());
+        assertFalse(codec.encode(envelope).contains("GameState"));
     }
 
     private void assertError(ProtocolErrorCode code, String json) {

@@ -4,6 +4,7 @@ import client.controller.LobbyUiActions;
 import client.controller.MatchUiActions;
 import client.controller.ChatUiActions;
 import client.chat.ChatMessageView;
+import client.combat.BattleReportView;
 import client.match.MatchViewState;
 import client.controller.OnlineConnectionIntent;
 import client.lobby.LobbyViewState;
@@ -100,5 +101,10 @@ public final class OnlineWindow extends JFrame {
     public void renderChat(List<ChatMessageView> history) {
         lobbyPanel.renderChat(history);
         matchPanel.renderChat(history);
+    }
+
+    public void showBattleReport(BattleReportView report) {
+        matchPanel.showBattleReport(report);
+        cards.show(root, MATCH);
     }
 }

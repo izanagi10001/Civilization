@@ -9,6 +9,7 @@ import protocol.message.MessageId;
 import protocol.message.ChatMessageBroadcast;
 import protocol.message.ChatSendResponse;
 import protocol.message.SessionResumeResponse;
+import protocol.message.BattleReportBroadcast;
 
 import java.util.Optional;
 
@@ -32,6 +33,9 @@ public interface MultiplayerMessageListener {
     }
 
     default void onChatMessage(ChatMessageBroadcast message) {
+    }
+
+    default void onBattleReport(BattleReportBroadcast report) {
     }
 
     default void onError(ErrorResponse error, Optional<MessageId> correlation) {

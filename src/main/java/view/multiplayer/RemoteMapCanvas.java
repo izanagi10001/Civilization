@@ -155,7 +155,14 @@ public final class RemoteMapCanvas extends JComponent {
             messageSink.accept("Wait for your turn before moving a unit.", true);
             return;
         }
-        SendReceipt receipt = actions.moveUnit(selectedUnitId, selectedHex.row(), selectedHex.column());
+        boolean enemyTarget = state.units().stream().anyMatch(unit -> unit.row() == selectedHex.row()
+                && unit.column() == selectedHex.column() && !unit.ownedBy(state.localPlayerId()))
+                || state.buildings().stream().anyMatch(building -> building.row() == selectedHex.row()
+                && building.column() == selectedHex.column()
+                && !building.ownerId().equals(state.localPlayerId()));
+        SendReceipt receipt = enemyTarget
+                ? actions.attackHex(selectedUnitId, selectedHex.row(), selectedHex.column())
+                : actions.moveUnit(selectedUnitId, selectedHex.row(), selectedHex.column());
         if (!receipt.accepted()) messageSink.accept(receipt.detail(), true);
     }
 
