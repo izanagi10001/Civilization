@@ -9,8 +9,12 @@ import protocol.state.MatchStateFields;
 import server.game.AuthoritativeMatchState;
 import server.game.MatchPlayer;
 import server.game.MatchTestAccess;
+import server.diplomacy.AllianceRequest;
+import server.diplomacy.AllianceRequestId;
 
+import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -55,6 +59,34 @@ class MatchStateProjectorTest {
         assertTrue(enemyIndex >= 0);
         assertFalse(state.containsKey(MatchStateFields.unit(enemyIndex, "actionPoints")));
         assertTrue(state.containsKey(MatchStateFields.unit(enemyIndex, "hitPoints")));
+    }
+
+    @Test
+    void pendingAllianceRequestIsProjectedOnlyToItsTwoParticipants() {
+        AuthoritativeMatchState match = MatchTestAccess.threePlayerMatch();
+        OwnerId requester = match.players().get(0).playerId();
+        OwnerId recipient = match.players().get(1).playerId();
+        OwnerId outsider = match.players().get(2).playerId();
+        AllianceRequest request = new AllianceRequest(
+                new AllianceRequestId(UUID.nameUUIDFromBytes("private-alliance".getBytes())),
+                Instant.parse("2026-09-06T12:05:00Z"), requester, recipient);
+        match.requestAlliance(request);
+        match.advanceRevision();
+        MatchStateProjector projector = new MatchStateProjector();
+
+        Map<String, String> requesterState = projector.project(
+                match, requester, match.revision(), "ALLIANCE_REQUESTED").visibleState();
+        Map<String, String> recipientState = projector.project(
+                match, recipient, match.revision(), "ALLIANCE_REQUESTED").visibleState();
+        Map<String, String> outsiderState = projector.project(
+                match, outsider, match.revision(), "STATE_REFRESHED").visibleState();
+
+        assertEquals("1", requesterState.get(MatchStateFields.ALLIANCE_REQUEST_COUNT));
+        assertEquals(request.id().toString(),
+                recipientState.get(MatchStateFields.allianceRequest(0, "id")));
+        assertEquals("0", outsiderState.get(MatchStateFields.ALLIANCE_REQUEST_COUNT));
+        assertFalse(outsiderState.keySet().stream()
+                .anyMatch(key -> key.startsWith("diplomacy.allianceRequests.0.")));
     }
 
     private static java.util.Set<String> indexedValues(

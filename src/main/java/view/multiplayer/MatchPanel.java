@@ -4,7 +4,6 @@ import client.controller.MatchUiActions;
 import client.controller.ChatUiActions;
 import client.chat.ChatMessageView;
 import client.combat.BattleReportView;
-import client.match.RemotePlayerState;
 import client.match.MatchViewState;
 import client.network.SendReceipt;
 import client.network.SendStatus;
@@ -13,9 +12,6 @@ import protocol.message.MessageId;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JComboBox;
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
@@ -23,7 +19,6 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
-import java.awt.Component;
 import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.List;
@@ -40,8 +35,7 @@ public final class MatchPanel extends JPanel {
     private final RemoteMapCanvas map;
     private final ChatPanel chatPanel;
     private final BattleReportPanel battleReportPanel = new BattleReportPanel();
-    private final JComboBox<RemotePlayerState> diplomaticTarget = new JComboBox<>();
-    private final JButton declareWar = new JButton("Declare War");
+    private final DiplomacyPanel diplomacyPanel;
     private MatchViewState state;
     private final ArrayDeque<BattleReportView> pendingBattleReports = new ArrayDeque<>();
 
@@ -54,6 +48,7 @@ public final class MatchPanel extends JPanel {
         this.actions = Objects.requireNonNull(actions, "actions");
         map = new RemoteMapCanvas(actions, this::showServerMessage);
         chatPanel = new ChatPanel(chatActions);
+        diplomacyPanel = new DiplomacyPanel(actions, this::submit);
         setLayout(new BorderLayout(12, 12));
         setBackground(MultiplayerTheme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
@@ -80,7 +75,7 @@ public final class MatchPanel extends JPanel {
         endTurn.setEnabled(state.localTurn());
         endTurn.setToolTipText(state.localTurn() ? "Finish your current turn"
                 : "Only the active player can end the turn");
-        rebuildDiplomaticTargets(state);
+        diplomacyPanel.render(state);
         status.setForeground(MultiplayerTheme.MUTED);
         String disconnected = state.players().stream().filter(player -> !player.connected())
                 .map(player -> player.username() + " reconnecting").collect(Collectors.joining(", "));
@@ -144,6 +139,7 @@ public final class MatchPanel extends JPanel {
     private JPanel south() {
         JPanel south = new JPanel(new BorderLayout(0, 8));
         south.setOpaque(false);
+        south.add(diplomacyPanel, BorderLayout.NORTH);
         south.add(battleReportPanel, BorderLayout.CENTER);
         south.add(footer(), BorderLayout.SOUTH);
         return south;
@@ -157,67 +153,17 @@ public final class MatchPanel extends JPanel {
         footer.add(status, BorderLayout.CENTER);
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         controls.setOpaque(false);
-        diplomaticTarget.setRenderer(new DiplomacyCellRenderer());
-        diplomaticTarget.setPreferredSize(new java.awt.Dimension(185, 30));
-        diplomaticTarget.addActionListener(event -> updateDeclareWar());
-        declareWar.addActionListener(event -> {
-            RemotePlayerState target = (RemotePlayerState) diplomaticTarget.getSelectedItem();
-            if (target != null) submit(actions.declareWar(target.id()));
-        });
         JButton refresh = new JButton("Refresh");
         refresh.addActionListener(event -> submit(actions.refreshState()));
         endTurn.addActionListener(event -> submit(actions.endTurn()));
-        controls.add(diplomaticTarget);
-        controls.add(declareWar);
         controls.add(refresh);
         controls.add(endTurn);
         footer.add(controls, BorderLayout.EAST);
         return footer;
     }
 
-    private void rebuildDiplomaticTargets(MatchViewState match) {
-        String selectedId = diplomaticTarget.getSelectedItem() instanceof RemotePlayerState player
-                ? player.id() : "";
-        diplomaticTarget.removeAllItems();
-        match.players().stream().filter(player -> !player.id().equals(match.localPlayerId()))
-                .forEach(diplomaticTarget::addItem);
-        for (int index = 0; index < diplomaticTarget.getItemCount(); index++) {
-            if (diplomaticTarget.getItemAt(index).id().equals(selectedId)) {
-                diplomaticTarget.setSelectedIndex(index);
-                break;
-            }
-        }
-        updateDeclareWar();
-    }
-
-    private void updateDeclareWar() {
-        RemotePlayerState target = (RemotePlayerState) diplomaticTarget.getSelectedItem();
-        boolean allowed = state != null && state.localTurn() && target != null
-                && !"ENEMY".equals(target.relation());
-        declareWar.setEnabled(allowed);
-        declareWar.setToolTipText(allowed ? "Change this relation to Enemy"
-                : "War can only be declared during your turn against a non-enemy player");
-    }
-
     private void submit(SendReceipt receipt) {
         if (!receipt.accepted()) showServerMessage(receipt.detail(), true);
     }
 
-    private static final class DiplomacyCellRenderer extends DefaultListCellRenderer {
-        @Override
-        public Component getListCellRendererComponent(
-                JList<?> list,
-                Object value,
-                int index,
-                boolean selected,
-                boolean focused
-        ) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(
-                    list, value, index, selected, focused);
-            if (value instanceof RemotePlayerState player) {
-                label.setText(player.username() + " — " + player.relation());
-            }
-            return label;
-        }
-    }
 }

@@ -130,8 +130,38 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
     }
 
     @Override
+    public SendReceipt requestAlliance(String targetPlayerId) {
+        return submitDiplomacyTarget("REQUEST_ALLIANCE", targetPlayerId);
+    }
+
+    @Override
+    public SendReceipt acceptAlliance(String allianceRequestId) {
+        return submitAllianceResponse("ACCEPT_ALLIANCE", allianceRequestId);
+    }
+
+    @Override
+    public SendReceipt rejectAlliance(String allianceRequestId) {
+        return submitAllianceResponse("REJECT_ALLIANCE", allianceRequestId);
+    }
+
+    @Override
+    public SendReceipt breakAlliance(String targetPlayerId) {
+        return submitDiplomacyTarget("BREAK_ALLIANCE", targetPlayerId);
+    }
+
+    @Override
     public SendReceipt sendChat(String text) {
         return chat == null ? unavailable() : chat.sendChat(text);
+    }
+
+    private SendReceipt submitDiplomacyTarget(String action, String targetPlayerId) {
+        return matchActions == null ? unavailable() : matchActions.submit(action,
+                java.util.Map.of("targetPlayerId", targetPlayerId));
+    }
+
+    private SendReceipt submitAllianceResponse(String action, String allianceRequestId) {
+        return matchActions == null ? unavailable() : matchActions.submit(action,
+                java.util.Map.of("allianceRequestId", allianceRequestId));
     }
 
     private void connect(OnlineConnectionIntent intent) {

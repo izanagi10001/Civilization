@@ -83,6 +83,7 @@ class ArchitectureRulesTest {
         assertForbidden("protocol.message.BattleReportBroadcast", "model.game.GameState");
         assertForbidden("client.combat.BattleReportView", "model.game.GameState");
         assertForbidden("client.combat.BattleReportView", "java.net.Socket");
+        assertForbidden("client.match.RemoteAllianceRequest", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
         assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.OnlineDesktopApplication");
@@ -90,12 +91,15 @@ class ArchitectureRulesTest {
         assertForbidden("view.multiplayer.ConnectionPanel", "client.network.TcpClient");
         assertForbidden("view.multiplayer.LobbyPanel", "client.network.TcpClient");
         assertForbidden("view.multiplayer.ChatPanel", "client.network.TcpClient");
+        assertForbidden("view.multiplayer.DiplomacyPanel", "client.network.TcpClient");
         assertForbidden("client.controller.ChatController", "java.net.Socket");
         assertForbidden("client.controller.SessionController", "java.net.Socket");
         assertForbidden("server.chat.ChatService", "javax.swing.JPanel");
         assertForbidden("server.session.SessionResumeService", "client.network.TcpClient");
         assertForbidden("server.combat.ServerPvpCombatService", "client.network.TcpClient");
         assertForbidden("server.combat.ServerPvpCombatService", "javax.swing.JPanel");
+        assertForbidden("server.diplomacy.PlayerDiplomacy", "javax.swing.JPanel");
+        assertForbidden("server.diplomacy.MatchDiplomacyActionFactory", "client.network.TcpClient");
     }
 
     @Test

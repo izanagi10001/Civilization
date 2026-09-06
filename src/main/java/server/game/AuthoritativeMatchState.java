@@ -10,6 +10,8 @@ import model.units.Unit;
 import server.visibility.VisibleAreaCalculator;
 import server.diplomacy.PlayerDiplomacy;
 import server.diplomacy.PlayerRelationStatus;
+import server.diplomacy.AllianceRequest;
+import server.diplomacy.AllianceRequestId;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -165,6 +167,45 @@ public final class AuthoritativeMatchState implements Serializable {
 
     public boolean areEnemies(OwnerId first, OwnerId second) {
         return diplomacy().areEnemies(first, second);
+    }
+
+    public void requestAlliance(AllianceRequest request) {
+        requirePlayer(request.requesterId());
+        requirePlayer(request.recipientId());
+        diplomacy().requestAlliance(request);
+    }
+
+    public Optional<AllianceRequest> allianceRequest(AllianceRequestId requestId) {
+        return diplomacy().allianceRequest(requestId);
+    }
+
+    public List<AllianceRequest> allianceRequestsFor(OwnerId viewer) {
+        requirePlayer(viewer);
+        return diplomacy().allianceRequestsFor(viewer);
+    }
+
+    public boolean hasPendingAllianceBetween(OwnerId first, OwnerId second) {
+        return diplomacy().hasPendingAllianceBetween(first, second);
+    }
+
+    public boolean acceptAlliance(AllianceRequestId requestId, OwnerId recipient) {
+        requirePlayer(recipient);
+        return diplomacy().acceptAlliance(requestId, recipient);
+    }
+
+    public void rejectAlliance(AllianceRequestId requestId, OwnerId recipient) {
+        requirePlayer(recipient);
+        diplomacy().rejectAlliance(requestId, recipient);
+    }
+
+    public boolean breakAlliance(OwnerId actor, OwnerId other) {
+        requirePlayer(actor);
+        requirePlayer(other);
+        return diplomacy().breakAlliance(actor, other);
+    }
+
+    public boolean areAllied(OwnerId first, OwnerId second) {
+        return diplomacy().areAllied(first, second);
     }
 
     public void advanceRevision() {

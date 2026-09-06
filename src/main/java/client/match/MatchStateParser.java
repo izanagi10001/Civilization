@@ -27,7 +27,8 @@ public final class MatchStateParser {
                 bool(values, "local.starving"),
                 integer(values, "local.townHallHp", 0),
                 integer(values, "local.townHallMaxHp", 0),
-                resources(values), players(values), hexes(values), units(values), buildings(values)
+                resources(values), players(values), allianceRequests(values), hexes(values),
+                units(values), buildings(values)
         );
     }
 
@@ -65,6 +66,21 @@ public final class MatchStateParser {
                     values.getOrDefault(MatchStateFields.hex(index, "resource"), ""),
                     values.getOrDefault(MatchStateFields.hex(index, "territoryOwnerId"), ""),
                     integer(values, MatchStateFields.hex(index, "riverEdges"), 0)
+            ));
+        }
+        return result;
+    }
+
+    private static List<RemoteAllianceRequest> allianceRequests(Map<String, String> values) {
+        List<RemoteAllianceRequest> result = new ArrayList<>();
+        for (int index = 0; index < integer(values, MatchStateFields.ALLIANCE_REQUEST_COUNT, 0); index++) {
+            result.add(new RemoteAllianceRequest(
+                    required(values, MatchStateFields.allianceRequest(index, "id")),
+                    instant(values, MatchStateFields.allianceRequest(index, "createdAt")),
+                    required(values, MatchStateFields.allianceRequest(index, "requesterId")),
+                    required(values, MatchStateFields.allianceRequest(index, "requesterUsername")),
+                    required(values, MatchStateFields.allianceRequest(index, "recipientId")),
+                    required(values, MatchStateFields.allianceRequest(index, "recipientUsername"))
             ));
         }
         return result;

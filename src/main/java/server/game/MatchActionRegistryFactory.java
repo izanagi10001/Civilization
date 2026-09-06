@@ -2,7 +2,6 @@ package server.game;
 
 import model.climate.MapPosition;
 import model.units.Unit;
-import model.entity.OwnerId;
 import protocol.message.BattleReportBroadcast;
 import server.combat.BattleReportFactory;
 import server.combat.PvpCombatEvaluation;
@@ -17,6 +16,7 @@ import server.validation.ActionRule;
 import server.validation.ActionValidationCode;
 import server.validation.ActiveTurnRule;
 import server.validation.AuthenticatedAction;
+import server.diplomacy.MatchDiplomacyActionFactory;
 import server.validation.OwnedEntityRule;
 
 import java.util.List;
@@ -63,8 +63,10 @@ public final class MatchActionRegistryFactory {
     }
 
     public ServerActionRegistry<AuthoritativeMatchState> create() {
-        return new ServerActionRegistry<>(List.of(
-                endTurn(), moveUnit(), declareWar(), attackHex(), requestState()));
+        ArrayList<ServerActionDefinition<AuthoritativeMatchState>> definitions = new ArrayList<>(List.of(
+                endTurn(), moveUnit(), attackHex(), requestState()));
+        definitions.addAll(new MatchDiplomacyActionFactory(broadcaster, clock).definitions());
+        return new ServerActionRegistry<>(definitions);
     }
 
     private ActionRule<AuthoritativeMatchState> membershipRule() {
@@ -130,26 +132,6 @@ public final class MatchActionRegistryFactory {
                         state, action.playerId(), "STATE_REFRESHED", action.message())));
     }
 
-    private ServerActionDefinition<AuthoritativeMatchState> declareWar() {
-        ActionRule<AuthoritativeMatchState> targetRule = this::validateWarTarget;
-        return new ServerActionDefinition<>(MatchActions.DECLARE_WAR,
-                List.of(membershipRule(), new ActiveTurnRule<>(AuthoritativeMatchState::activePlayerId), targetRule),
-                (state, action) -> {
-                    OwnerId target = targetPlayer(action).orElseThrow();
-                    if (!state.declareWar(action.playerId(), target)) {
-                        throw new IllegalStateException("validated war declaration became invalid");
-                    }
-                    state.advanceRevision();
-                    Map<String, String> details = Map.of(
-                            "declarerPlayerId", action.playerId().toString(),
-                            "targetPlayerId", target.toString(),
-                            "relation", "ENEMY"
-                    );
-                    return ActionMutationResult.changed("WAR_DECLARED", details,
-                            broadcaster.afterAction(state, "WAR_DECLARED", action.message()));
-                });
-    }
-
     private ServerActionDefinition<AuthoritativeMatchState> attackHex() {
         ActionRule<AuthoritativeMatchState> combatRule = (state, action) ->
                 combat.evaluate(state, action).rejection();
@@ -171,40 +153,6 @@ public final class MatchActionRegistryFactory {
             return ActionMutationResult.changed("PVP_COMBAT_RESOLVED",
                     battleReports.actionDetails(report), notifications);
         });
-    }
-
-    private Optional<ActionRejection> validateWarTarget(
-            AuthoritativeMatchState state,
-            AuthenticatedAction action
-    ) {
-        Optional<OwnerId> target = targetPlayer(action);
-        if (target.isEmpty()) {
-            return Optional.of(new ActionRejection(ActionValidationCode.INVALID_ARGUMENT,
-                    "targetPlayerId must be a valid player identifier."));
-        }
-        if (target.orElseThrow().equals(action.playerId())) {
-            return Optional.of(new ActionRejection(ActionValidationCode.ACTION_NOT_PERMITTED,
-                    "A player cannot declare war on itself."));
-        }
-        try {
-            state.requirePlayer(target.orElseThrow());
-        } catch (IllegalArgumentException exception) {
-            return Optional.of(new ActionRejection(ActionValidationCode.ENTITY_NOT_FOUND,
-                    "The selected player is not part of this match."));
-        }
-        if (state.areEnemies(action.playerId(), target.orElseThrow())) {
-            return Optional.of(new ActionRejection(ActionValidationCode.ACTION_NOT_PERMITTED,
-                    "These players are already enemies."));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<OwnerId> targetPlayer(AuthenticatedAction action) {
-        try {
-            return action.argument("targetPlayerId").map(OwnerId::parse);
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
     }
 
     private Optional<ActionRejection> validateMove(

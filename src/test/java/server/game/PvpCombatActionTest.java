@@ -19,6 +19,8 @@ import protocol.message.ErrorResponse;
 import protocol.message.MessageFactory;
 import server.combat.PvpCombatEvaluation;
 import server.combat.ServerPvpCombatService;
+import server.diplomacy.AllianceRequest;
+import server.diplomacy.AllianceRequestId;
 import server.concurrent.DispatchReport;
 import server.identity.ConnectionIdentity;
 import server.identity.ConnectionIdentityRegistry;
@@ -32,6 +34,7 @@ import server.validation.AuthenticatedAction;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,6 +145,27 @@ class PvpCombatActionTest {
         CombatFixture fixture = new CombatFixture();
         Swordsman attacker = fixture.addHost(new Swordsman(fixture.host, fixture.attackerHex));
         fixture.addGuest(new Swordsman(fixture.guest, fixture.defenderHex));
+        int before = attacker.getActionPoints();
+
+        PvpCombatEvaluation evaluation = fixture.service(() -> 6).evaluate(
+                fixture.state, fixture.action(attacker));
+
+        assertFalse(evaluation.allowed());
+        assertEquals(ActionValidationCode.ACTION_NOT_PERMITTED,
+                evaluation.rejection().orElseThrow().code());
+        assertEquals(before, attacker.getActionPoints());
+    }
+
+    @Test
+    void alliedPlayerCannotBeAttackedAndRejectedCombatConsumesNoActionPoints() {
+        CombatFixture fixture = new CombatFixture();
+        Swordsman attacker = fixture.addHost(new Swordsman(fixture.host, fixture.attackerHex));
+        fixture.addGuest(new Swordsman(fixture.guest, fixture.defenderHex));
+        AllianceRequest request = new AllianceRequest(
+                new AllianceRequestId(UUID.nameUUIDFromBytes("allied-combat".getBytes())),
+                MatchTestFactory.NOW, fixture.host, fixture.guest);
+        fixture.state.requestAlliance(request);
+        fixture.state.acceptAlliance(request.id(), fixture.guest);
         int before = attacker.getActionPoints();
 
         PvpCombatEvaluation evaluation = fixture.service(() -> 6).evaluate(

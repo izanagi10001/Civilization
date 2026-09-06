@@ -15,6 +15,7 @@ public final class MatchStateFields {
     public static final String HEX_COUNT = "hexes.count";
     public static final String UNIT_COUNT = "units.count";
     public static final String BUILDING_COUNT = "buildings.count";
+    public static final String ALLIANCE_REQUEST_COUNT = "diplomacy.allianceRequests.count";
 
     private MatchStateFields() {
     }
@@ -33,6 +34,10 @@ public final class MatchStateFields {
 
     public static String building(int index, String property) {
         return indexed("buildings", index, property);
+    }
+
+    public static String allianceRequest(int index, String property) {
+        return indexed("diplomacy.allianceRequests", index, property);
     }
 
     public static String resource(String resourceType) {

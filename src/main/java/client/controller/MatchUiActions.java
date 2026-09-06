@@ -17,6 +17,22 @@ public interface MatchUiActions {
         return unavailable("Diplomacy is unavailable");
     }
 
+    default SendReceipt requestAlliance(String targetPlayerId) {
+        return unavailable("Diplomacy is unavailable");
+    }
+
+    default SendReceipt acceptAlliance(String allianceRequestId) {
+        return unavailable("Diplomacy is unavailable");
+    }
+
+    default SendReceipt rejectAlliance(String allianceRequestId) {
+        return unavailable("Diplomacy is unavailable");
+    }
+
+    default SendReceipt breakAlliance(String targetPlayerId) {
+        return unavailable("Diplomacy is unavailable");
+    }
+
     private static SendReceipt unavailable(String message) {
         return new SendReceipt(protocol.message.MessageId.create(), client.network.SendStatus.CLOSED, 0, message);
     }

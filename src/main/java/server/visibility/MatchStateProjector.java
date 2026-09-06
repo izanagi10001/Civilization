@@ -10,6 +10,7 @@ import protocol.message.StateUpdateBroadcast;
 import protocol.state.MatchStateFields;
 import server.game.AuthoritativeMatchState;
 import server.game.MatchPlayer;
+import server.diplomacy.AllianceRequest;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,6 +34,7 @@ public final class MatchStateProjector {
         LinkedHashMap<String, String> state = new LinkedHashMap<>();
         putMetadata(state, match, viewer);
         putPlayers(state, match, viewer.playerId());
+        putAllianceRequests(state, match, viewer.playerId());
         putResources(state, viewer);
         putHexes(state, match, viewer, currentlyVisible);
         putUnits(state, match, viewerId, currentlyVisible);
@@ -94,6 +96,28 @@ public final class MatchStateProjector {
         )) {
             state.put(MatchStateFields.resource(resource.name()), String.valueOf(
                     viewer.gameState().getPlayerTownHall().getTreasury().getAmount(resource)));
+        }
+    }
+
+    private static void putAllianceRequests(
+            Map<String, String> state,
+            AuthoritativeMatchState match,
+            OwnerId viewerId
+    ) {
+        List<AllianceRequest> requests = match.allianceRequestsFor(viewerId);
+        state.put(MatchStateFields.ALLIANCE_REQUEST_COUNT, String.valueOf(requests.size()));
+        for (int index = 0; index < requests.size(); index++) {
+            AllianceRequest request = requests.get(index);
+            state.put(MatchStateFields.allianceRequest(index, "id"), request.id().toString());
+            state.put(MatchStateFields.allianceRequest(index, "createdAt"), request.createdAt().toString());
+            state.put(MatchStateFields.allianceRequest(index, "requesterId"),
+                    request.requesterId().toString());
+            state.put(MatchStateFields.allianceRequest(index, "requesterUsername"),
+                    match.requirePlayer(request.requesterId()).username());
+            state.put(MatchStateFields.allianceRequest(index, "recipientId"),
+                    request.recipientId().toString());
+            state.put(MatchStateFields.allianceRequest(index, "recipientUsername"),
+                    match.requirePlayer(request.recipientId()).username());
         }
     }
 
