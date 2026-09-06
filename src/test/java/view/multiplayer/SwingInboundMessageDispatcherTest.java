@@ -9,6 +9,12 @@ import protocol.message.ErrorResponse;
 import protocol.message.MessageFactory;
 import protocol.message.MessageId;
 import protocol.message.StateUpdateBroadcast;
+import protocol.message.ChatMessageBroadcast;
+import protocol.message.ChatSendRequest;
+import protocol.message.ChatSendResponse;
+import protocol.message.SessionResumeRequest;
+import protocol.message.SessionResumeResponse;
+import java.time.Instant;
 
 import javax.swing.SwingUtilities;
 import java.util.ArrayList;
@@ -55,6 +61,52 @@ class SwingInboundMessageDispatcherTest {
         assertEquals(List.of("state:4", "response:END_TURN", "error:NOTICE"), listener.events);
         assertTrue(listener.edtChecks.stream().allMatch(Boolean::booleanValue));
         assertEquals(List.of(request.messageId(), request.messageId()), listener.correlations);
+    }
+
+    @Test
+    void reconnectAndChatNotificationsAreDeliveredOnTheEdt() throws Exception {
+        CountDownLatch delivered = new CountDownLatch(3);
+        List<String> events = new ArrayList<>();
+        List<Boolean> edt = new ArrayList<>();
+        MultiplayerMessageListener listener = new MultiplayerMessageListener() {
+            @Override
+            public void onSessionResumeResponse(SessionResumeResponse response, Optional<MessageId> correlation) {
+                record("resume", events, edt, delivered);
+            }
+
+            @Override
+            public void onChatSendResponse(ChatSendResponse response, Optional<MessageId> correlation) {
+                record("chat-response", events, edt, delivered);
+            }
+
+            @Override
+            public void onChatMessage(ChatMessageBroadcast message) {
+                record("chat-message", events, edt, delivered);
+            }
+        };
+        SwingInboundMessageDispatcher dispatcher = new SwingInboundMessageDispatcher(
+                new ClientStateStore(), listener);
+        MessageFactory messages = new MessageFactory();
+        var resumeRequest = messages.sessionResumeRequest(new SessionResumeRequest(
+                "player", "secure-reconnect-token-value-000001"));
+        var chatRequest = messages.chatSendRequest(new ChatSendRequest("hello"));
+
+        dispatcher.onMessage(messages.sessionResumeResponse(resumeRequest,
+                new SessionResumeResponse("player", "match", 2, "SESSION_RESUMED")));
+        dispatcher.onMessage(messages.chatSendResponse(chatRequest,
+                new ChatSendResponse("chat", "CHAT_SENT")));
+        dispatcher.onMessage(messages.chatMessage(new ChatMessageBroadcast("chat", Instant.now(),
+                "match:one", "player", "Alice", "hello")));
+
+        assertTrue(delivered.await(2, TimeUnit.SECONDS));
+        assertEquals(List.of("resume", "chat-response", "chat-message"), events);
+        assertTrue(edt.stream().allMatch(Boolean::booleanValue));
+    }
+
+    private static void record(String event, List<String> events, List<Boolean> edt, CountDownLatch delivered) {
+        events.add(event);
+        edt.add(SwingUtilities.isEventDispatchThread());
+        delivered.countDown();
     }
 
     private static final class RecordingUiListener implements MultiplayerMessageListener {

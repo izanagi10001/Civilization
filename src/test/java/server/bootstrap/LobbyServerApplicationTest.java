@@ -13,6 +13,11 @@ import protocol.message.ActionRequest;
 import protocol.message.ActionResponse;
 import protocol.message.ErrorResponse;
 import protocol.message.StateUpdateBroadcast;
+import protocol.message.SessionResumeRequest;
+import protocol.message.SessionResumeResponse;
+import protocol.message.ChatSendRequest;
+import protocol.message.ChatSendResponse;
+import protocol.message.ChatMessageBroadcast;
 import protocol.message.MessageEnvelope;
 import protocol.message.MessageFactory;
 import protocol.transport.MessageFrameReader;
@@ -117,6 +122,75 @@ class LobbyServerApplicationTest {
             assertEquals(2, advancedHost.revision());
             assertEquals("false", advancedHost.visibleState().get("local.activeTurn"));
             assertEquals("true", advancedGuest.visibleState().get("local.activeTurn"));
+        }
+    }
+
+    @Test
+    void disconnectedPlayerSecurelyResumesAndChatRemainsIndependentOfTurns() throws Exception {
+        MessageFactory messages = new MessageFactory();
+        try (LobbyServerApplication server = LobbyServerApplication.start(0, MatchSaveStore.inMemory());
+             WireClient host = new WireClient(server.port());
+             WireClient guest = new WireClient(server.port())) {
+            host.send(messages.lobbyCreateRequest(new LobbyCreateRequest("Host")));
+            LobbyCommandResponse created = host.read(LobbyCommandResponse.class).payload();
+            host.read(LobbyStateBroadcast.class);
+            String lobbyId = created.lobbyId();
+            String hostId = created.result().get("playerId");
+            String resumeToken = created.result().get("resumeToken");
+            assertTrue(resumeToken.length() >= 32);
+
+            guest.send(messages.lobbyJoinRequest(new LobbyJoinRequest(lobbyId, "Guest")));
+            LobbyCommandResponse joined = guest.read(LobbyCommandResponse.class).payload();
+            guest.read(LobbyStateBroadcast.class);
+            host.read(LobbyStateBroadcast.class);
+            host.send(messages.lobbyMapSelectionRequest(
+                    new LobbyMapSelectionRequest(lobbyId, "BALANCED_PANGAEA")));
+            host.read(LobbyCommandResponse.class);
+            host.read(LobbyStateBroadcast.class);
+            guest.read(LobbyStateBroadcast.class);
+            host.send(messages.lobbyReadyRequest(new LobbyReadyRequest(lobbyId, true)));
+            host.read(LobbyCommandResponse.class);
+            host.read(LobbyStateBroadcast.class);
+            guest.read(LobbyStateBroadcast.class);
+            guest.send(messages.lobbyReadyRequest(new LobbyReadyRequest(lobbyId, true)));
+            guest.read(LobbyCommandResponse.class);
+            guest.read(LobbyStateBroadcast.class);
+            host.read(LobbyStateBroadcast.class);
+            host.send(messages.lobbyStartRequest(new LobbyStartRequest(lobbyId)));
+            host.read(LobbyCommandResponse.class);
+            host.read(LobbyStateBroadcast.class);
+            guest.read(LobbyStateBroadcast.class);
+            host.read(StateUpdateBroadcast.class);
+            guest.read(StateUpdateBroadcast.class);
+
+            host.close();
+            StateUpdateBroadcast disconnected = guest.read(StateUpdateBroadcast.class).payload();
+            assertEquals("PLAYER_DISCONNECTED", disconnected.reason());
+            assertEquals("false", disconnected.visibleState().get("players.0.connected"));
+
+            try (WireClient resumed = new WireClient(server.port())) {
+                resumed.send(messages.sessionResumeRequest(new SessionResumeRequest(hostId, resumeToken + "x")));
+                assertEquals("INVALID_RESUME_TOKEN", resumed.read(ErrorResponse.class).payload().code());
+                resumed.send(messages.sessionResumeRequest(new SessionResumeRequest(hostId, resumeToken)));
+                SessionResumeResponse response = resumed.read(SessionResumeResponse.class).payload();
+                StateUpdateBroadcast resumedState = resumed.read(StateUpdateBroadcast.class).payload();
+                StateUpdateBroadcast guestState = guest.read(StateUpdateBroadcast.class).payload();
+                assertEquals("SESSION_RESUMED", response.resultCode());
+                assertEquals("true", resumedState.visibleState().get("players.0.connected"));
+                assertEquals(response.revision(), guestState.revision());
+
+                guest.send(messages.chatSendRequest(new ChatSendRequest("Still here")));
+                assertEquals("CHAT_SENT", guest.read(ChatSendResponse.class).payload().resultCode());
+                ChatMessageBroadcast guestChat = guest.read(ChatMessageBroadcast.class).payload();
+                ChatMessageBroadcast hostChat = resumed.read(ChatMessageBroadcast.class).payload();
+                assertEquals("Guest", guestChat.senderUsername());
+                assertEquals(joined.result().get("playerId"), guestChat.senderPlayerId());
+                assertEquals(guestChat, hostChat);
+
+                guest.send(messages.actionRequest(new ActionRequest("REQUEST_STATE", java.util.Map.of())));
+                guest.read(ActionResponse.class);
+                assertEquals(response.revision(), guest.read(StateUpdateBroadcast.class).payload().revision());
+            }
         }
     }
 

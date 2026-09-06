@@ -20,6 +20,7 @@ import server.identity.ConnectionIdentity;
 import server.identity.ConnectionIdentityRegistry;
 import server.network.ConnectionId;
 import server.network.OutboundMessage;
+import server.session.PlayerSessionRegistry;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,13 +36,15 @@ public final class LobbyService {
     private final PostCommitDispatcher<OutboundMessage> dispatcher;
     private final MessageFactory messages;
     private final LobbyStartedHandler startedHandler;
+    private final PlayerSessionRegistry sessions;
 
     public LobbyService(
             LobbyDirectory directory,
             ConnectionIdentityRegistry identities,
             PostCommitDispatcher<OutboundMessage> dispatcher
     ) {
-        this(directory, identities, dispatcher, new MessageFactory(), LobbyStartedHandler.noop());
+        this(directory, identities, dispatcher, new MessageFactory(), LobbyStartedHandler.noop(),
+                new PlayerSessionRegistry());
     }
 
     public LobbyService(
@@ -50,7 +53,8 @@ public final class LobbyService {
             PostCommitDispatcher<OutboundMessage> dispatcher,
             MessageFactory messages
     ) {
-        this(directory, identities, dispatcher, messages, LobbyStartedHandler.noop());
+        this(directory, identities, dispatcher, messages, LobbyStartedHandler.noop(),
+                new PlayerSessionRegistry());
     }
 
     public LobbyService(
@@ -60,11 +64,23 @@ public final class LobbyService {
             MessageFactory messages,
             LobbyStartedHandler startedHandler
     ) {
+        this(directory, identities, dispatcher, messages, startedHandler, new PlayerSessionRegistry());
+    }
+
+    public LobbyService(
+            LobbyDirectory directory,
+            ConnectionIdentityRegistry identities,
+            PostCommitDispatcher<OutboundMessage> dispatcher,
+            MessageFactory messages,
+            LobbyStartedHandler startedHandler,
+            PlayerSessionRegistry sessions
+    ) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.identities = Objects.requireNonNull(identities, "identities");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.messages = Objects.requireNonNull(messages, "messages");
         this.startedHandler = Objects.requireNonNull(startedHandler, "startedHandler");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
     }
 
     public LobbyExecution create(
@@ -173,6 +189,9 @@ public final class LobbyService {
         result.put("maximumPlayers", String.valueOf(configuration.maximumPlayers()));
         result.put("availableMapIds", configuration.availableMapIds().stream().sorted()
                 .collect(java.util.stream.Collectors.joining(",")));
+        if ("CREATE_LOBBY".equals(command) || "JOIN_LOBBY".equals(command)) {
+            result.put("resumeToken", sessions.issue(playerId).token());
+        }
         change.snapshot().ifPresent(snapshot -> {
             result.put("status", snapshot.status().name());
             result.put("playerCount", String.valueOf(snapshot.members().size()));

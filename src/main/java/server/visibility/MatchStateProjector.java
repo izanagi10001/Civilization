@@ -67,10 +67,14 @@ public final class MatchStateProjector {
     private static void putPlayers(Map<String, String> state, List<MatchPlayer> players) {
         state.put(MatchStateFields.PLAYER_COUNT, String.valueOf(players.size()));
         for (int index = 0; index < players.size(); index++) {
+            int fieldIndex = index;
             MatchPlayer player = players.get(index);
             state.put(MatchStateFields.player(index, "id"), player.playerId().toString());
             state.put(MatchStateFields.player(index, "username"), player.username());
             state.put(MatchStateFields.player(index, "createdAt"), player.createdAt().toString());
+            state.put(MatchStateFields.player(index, "connected"), String.valueOf(player.connected()));
+            player.reconnectDeadline().ifPresent(deadline -> state.put(
+                    MatchStateFields.player(fieldIndex, "reconnectDeadline"), deadline.toString()));
         }
     }
 

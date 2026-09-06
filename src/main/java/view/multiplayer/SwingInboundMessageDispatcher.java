@@ -12,6 +12,9 @@ import protocol.message.LobbyStateBroadcast;
 import protocol.message.MessageEnvelope;
 import protocol.message.ProtocolMessage;
 import protocol.message.StateUpdateBroadcast;
+import protocol.message.ChatMessageBroadcast;
+import protocol.message.ChatSendResponse;
+import protocol.message.SessionResumeResponse;
 
 import javax.swing.SwingUtilities;
 import java.util.Objects;
@@ -62,6 +65,18 @@ public final class SwingInboundMessageDispatcher implements ClientInboundMessage
             if (!lobbyStateStore.apply(update)) return;
             LobbyViewState state = lobbyStateStore.current().orElseThrow();
             notifySafely(() -> listener.onLobbyStateChanged(state));
+            return;
+        }
+        if (payload instanceof SessionResumeResponse response) {
+            notifySafely(() -> listener.onSessionResumeResponse(response, message.correlation()));
+            return;
+        }
+        if (payload instanceof ChatSendResponse response) {
+            notifySafely(() -> listener.onChatSendResponse(response, message.correlation()));
+            return;
+        }
+        if (payload instanceof ChatMessageBroadcast chat) {
+            notifySafely(() -> listener.onChatMessage(chat));
             return;
         }
         if (payload instanceof ErrorResponse error) {

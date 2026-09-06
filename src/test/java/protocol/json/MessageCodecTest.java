@@ -10,6 +10,11 @@ import protocol.message.MessageFactory;
 import protocol.message.MessageKind;
 import protocol.message.MessageType;
 import protocol.message.StateUpdateBroadcast;
+import protocol.message.ChatMessageBroadcast;
+import protocol.message.ChatSendRequest;
+import protocol.message.ChatSendResponse;
+import protocol.message.SessionResumeRequest;
+import protocol.message.SessionResumeResponse;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -140,6 +145,33 @@ class MessageCodecTest {
                 () -> codec.decode(json, ActionRequest.class));
 
         assertEquals(ProtocolErrorCode.PAYLOAD_TYPE_MISMATCH, exception.code());
+    }
+
+    @Test
+    void reconnectAndChatMessagesRoundTripWithoutDomainObjects() throws Exception {
+        MessageFactory factory = new MessageFactory();
+        var resumeRequest = factory.sessionResumeRequest(new SessionResumeRequest(
+                "player-1", "secure-reconnect-token-value-000001"));
+        var resumeResponse = factory.sessionResumeResponse(resumeRequest,
+                new SessionResumeResponse("player-1", "match-1", 8, "SESSION_RESUMED"));
+        var chatRequest = factory.chatSendRequest(new ChatSendRequest("Hello everyone"));
+        var chatResponse = factory.chatSendResponse(chatRequest,
+                new ChatSendResponse("chat-1", "CHAT_SENT"));
+        var chatBroadcast = factory.chatMessage(new ChatMessageBroadcast("chat-1", NOW,
+                "match:match-1", "player-1", "Alice", "Hello everyone"));
+
+        assertEquals(resumeRequest, codec.decode(codec.encode(resumeRequest), SessionResumeRequest.class));
+        assertEquals(resumeResponse, codec.decode(codec.encode(resumeResponse), SessionResumeResponse.class));
+        assertEquals(chatRequest, codec.decode(codec.encode(chatRequest), ChatSendRequest.class));
+        assertEquals(chatResponse, codec.decode(codec.encode(chatResponse), ChatSendResponse.class));
+        assertEquals(chatBroadcast, codec.decode(codec.encode(chatBroadcast), ChatMessageBroadcast.class));
+        assertFalse(codec.encode(chatBroadcast).contains("GameState"));
+    }
+
+    @Test
+    void chatRejectsBlankAndOversizedPayloads() {
+        assertThrows(IllegalArgumentException.class, () -> new ChatSendRequest("   "));
+        assertThrows(IllegalArgumentException.class, () -> new ChatSendRequest("x".repeat(501)));
     }
 
     private void assertError(ProtocolErrorCode code, String json) {

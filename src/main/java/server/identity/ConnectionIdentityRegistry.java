@@ -68,6 +68,41 @@ public final class ConnectionIdentityRegistry {
         }
     }
 
+    public ConnectionIdentity reauthenticate(ConnectionId connectionId, OwnerId playerId) {
+        Objects.requireNonNull(connectionId, "connectionId");
+        Objects.requireNonNull(playerId, "playerId");
+        synchronized (identityMonitor) {
+            ConnectionIdentity current = byConnection.get(connectionId);
+            if (current == null) throw new IllegalStateException("connection is not authenticated");
+            ConnectionId occupied = byPlayer.get(playerId);
+            if (occupied != null && !occupied.equals(connectionId)) {
+                throw new IllegalStateException("player already has an authenticated connection");
+            }
+            if (current.playerId().equals(playerId)) return current;
+            byPlayer.remove(current.playerId(), connectionId);
+            ConnectionIdentity replacement = new ConnectionIdentity(connectionId, playerId, clock.instant());
+            byConnection.put(connectionId, replacement);
+            byPlayer.put(playerId, connectionId);
+            return replacement;
+        }
+    }
+
+    public ConnectionIdentity resumeDisconnected(ConnectionId connectionId, OwnerId playerId) {
+        Objects.requireNonNull(connectionId, "connectionId");
+        Objects.requireNonNull(playerId, "playerId");
+        synchronized (identityMonitor) {
+            ConnectionIdentity temporary = byConnection.get(connectionId);
+            if (temporary == null) throw new IllegalStateException("connection is not authenticated");
+            ConnectionId displaced = byPlayer.get(playerId);
+            if (displaced != null && !displaced.equals(connectionId)) byConnection.remove(displaced);
+            byPlayer.remove(temporary.playerId(), connectionId);
+            ConnectionIdentity replacement = new ConnectionIdentity(connectionId, playerId, clock.instant());
+            byConnection.put(connectionId, replacement);
+            byPlayer.put(playerId, connectionId);
+            return replacement;
+        }
+    }
+
     public int size() {
         return byConnection.size();
     }

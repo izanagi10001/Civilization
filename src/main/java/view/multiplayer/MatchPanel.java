@@ -1,8 +1,12 @@
 package view.multiplayer;
 
 import client.controller.MatchUiActions;
+import client.controller.ChatUiActions;
+import client.chat.ChatMessageView;
 import client.match.MatchViewState;
 import client.network.SendReceipt;
+import client.network.SendStatus;
+import protocol.message.MessageId;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -15,6 +19,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.util.Objects;
+import java.util.List;
 import java.util.stream.Collectors;
 
 public final class MatchPanel extends JPanel {
@@ -25,11 +30,18 @@ public final class MatchPanel extends JPanel {
     private final JLabel status = new JLabel("Waiting for match state", SwingConstants.CENTER);
     private final JButton endTurn = new JButton("End Turn");
     private final RemoteMapCanvas map;
+    private final ChatPanel chatPanel;
     private MatchViewState state;
 
     public MatchPanel(MatchUiActions actions) {
+        this(actions, text -> new SendReceipt(MessageId.create(), SendStatus.CLOSED, 0,
+                "Chat is unavailable"));
+    }
+
+    public MatchPanel(MatchUiActions actions, ChatUiActions chatActions) {
         this.actions = Objects.requireNonNull(actions, "actions");
         map = new RemoteMapCanvas(actions, this::showServerMessage);
+        chatPanel = new ChatPanel(chatActions);
         setLayout(new BorderLayout(12, 12));
         setBackground(MultiplayerTheme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
@@ -38,6 +50,7 @@ public final class MatchPanel extends JPanel {
         scroll.setBorder(BorderFactory.createLineBorder(MultiplayerTheme.SURFACE_LIGHT));
         scroll.getViewport().setBackground(map.getBackground());
         add(scroll, BorderLayout.CENTER);
+        add(chatPanel, BorderLayout.EAST);
         add(footer(), BorderLayout.SOUTH);
     }
 
@@ -56,9 +69,16 @@ public final class MatchPanel extends JPanel {
         endTurn.setToolTipText(state.localTurn() ? "Finish your current turn"
                 : "Only the active player can end the turn");
         status.setForeground(MultiplayerTheme.MUTED);
+        String disconnected = state.players().stream().filter(player -> !player.connected())
+                .map(player -> player.username() + " reconnecting").collect(Collectors.joining(", "));
         status.setText("Server revision " + state.revision() + " — "
-                + state.reason().toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
+                + state.reason().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
+                + (disconnected.isEmpty() ? "" : " — " + disconnected));
         map.render(state);
+    }
+
+    public void renderChat(List<ChatMessageView> history) {
+        chatPanel.render(history);
     }
 
     public void showServerMessage(String message, boolean error) {

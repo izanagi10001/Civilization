@@ -12,6 +12,7 @@ import server.visibility.VisibleAreaCalculator;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -71,13 +72,35 @@ public final class AuthoritativeMatchState implements Serializable {
     }
 
     public void endTurn(OwnerId playerId) {
+        endTurn(playerId, Instant.now());
+    }
+
+    public void endTurn(OwnerId playerId, Instant now) {
         requireActivePlayer(playerId);
-        MatchPlayer player = requirePlayer(playerId);
-        new TurnController(player.gameState()).endTurn();
-        activePlayerIndex = (activePlayerIndex + 1) % turnOrder.size();
-        if (activePlayerIndex == 0) round = Math.incrementExact(round);
+        Objects.requireNonNull(now, "now");
+        processActivePlayerAndAdvance();
+        int skipped = 0;
+        while (skipped < turnOrder.size() - 1
+                && requirePlayer(activePlayerId()).reconnectWindowExpired(now)) {
+            processActivePlayerAndAdvance();
+            skipped++;
+        }
         refreshExploration();
         advanceRevision();
+    }
+
+    private void processActivePlayerAndAdvance() {
+        new TurnController(requirePlayer(activePlayerId()).gameState()).endTurn();
+        activePlayerIndex = (activePlayerIndex + 1) % turnOrder.size();
+        if (activePlayerIndex == 0) round = Math.incrementExact(round);
+    }
+
+    public boolean disconnectPlayer(OwnerId playerId, Instant occurredAt, Duration gracePeriod) {
+        return requirePlayer(playerId).disconnect(occurredAt, gracePeriod);
+    }
+
+    public boolean reconnectPlayer(OwnerId playerId) {
+        return requirePlayer(playerId).reconnect();
     }
 
     public void refreshExploration() {

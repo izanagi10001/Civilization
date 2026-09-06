@@ -45,7 +45,9 @@ public final class MatchStateParser {
             result.add(new RemotePlayerState(
                     required(values, MatchStateFields.player(index, "id")),
                     required(values, MatchStateFields.player(index, "username")),
-                    instant(values, MatchStateFields.player(index, "createdAt"))
+                    instant(values, MatchStateFields.player(index, "createdAt")),
+                    bool(values, MatchStateFields.player(index, "connected")),
+                    optionalInstant(values, MatchStateFields.player(index, "reconnectDeadline"))
             ));
         }
         return result;
@@ -125,6 +127,10 @@ public final class MatchStateParser {
         } catch (java.time.format.DateTimeParseException exception) {
             throw new IllegalArgumentException("invalid timestamp field: " + key, exception);
         }
+    }
+
+    private static java.util.Optional<Instant> optionalInstant(Map<String, String> values, String key) {
+        return values.containsKey(key) ? java.util.Optional.of(instant(values, key)) : java.util.Optional.empty();
     }
 
     private static String required(Map<String, String> values, String key) {

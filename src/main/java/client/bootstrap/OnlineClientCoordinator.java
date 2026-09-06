@@ -1,11 +1,15 @@
 package client.bootstrap;
 
 import client.controller.LobbyController;
+import client.controller.ChatController;
+import client.controller.ChatUiActions;
 import client.controller.LobbyEntryMode;
 import client.controller.LobbyUiActions;
 import client.controller.MatchUiActions;
 import client.controller.OnlineConnectionIntent;
 import client.controller.RemoteActionController;
+import client.controller.SessionController;
+import client.chat.ChatStateStore;
 import client.match.MatchStateParser;
 import client.match.MatchViewState;
 import client.lobby.LobbyStateStore;
@@ -21,20 +25,26 @@ import client.network.SendStatus;
 import client.network.TcpClient;
 import client.network.TcpClientConfiguration;
 import client.state.ClientStateStore;
+import client.session.ResumeCredentials;
 import protocol.json.MessageCodec;
 import protocol.message.ErrorResponse;
 import protocol.message.ActionResponse;
+import protocol.message.ChatMessageBroadcast;
+import protocol.message.ChatSendResponse;
 import protocol.message.LobbyCommandResponse;
 import protocol.message.MessageId;
+import protocol.message.SessionResumeResponse;
 import view.multiplayer.MultiplayerMessageListener;
 import view.multiplayer.OnlineWindow;
 import view.multiplayer.SwingInboundMessageDispatcher;
 
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.util.Objects;
 import java.util.Optional;
 
-final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
+final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, ChatUiActions {
+    private static final int MAXIMUM_RECONNECT_ATTEMPTS = 3;
     private final OnlineWindow window;
     private long generation;
     private OnlineConnectionIntent pendingIntent;
@@ -42,11 +52,19 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
     private LobbyController lobbies;
     private LobbyStateStore lobbyStates;
     private ClientStateStore matchStates;
+    private ChatStateStore chatStates;
     private RemoteActionController matchActions;
+    private ChatController chat;
+    private SessionController sessions;
     private ClientEventSubscription inboundSubscription;
+    private ResumeCredentials resumeCredentials;
+    private Timer reconnectTimer;
+    private int reconnectAttempts;
+    private boolean resumePending;
+    private boolean reconnectScheduled;
 
     OnlineClientCoordinator() {
-        window = new OnlineWindow(this::connect, this, this, this::shutdown);
+        window = new OnlineWindow(this::connect, this, this, this, this::shutdown);
     }
 
     void show() {
@@ -95,22 +113,39 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
                 : matchActions.submit("REQUEST_STATE", java.util.Map.of());
     }
 
+    @Override
+    public SendReceipt sendChat(String text) {
+        return chat == null ? unavailable() : chat.sendChat(text);
+    }
+
     private void connect(OnlineConnectionIntent intent) {
         requireEdt();
         closeSession();
         pendingIntent = Objects.requireNonNull(intent, "intent");
-        long sessionGeneration = ++generation;
-        ClientInboundEventBus inbound = new ClientInboundEventBus();
         lobbyStates = new LobbyStateStore();
         matchStates = new ClientStateStore();
+        chatStates = new ChatStateStore();
+        reconnectAttempts = 0;
+        openTransport(false);
+    }
+
+    private void openTransport(boolean resume) {
+        requireEdt();
+        if (pendingIntent == null || lobbyStates == null || matchStates == null) return;
+        long sessionGeneration = ++generation;
+        ClientInboundEventBus inbound = new ClientInboundEventBus();
         SwingInboundMessageDispatcher dispatcher = new SwingInboundMessageDispatcher(
                 matchStates, lobbyStates, new ScopedMessageListener(sessionGeneration));
         inboundSubscription = inbound.subscribe(dispatcher);
-        client = new TcpClient(TcpClientConfiguration.defaults(intent.host(), intent.port()),
+        client = new TcpClient(TcpClientConfiguration.defaults(pendingIntent.host(), pendingIntent.port()),
                 new MessageCodec(), new ScopedNetworkListener(sessionGeneration), inbound);
         lobbies = new LobbyController(client);
         matchActions = new RemoteActionController(client);
-        window.showConnecting(intent.host() + ":" + intent.port());
+        chat = new ChatController(client);
+        sessions = new SessionController(client);
+        resumePending = resume;
+        if (resume) window.showMatchMessage("Reconnecting to the authoritative server...", false);
+        else window.showConnecting(pendingIntent.host() + ":" + pendingIntent.port());
         client.start();
     }
 
@@ -121,9 +156,9 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
     ) {
         onEdt(() -> {
             if (!isCurrent(sessionGeneration)) return;
-            if (current == ClientConnectionState.CONNECTED) enterLobby();
+            if (current == ClientConnectionState.CONNECTED) enterServerSession();
             if (current == ClientConnectionState.CLOSED && previous != ClientConnectionState.CLOSING) {
-                window.showConnectionError("The server closed the connection.");
+                recoverOrReport("The server closed the connection.");
             }
         });
     }
@@ -131,8 +166,18 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
     private void handleFailure(long sessionGeneration, ClientNetworkFailure failure) {
         onEdt(() -> {
             if (!isCurrent(sessionGeneration)) return;
-            window.showConnectionError(failure.code() + ": " + failure.detail());
+            recoverOrReport(failure.code() + ": " + failure.detail());
         });
+    }
+
+    private void enterServerSession() {
+        requireEdt();
+        if (resumePending && resumeCredentials != null && sessions != null) {
+            SendReceipt receipt = sessions.resume(resumeCredentials);
+            if (!receipt.accepted()) recoverOrReport(receipt.detail());
+            return;
+        }
+        enterLobby();
     }
 
     private void enterLobby() {
@@ -155,12 +200,32 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
 
     private void handleLobbyCommand(long sessionGeneration, LobbyCommandResponse response) {
         if (!isCurrent(sessionGeneration)) return;
+        ResumeCredentials.from(response.result()).ifPresent(credentials -> resumeCredentials = credentials);
         if ("LOBBY_LEFT".equals(response.resultCode())) {
             closeSession();
             window.showConnection();
             return;
         }
         window.showLobbyMessage(humanize(response.resultCode()), false);
+    }
+
+    private void handleSessionResume(long sessionGeneration, SessionResumeResponse response) {
+        if (!isCurrent(sessionGeneration)) return;
+        resumePending = false;
+        reconnectAttempts = 0;
+        window.showMatchMessage(humanize(response.resultCode()), false);
+    }
+
+    private void handleChatMessage(long sessionGeneration, ChatMessageBroadcast message) {
+        if (!isCurrent(sessionGeneration) || chatStates == null || !chatStates.apply(message)) return;
+        window.renderChat(chatStates.messages());
+    }
+
+    private void handleChatResponse(long sessionGeneration, ChatSendResponse response) {
+        if (!isCurrent(sessionGeneration)) return;
+        if (!"CHAT_SENT".equals(response.resultCode())) {
+            window.showMatchMessage(humanize(response.resultCode()), true);
+        }
     }
 
     private void handleMatchState(long sessionGeneration, client.state.ClientState state) {
@@ -176,6 +241,11 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
 
     private void handleServerError(long sessionGeneration, ErrorResponse error) {
         if (!isCurrent(sessionGeneration)) return;
+        if (resumePending) {
+            resumePending = false;
+            window.showConnectionError(error.message());
+            return;
+        }
         String message = error.message();
         if (!error.details().isEmpty()) message += "  " + error.details();
         if (matchStates != null && matchStates.current().isPresent()) {
@@ -187,19 +257,63 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
         }
     }
 
-    private void closeSession() {
+    private void recoverOrReport(String failure) {
+        requireEdt();
+        if (!canReconnect()) {
+            window.showConnectionError(failure);
+            return;
+        }
+        if (reconnectScheduled) return;
+        if (reconnectAttempts >= MAXIMUM_RECONNECT_ATTEMPTS) {
+            window.showConnectionError("Reconnect failed after " + MAXIMUM_RECONNECT_ATTEMPTS
+                    + " attempts. " + failure);
+            return;
+        }
+        reconnectScheduled = true;
+        reconnectAttempts++;
+        window.showMatchMessage("Connection lost. Reconnect attempt " + reconnectAttempts + " of "
+                + MAXIMUM_RECONNECT_ATTEMPTS + "...", true);
+        reconnectTimer = new Timer(1_000, event -> {
+            reconnectScheduled = false;
+            closeTransport();
+            openTransport(true);
+        });
+        reconnectTimer.setRepeats(false);
+        reconnectTimer.start();
+    }
+
+    private boolean canReconnect() {
+        return pendingIntent != null && resumeCredentials != null && matchStates != null
+                && matchStates.current().isPresent();
+    }
+
+    private void closeTransport() {
         generation++;
         if (inboundSubscription != null) inboundSubscription.close();
         if (client != null) client.close();
-        if (lobbyStates != null) lobbyStates.clear();
-        if (matchStates != null) matchStates.clear();
         inboundSubscription = null;
         client = null;
         lobbies = null;
+        matchActions = null;
+        chat = null;
+        sessions = null;
+    }
+
+    private void closeSession() {
+        if (reconnectTimer != null) reconnectTimer.stop();
+        reconnectTimer = null;
+        reconnectScheduled = false;
+        closeTransport();
+        if (lobbyStates != null) lobbyStates.clear();
+        if (matchStates != null) matchStates.clear();
+        if (chatStates != null) chatStates.clear();
         lobbyStates = null;
         matchStates = null;
-        matchActions = null;
+        chatStates = null;
         pendingIntent = null;
+        resumeCredentials = null;
+        resumePending = false;
+        reconnectAttempts = 0;
     }
 
     private void shutdown() {
@@ -281,6 +395,24 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions {
                 Optional<MessageId> correlation
         ) {
             handleLobbyCommand(sessionGeneration, response);
+        }
+
+        @Override
+        public void onSessionResumeResponse(
+                SessionResumeResponse response,
+                Optional<MessageId> correlation
+        ) {
+            handleSessionResume(sessionGeneration, response);
+        }
+
+        @Override
+        public void onChatSendResponse(ChatSendResponse response, Optional<MessageId> correlation) {
+            handleChatResponse(sessionGeneration, response);
+        }
+
+        @Override
+        public void onChatMessage(ChatMessageBroadcast message) {
+            handleChatMessage(sessionGeneration, message);
         }
 
         @Override

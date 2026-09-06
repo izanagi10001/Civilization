@@ -2,6 +2,8 @@ package view.multiplayer;
 
 import client.controller.LobbyUiActions;
 import client.controller.MatchUiActions;
+import client.controller.ChatUiActions;
+import client.chat.ChatMessageView;
 import client.match.MatchViewState;
 import client.controller.OnlineConnectionIntent;
 import client.lobby.LobbyViewState;
@@ -14,6 +16,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.List;
 
 public final class OnlineWindow extends JFrame {
     private static final String CONNECTION = "connection";
@@ -31,13 +34,14 @@ public final class OnlineWindow extends JFrame {
             Consumer<OnlineConnectionIntent> connectionHandler,
             LobbyUiActions lobbyActions,
             MatchUiActions matchActions,
+            ChatUiActions chatActions,
             Runnable closeHandler
     ) {
         super("Civilization VI - Online Multiplayer");
         Runnable onClose = Objects.requireNonNull(closeHandler, "closeHandler");
         connectionPanel = new ConnectionPanel(connectionHandler);
-        lobbyPanel = new LobbyPanel(lobbyActions);
-        matchPanel = new MatchPanel(matchActions);
+        lobbyPanel = new LobbyPanel(lobbyActions, chatActions);
+        matchPanel = new MatchPanel(matchActions, chatActions);
         root.add(connectionPanel, CONNECTION);
         root.add(lobbyPanel, LOBBY);
         root.add(matchLoadingPanel, MATCH_LOADING);
@@ -91,5 +95,10 @@ public final class OnlineWindow extends JFrame {
 
     public void showMatchMessage(String message, boolean error) {
         matchPanel.showServerMessage(message, error);
+    }
+
+    public void renderChat(List<ChatMessageView> history) {
+        lobbyPanel.renderChat(history);
+        matchPanel.renderChat(history);
     }
 }

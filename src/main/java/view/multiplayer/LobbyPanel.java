@@ -1,6 +1,10 @@
 package view.multiplayer;
 
 import client.controller.LobbyUiActions;
+import client.controller.ChatUiActions;
+import client.chat.ChatMessageView;
+import client.network.SendStatus;
+import protocol.message.MessageId;
 import client.lobby.LobbyPlayerState;
 import client.lobby.LobbyViewState;
 import client.lobby.LobbyViewStatus;
@@ -34,6 +38,7 @@ import java.util.Objects;
 public final class LobbyPanel extends JPanel {
     private static final String MAP_PLACEHOLDER = "Select a map";
     private final LobbyUiActions actions;
+    private final ChatPanel chatPanel;
     private final JLabel lobbyIdLabel = new JLabel();
     private final JLabel capacityLabel = new JLabel();
     private final JLabel statusLabel = new JLabel("Waiting for server state", SwingConstants.CENTER);
@@ -47,14 +52,25 @@ public final class LobbyPanel extends JPanel {
     private boolean rendering;
 
     public LobbyPanel(LobbyUiActions actions) {
+        this(actions, text -> new SendReceipt(MessageId.create(), SendStatus.CLOSED, 0,
+                "Chat is unavailable"));
+    }
+
+    public LobbyPanel(LobbyUiActions actions, ChatUiActions chatActions) {
         this.actions = Objects.requireNonNull(actions, "actions");
+        chatPanel = new ChatPanel(chatActions);
         setLayout(new BorderLayout(24, 24));
         setBackground(MultiplayerTheme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(30, 38, 30, 38));
         add(buildHeader(), BorderLayout.NORTH);
         add(buildContent(), BorderLayout.CENTER);
+        add(chatPanel, BorderLayout.EAST);
         add(buildActions(), BorderLayout.SOUTH);
         configureEvents();
+    }
+
+    public void renderChat(List<ChatMessageView> history) {
+        chatPanel.render(history);
     }
 
     public void render(LobbyViewState nextState) {

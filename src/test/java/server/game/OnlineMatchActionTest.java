@@ -21,6 +21,10 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -156,6 +160,30 @@ class OnlineMatchActionTest {
         assertEquals(2, fixture.outbound.size());
         assertTrue(fixture.outbound.stream().anyMatch(message ->
                 message.message().payload() instanceof StateUpdateBroadcast));
+    }
+
+    @Test
+    void disconnectedActivePlayerKeepsTurnUntilGraceDeadlineThenServerSkipsExactlyOnce() {
+        AuthoritativeMatchState state = MatchTestFactory.create(2).state();
+        OwnerId host = state.players().get(0).playerId();
+        OwnerId guest = state.players().get(1).playerId();
+        ConnectionIdentityRegistry identities = new ConnectionIdentityRegistry();
+        ConnectionId hostConnection = ConnectionId.create();
+        ConnectionId guestConnection = ConnectionId.create();
+        identities.authenticate(hostConnection, host);
+        identities.authenticate(guestConnection, guest);
+        Instant now = Instant.parse("2026-09-06T15:00:00Z");
+        OnlineMatch match = new OnlineMatch(state, identities,
+                sent -> DispatchReport.complete(sent.size()), new InMemoryMatchSaveStore(),
+                Clock.fixed(now, ZoneOffset.UTC));
+
+        assertTrue(match.disconnect(host, Duration.ofSeconds(90)).stateChanged());
+        assertFalse(match.expireDisconnectedTurn(host, now.plusSeconds(89)).stateChanged());
+        assertEquals(host, match.snapshotCopy().value().activePlayerId());
+        assertTrue(match.expireDisconnectedTurn(host, now.plusSeconds(90)).stateChanged());
+        assertEquals(guest, match.snapshotCopy().value().activePlayerId());
+        assertFalse(match.expireDisconnectedTurn(host, now.plusSeconds(180)).stateChanged());
+        assertEquals(3, match.revision());
     }
 
     private static MoveTarget findValidMove(AuthoritativeMatchState state, MatchPlayer player) {

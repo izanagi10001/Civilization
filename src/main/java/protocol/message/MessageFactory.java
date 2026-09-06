@@ -95,6 +95,34 @@ public final class MessageFactory {
                 cause.messageId(), payload);
     }
 
+    public MessageEnvelope<SessionResumeRequest> sessionResumeRequest(SessionResumeRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.SESSION_RESUME_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<SessionResumeResponse> sessionResumeResponse(
+            MessageEnvelope<SessionResumeRequest> request,
+            SessionResumeResponse payload
+    ) {
+        return envelope(MessageKind.RESPONSE, MessageType.SESSION_RESUME_RESPONSE,
+                requestId(request), payload);
+    }
+
+    public MessageEnvelope<ChatSendRequest> chatSendRequest(ChatSendRequest payload) {
+        return envelope(MessageKind.REQUEST, MessageType.CHAT_SEND_REQUEST, null, payload);
+    }
+
+    public MessageEnvelope<ChatSendResponse> chatSendResponse(
+            MessageEnvelope<ChatSendRequest> request,
+            ChatSendResponse payload
+    ) {
+        return envelope(MessageKind.RESPONSE, MessageType.CHAT_SEND_RESPONSE,
+                requestId(request), payload);
+    }
+
+    public MessageEnvelope<ChatMessageBroadcast> chatMessage(ChatMessageBroadcast payload) {
+        return envelope(MessageKind.BROADCAST, MessageType.CHAT_MESSAGE_BROADCAST, null, payload);
+    }
+
     private MessageId requestId(MessageEnvelope<? extends ProtocolMessage> request) {
         Objects.requireNonNull(request, "request");
         if (request.kind() != MessageKind.REQUEST) {

@@ -86,6 +86,11 @@ class ArchitectureRulesTest {
         assertForbidden("view.multiplayer.MatchPanel", "offline.bootstrap.OfflineDesktopApplication");
         assertForbidden("view.multiplayer.ConnectionPanel", "client.network.TcpClient");
         assertForbidden("view.multiplayer.LobbyPanel", "client.network.TcpClient");
+        assertForbidden("view.multiplayer.ChatPanel", "client.network.TcpClient");
+        assertForbidden("client.controller.ChatController", "java.net.Socket");
+        assertForbidden("client.controller.SessionController", "java.net.Socket");
+        assertForbidden("server.chat.ChatService", "javax.swing.JPanel");
+        assertForbidden("server.session.SessionResumeService", "client.network.TcpClient");
     }
 
     @Test
@@ -110,6 +115,8 @@ class ArchitectureRulesTest {
         assertAllowed("server.game.Match", "protocol.message.ActionRequest");
         assertAllowed("client.controller.MatchController", "protocol.message.ActionRequest");
         assertAllowed("client.controller.LobbyController", "protocol.message.LobbyCreateRequest");
+        assertAllowed("client.controller.ChatController", "protocol.message.ChatSendRequest");
+        assertAllowed("client.controller.SessionController", "protocol.message.SessionResumeRequest");
         assertAllowed("view.multiplayer.LobbyPanel", "client.controller.LobbyUiActions");
         assertAllowed("client.bootstrap.OnlineDesktopApplication", "view.multiplayer.OnlineWindow");
         assertAllowed("view.multiplayer.MatchPanel", "client.controller.MatchController");

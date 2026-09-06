@@ -7,6 +7,7 @@ import protocol.message.MessageEnvelope;
 import protocol.message.MessageFactory;
 import server.concurrent.DispatchReport;
 import server.concurrent.PostCommitDispatcher;
+import server.chat.ChatAudience;
 import server.identity.ConnectionIdentity;
 import server.identity.ConnectionIdentityRegistry;
 import server.lobby.LobbySnapshot;
@@ -15,14 +16,19 @@ import server.map.MultiplayerMapCatalog;
 import server.network.ConnectionId;
 import server.network.OutboundMessage;
 import server.persistence.MatchSaveStore;
+import server.session.ReconnectionPolicy;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.time.Clock;
 
-public final class MatchDirectory implements LobbyStartedHandler {
+public final class MatchDirectory implements LobbyStartedHandler, AutoCloseable {
     private final Object membershipMonitor = new Object();
     private final MultiplayerMapCatalog maps;
     private final ConnectionIdentityRegistry identities;
@@ -30,6 +36,9 @@ public final class MatchDirectory implements LobbyStartedHandler {
     private final MatchSaveStore saves;
     private final MessageFactory messages;
     private final AuthoritativeMatchFactory factory;
+    private final Clock clock;
+    private final ReconnectionPolicy reconnectionPolicy;
+    private final ScheduledExecutorService scheduler;
     private final ConcurrentHashMap<String, OnlineMatch> byLobby = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<OwnerId, OnlineMatch> byPlayer = new ConcurrentHashMap<>();
 
@@ -40,7 +49,8 @@ public final class MatchDirectory implements LobbyStartedHandler {
             MatchSaveStore saves
     ) {
         this(maps, identities, dispatcher, saves, new MessageFactory(),
-                new AuthoritativeMatchFactory());
+                new AuthoritativeMatchFactory(), Clock.systemUTC(), ReconnectionPolicy.defaults(),
+                newScheduler());
     }
 
     public MatchDirectory(
@@ -49,7 +59,10 @@ public final class MatchDirectory implements LobbyStartedHandler {
             PostCommitDispatcher<OutboundMessage> dispatcher,
             MatchSaveStore saves,
             MessageFactory messages,
-            AuthoritativeMatchFactory factory
+            AuthoritativeMatchFactory factory,
+            Clock clock,
+            ReconnectionPolicy reconnectionPolicy,
+            ScheduledExecutorService scheduler
     ) {
         this.maps = Objects.requireNonNull(maps, "maps");
         this.identities = Objects.requireNonNull(identities, "identities");
@@ -57,6 +70,9 @@ public final class MatchDirectory implements LobbyStartedHandler {
         this.saves = Objects.requireNonNull(saves, "saves");
         this.messages = Objects.requireNonNull(messages, "messages");
         this.factory = Objects.requireNonNull(factory, "factory");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.reconnectionPolicy = Objects.requireNonNull(reconnectionPolicy, "reconnectionPolicy");
+        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
     }
 
     @Override
@@ -70,7 +86,7 @@ public final class MatchDirectory implements LobbyStartedHandler {
             }
             AuthoritativeMatchState state = factory.create(lobby, maps.prepare(
                     lobby.selectedMapId().orElseThrow(), lobby.members().size()));
-            match = new OnlineMatch(state, identities, dispatcher, saves);
+            match = new OnlineMatch(state, identities, dispatcher, saves, clock);
             byLobby.put(lobby.id().toString(), match);
             for (var member : lobby.members()) {
                 byPlayer.put(member.playerId(), match);
@@ -110,7 +126,42 @@ public final class MatchDirectory implements LobbyStartedHandler {
         return Optional.ofNullable(byPlayer.get(Objects.requireNonNull(playerId, "playerId")));
     }
 
+    public void disconnect(ConnectionId connectionId) {
+        identities.find(Objects.requireNonNull(connectionId, "connectionId"))
+                .filter(identities::isCurrent)
+                .ifPresent(identity -> matchForPlayer(identity.playerId()).ifPresent(match -> {
+                    if (!match.disconnect(identity.playerId(), reconnectionPolicy.turnGracePeriod())
+                            .stateChanged()) return;
+                    if (scheduler.isShutdown()) return;
+                    scheduler.schedule(
+                            () -> match.expireDisconnectedTurn(identity.playerId(), clock.instant()),
+                            reconnectionPolicy.turnGracePeriod().toMillis(), TimeUnit.MILLISECONDS);
+                }));
+    }
+
+    public boolean containsPlayer(OwnerId playerId) {
+        return byPlayer.containsKey(Objects.requireNonNull(playerId, "playerId"));
+    }
+
+    public Optional<ChatAudience> chatAudience(OwnerId playerId) {
+        OnlineMatch match = byPlayer.get(Objects.requireNonNull(playerId, "playerId"));
+        return match == null ? Optional.empty() : match.chatAudience(playerId);
+    }
+
     public int matchCount() {
         return byLobby.size();
+    }
+
+    @Override
+    public void close() {
+        scheduler.shutdownNow();
+    }
+
+    private static ScheduledExecutorService newScheduler() {
+        return Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "match-reconnect-deadlines");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 }

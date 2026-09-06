@@ -44,6 +44,10 @@ public final class MatchStateBroadcaster {
         return broadcast(match, reason, Objects.requireNonNull(cause, "cause"));
     }
 
+    public List<OutboundMessage> stateChange(AuthoritativeMatchState match, String reason) {
+        return broadcast(match, reason, null);
+    }
+
     public List<OutboundMessage> forPlayer(
             AuthoritativeMatchState match,
             OwnerId playerId,
@@ -65,6 +69,7 @@ public final class MatchStateBroadcaster {
     ) {
         List<OutboundMessage> outbound = new ArrayList<>();
         for (MatchPlayer player : match.players()) {
+            if (!player.connected()) continue;
             outbound.addAll(forPlayer(match, player.playerId(), reason, cause));
         }
         return List.copyOf(outbound);

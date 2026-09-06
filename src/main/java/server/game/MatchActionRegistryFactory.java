@@ -16,17 +16,28 @@ import server.validation.OwnedEntityRule;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.time.Clock;
 
 public final class MatchActionRegistryFactory {
     private final ServerMovementService movement;
     private final MatchStateBroadcaster broadcaster;
+    private final Clock clock;
 
     public MatchActionRegistryFactory(
             ServerMovementService movement,
             MatchStateBroadcaster broadcaster
     ) {
+        this(movement, broadcaster, Clock.systemUTC());
+    }
+
+    public MatchActionRegistryFactory(
+            ServerMovementService movement,
+            MatchStateBroadcaster broadcaster,
+            Clock clock
+    ) {
         this.movement = java.util.Objects.requireNonNull(movement, "movement");
         this.broadcaster = java.util.Objects.requireNonNull(broadcaster, "broadcaster");
+        this.clock = java.util.Objects.requireNonNull(clock, "clock");
     }
 
     public ServerActionRegistry<AuthoritativeMatchState> create() {
@@ -45,7 +56,7 @@ public final class MatchActionRegistryFactory {
         return new ServerActionDefinition<>(MatchActions.END_TURN,
                 List.of(membershipRule(), new ActiveTurnRule<>(AuthoritativeMatchState::activePlayerId)),
                 (state, action) -> {
-                    state.endTurn(action.playerId());
+                    state.endTurn(action.playerId(), clock.instant());
                     Map<String, String> details = Map.of(
                             "activePlayerId", state.activePlayerId().toString(),
                             "round", String.valueOf(state.round())
