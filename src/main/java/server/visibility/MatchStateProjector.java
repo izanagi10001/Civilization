@@ -38,6 +38,8 @@ public final class MatchStateProjector {
         putAllianceRequests(state, match, viewer.playerId());
         putTradeOffers(state, match, viewer.playerId());
         putResources(state, viewer);
+        new ApothecaryStateProjector().project(state, match, viewer);
+        new server.economy.EconomyStateProjector().project(state, match, viewer);
         putHexes(state, match, viewer, currentlyVisible);
         putUnits(state, match, viewerId, currentlyVisible);
         putBuildings(state, match, viewerId, currentlyVisible);
@@ -50,6 +52,10 @@ public final class MatchStateProjector {
             MatchPlayer viewer
     ) {
         state.put(MatchStateFields.MATCH_ID, match.id().toString());
+        state.put(MatchStateFields.MATCH_STATUS, match.status().name());
+        state.put(MatchStateFields.WINNER_ID, match.winnerId().map(OwnerId::toString).orElse(""));
+        state.put(MatchStateFields.LOCAL_ELIMINATED,
+                String.valueOf(match.isEliminated(viewer.playerId())));
         state.put(MatchStateFields.MATCH_CREATED_AT, match.createdAt().toString());
         state.put(MatchStateFields.LOBBY_ID, match.lobbyId());
         state.put(MatchStateFields.MAP_ID, match.mapId());
@@ -59,7 +65,7 @@ public final class MatchStateProjector {
         state.put(MatchStateFields.ACTIVE_PLAYER_ID, match.activePlayerId().toString());
         state.put(MatchStateFields.LOCAL_PLAYER_ID, viewer.playerId().toString());
         state.put(MatchStateFields.LOCAL_TURN,
-                String.valueOf(match.activePlayerId().equals(viewer.playerId())));
+                String.valueOf(!match.finished() && match.activePlayerId().equals(viewer.playerId())));
         state.put("local.starving",
                 String.valueOf(viewer.gameState().getFoodSecurityState().isStarving()));
         state.put("local.townHallHp",
@@ -228,6 +234,11 @@ public final class MatchStateProjector {
                 state.put(MatchStateFields.unit(index, "actionPoints"), String.valueOf(unit.getActionPoints()));
                 state.put(MatchStateFields.unit(index, "maxActionPoints"),
                         String.valueOf(unit.getMaxActionPoints()));
+                if (unit.getActiveItemEffect() != null) {
+                    state.put(MatchStateFields.unit(index, "itemEffect"), unit.getActiveItemEffect().name());
+                    state.put(MatchStateFields.unit(index, "itemEffectTurn"),
+                            String.valueOf(unit.getItemEffectTurn()));
+                }
             }
         }
     }

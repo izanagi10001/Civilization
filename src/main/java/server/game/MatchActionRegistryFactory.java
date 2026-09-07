@@ -18,6 +18,9 @@ import server.validation.ActiveTurnRule;
 import server.validation.AuthenticatedAction;
 import server.diplomacy.MatchDiplomacyActionFactory;
 import server.trade.MatchTradeActionFactory;
+import server.item.MatchApothecaryActionFactory;
+import server.economy.MatchEconomyActionFactory;
+import server.cheat.MatchCheatActionFactory;
 import server.validation.OwnedEntityRule;
 
 import java.util.List;
@@ -68,7 +71,15 @@ public final class MatchActionRegistryFactory {
                 endTurn(), moveUnit(), attackHex(), requestState()));
         definitions.addAll(new MatchDiplomacyActionFactory(broadcaster, clock).definitions());
         definitions.addAll(new MatchTradeActionFactory(broadcaster, clock).definitions());
-        return new ServerActionRegistry<>(definitions);
+        definitions.addAll(new MatchApothecaryActionFactory(broadcaster, clock).definitions());
+        definitions.addAll(new MatchEconomyActionFactory(broadcaster, clock).definitions());
+        definitions.addAll(new MatchCheatActionFactory(broadcaster).definitions());
+        ActionRule<AuthoritativeMatchState> unfinished = (state, action) -> state.finished()
+                ? Optional.of(new ActionRejection(ActionValidationCode.ACTION_NOT_PERMITTED,
+                "The match has finished.")) : Optional.empty();
+        return new ServerActionRegistry<>(definitions.stream()
+                .map(definition -> definition.action().equals(MatchActions.REQUEST_STATE)
+                        ? definition : definition.withFirstRule(unfinished)).toList());
     }
 
     private ActionRule<AuthoritativeMatchState> membershipRule() {

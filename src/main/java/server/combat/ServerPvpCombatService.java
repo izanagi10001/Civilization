@@ -19,6 +19,7 @@ import model.map.Wall;
 import model.units.MilitaryUnit;
 import model.units.MilitaryUnitKind;
 import model.units.Unit;
+import model.item.ConsumableItemType;
 import server.game.AuthoritativeMatchState;
 import server.validation.ActionRejection;
 import server.validation.ActionValidationCode;
@@ -113,6 +114,7 @@ public final class ServerPvpCombatService {
                 : resolveStructureBattle(state, attackerPlayerId, evaluation);
         if (!result.successful()) throw new IllegalStateException(result.message());
         state.purgeDeadUnits();
+        state.resolveDefeatedPlayers();
         state.refreshExploration();
         state.advanceRevision();
         return new PvpCombatOutcome(evaluation.defenderPlayerId(), result);
@@ -133,13 +135,14 @@ public final class ServerPvpCombatService {
         if (defenders.isEmpty()) throw new IllegalStateException("validated defenders are unavailable");
         attackers.forEach(MilitaryUnit::consumeAttackAction);
         CombatDiceRoller dice = diceFactory.apply(state.requirePlayer(attackerPlayerId).gameState());
-        List<CombatDieRoll> attackerRolls = rolls(attackers, dice, 0);
+        int currentTurn = state.requirePlayer(attackerPlayerId).gameState().getCurrentTurn();
+        List<CombatDieRoll> attackerRolls = rolls(attackers, dice, 0, currentTurn, true);
         int defenseBonus = HexUtils.distance(state.gameMap(), evaluation.attackerHex(),
                 evaluation.defenderHex()) == 1
                 ? state.gameMap().getEdge(evaluation.attackerHex(), evaluation.defenderHex())
                 .map(edge -> edge.getDefenseBonus(evaluation.defenderHex(), evaluation.defenderPlayerId()))
                 .orElse(0) : 0;
-        List<CombatDieRoll> defenderRolls = rolls(defenders, dice, defenseBonus);
+        List<CombatDieRoll> defenderRolls = rolls(defenders, dice, defenseBonus, 0, false);
         int count = Math.min(attackerRolls.size(), defenderRolls.size());
         ArrayList<CombatDiceComparison> comparisons = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
@@ -183,6 +186,11 @@ public final class ServerPvpCombatService {
                 .mapToInt(unit -> structureDamage(unit.getKind())).sum();
         int appliedDamage = structure.applyDamage(regularDamage);
         if (structure.isActive()) appliedDamage += structure.applySiegeDamage(siegeDamage);
+        int itemDamage = attackers.stream().filter(unit ->
+                unit.hasItemEffect(ConsumableItemType.COMBAT,
+                        state.requirePlayer(attackerPlayerId).gameState().getCurrentTurn()))
+                .mapToInt(ignored -> 5).sum();
+        if (structure.isActive()) appliedDamage += structure.applySiegeDamage(itemDamage);
         return new CombatResult(true, "PvP structure attack resolved", evaluation.targetType(), distance,
                 List.of(), List.of(), List.of(), 0, 0, appliedDamage, List.of(), !structure.isActive());
     }
@@ -217,9 +225,16 @@ public final class ServerPvpCombatService {
     private static List<CombatDieRoll> rolls(
             List<MilitaryUnit> units,
             CombatDiceRoller dice,
-            int modifier
+            int modifier,
+            int turn,
+            boolean allowItemBonus
     ) {
-        return units.stream().map(unit -> CombatDieRoll.of(unit.getKind(), dice.roll(), modifier))
+        return units.stream().map(unit -> {
+                    int natural = dice.roll();
+                    return allowItemBonus && unit.hasItemEffect(ConsumableItemType.COMBAT, turn)
+                            ? CombatDieRoll.withItemBonus(unit.getKind(), natural, modifier)
+                            : CombatDieRoll.of(unit.getKind(), natural, modifier);
+                })
                 .sorted(Comparator.comparingInt(CombatDieRoll::value).reversed()).toList();
     }
 

@@ -38,6 +38,8 @@ public final class MatchPanel extends JPanel {
     private final BattleReportPanel battleReportPanel = new BattleReportPanel();
     private final DiplomacyPanel diplomacyPanel;
     private final TradePanel tradePanel;
+    private final ApothecaryPanel apothecaryPanel;
+    private final EconomyPanel economyPanel;
     private MatchViewState state;
     private final ArrayDeque<BattleReportView> pendingBattleReports = new ArrayDeque<>();
 
@@ -52,6 +54,8 @@ public final class MatchPanel extends JPanel {
         chatPanel = new ChatPanel(chatActions);
         diplomacyPanel = new DiplomacyPanel(actions, this::submit);
         tradePanel = new TradePanel(actions, this::submit);
+        apothecaryPanel = new ApothecaryPanel(actions, this::submit);
+        economyPanel = new EconomyPanel(actions, this::submit);
         setLayout(new BorderLayout(12, 12));
         setBackground(MultiplayerTheme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
@@ -66,7 +70,8 @@ public final class MatchPanel extends JPanel {
 
     public void render(MatchViewState next) {
         state = Objects.requireNonNull(next, "next");
-        turn.setText("Round " + state.round() + "  •  "
+        turn.setText(state.finished() ? (state.localVictory() ? "VICTORY" : "DEFEAT")
+                : "Round " + state.round() + "  •  "
                 + (state.localTurn() ? "YOUR TURN" : state.activeUsername() + "'s turn"));
         turn.setForeground(state.localTurn() ? MultiplayerTheme.SUCCESS : MultiplayerTheme.GOLD);
         resources.setText(state.resources().entrySet().stream()
@@ -75,15 +80,19 @@ public final class MatchPanel extends JPanel {
         health.setText("Town Hall  " + state.townHallHp() + " / " + state.townHallMaxHp()
                 + (state.starving() ? "   •   STARVING" : ""));
         health.setForeground(state.starving() ? MultiplayerTheme.DANGER : MultiplayerTheme.TEXT);
-        endTurn.setEnabled(state.localTurn());
+        endTurn.setEnabled(state.localTurn() && !state.finished());
         endTurn.setToolTipText(state.localTurn() ? "Finish your current turn"
                 : "Only the active player can end the turn");
         diplomacyPanel.render(state);
         tradePanel.render(state);
+        apothecaryPanel.render(state);
+        economyPanel.render(state);
         status.setForeground(MultiplayerTheme.MUTED);
         String disconnected = state.players().stream().filter(player -> !player.connected())
                 .map(player -> player.username() + " reconnecting").collect(Collectors.joining(", "));
-        status.setText("Server revision " + state.revision() + " — "
+        status.setText((state.finished() ? (state.localVictory()
+                ? "You destroyed every enemy Town Hall. " : "Your Town Hall was destroyed. ") : "")
+                + "Server revision " + state.revision() + " — "
                 + state.reason().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
                 + (disconnected.isEmpty() ? "" : " — " + disconnected));
         map.render(state);
@@ -154,6 +163,8 @@ public final class MatchPanel extends JPanel {
         tabs.setPreferredSize(new java.awt.Dimension(340, 100));
         tabs.addTab("Chat", chatPanel);
         tabs.addTab("Trade", tradePanel);
+        tabs.addTab("Economy", economyPanel);
+        tabs.addTab("Items", apothecaryPanel);
         return tabs;
     }
 

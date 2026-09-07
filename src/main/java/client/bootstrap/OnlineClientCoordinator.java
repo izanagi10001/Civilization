@@ -182,7 +182,61 @@ final class OnlineClientCoordinator implements LobbyUiActions, MatchUiActions, C
 
     @Override
     public SendReceipt sendChat(String text) {
+        if (text != null && text.trim().startsWith("/")) {
+            return matchActions == null ? unavailable()
+                    : matchActions.submit("CHEAT_COMMAND", java.util.Map.of("command", text.trim()));
+        }
         return chat == null ? unavailable() : chat.sendChat(text);
+    }
+
+    @Override
+    public SendReceipt buildApothecary(String builderId) {
+        return submitProduction("BUILD_APOTHECARY", java.util.Map.of("builderId", builderId));
+    }
+
+    @Override
+    public SendReceipt queueItem(String buildingId, String itemType) {
+        return submitProduction("QUEUE_ITEM", java.util.Map.of(
+                "buildingId", buildingId, "itemType", itemType));
+    }
+
+    @Override
+    public SendReceipt useItem(String itemId, String unitId, int targetRow, int targetColumn) {
+        return submitProduction("USE_ITEM", java.util.Map.of(
+                "itemId", itemId, "unitId", unitId,
+                "targetRow", String.valueOf(targetRow),
+                "targetColumn", String.valueOf(targetColumn)));
+    }
+
+    @Override
+    public SendReceipt buildBuilding(String builderId, String buildingType) {
+        return submitProduction("BUILD_BUILDING", java.util.Map.of(
+                "builderId", builderId, "buildingType", buildingType));
+    }
+
+    @Override
+    public SendReceipt queueUnit(String unitType) {
+        return submitProduction("QUEUE_UNIT", java.util.Map.of("unitType", unitType));
+    }
+
+    @Override
+    public SendReceipt queueTechnology(String technologyType) {
+        return submitProduction("QUEUE_TECHNOLOGY", java.util.Map.of("technologyType", technologyType));
+    }
+
+    @Override
+    public SendReceipt queueTownHallUpgrade() {
+        return submitProduction("QUEUE_TOWN_HALL_UPGRADE", java.util.Map.of());
+    }
+
+    @Override
+    public SendReceipt stationWorker(String workerId, String buildingId) {
+        return submitProduction("STATION_WORKER", java.util.Map.of(
+                "workerId", workerId, "buildingId", buildingId));
+    }
+
+    private SendReceipt submitProduction(String action, java.util.Map<String, String> arguments) {
+        return matchActions == null ? unavailable() : matchActions.submit(action, arguments);
     }
 
     private SendReceipt submitDiplomacyTarget(String action, String targetPlayerId) {

@@ -85,6 +85,9 @@ class ArchitectureRulesTest {
         assertForbidden("client.combat.BattleReportView", "java.net.Socket");
         assertForbidden("client.match.RemoteAllianceRequest", "model.game.GameState");
         assertForbidden("client.match.RemoteTradeOffer", "model.game.GameState");
+        assertForbidden("client.match.RemoteProductionState", "model.item.PlayerItemInventory");
+        assertForbidden("client.match.RemoteItemState", "model.item.ConsumableItem");
+        assertForbidden("client.match.RemoteActionOption", "server.item.ServerApothecaryService");
         assertForbidden("view.multiplayer.MatchPanel", "model.game.GameState");
         assertForbidden("view.multiplayer.MatchPanel", "view.MainFrame");
         assertForbidden("view.multiplayer.MatchPanel", "client.bootstrap.OnlineDesktopApplication");
@@ -94,6 +97,9 @@ class ArchitectureRulesTest {
         assertForbidden("view.multiplayer.ChatPanel", "client.network.TcpClient");
         assertForbidden("view.multiplayer.DiplomacyPanel", "client.network.TcpClient");
         assertForbidden("view.multiplayer.TradePanel", "client.network.TcpClient");
+        assertForbidden("view.multiplayer.ApothecaryPanel", "client.network.TcpClient");
+        assertForbidden("view.multiplayer.EconomyPanel", "model.game.GameState");
+        assertForbidden("server.visibility.ApothecaryStateProjector", "client.match.RemoteItemState");
         assertForbidden("client.controller.ChatController", "java.net.Socket");
         assertForbidden("client.controller.SessionController", "java.net.Socket");
         assertForbidden("server.chat.ChatService", "javax.swing.JPanel");
@@ -104,6 +110,10 @@ class ArchitectureRulesTest {
         assertForbidden("server.diplomacy.MatchDiplomacyActionFactory", "client.network.TcpClient");
         assertForbidden("server.trade.MatchTradeActionFactory", "client.network.TcpClient");
         assertForbidden("server.trade.PlayerTradeLedger", "javax.swing.JPanel");
+        assertForbidden("server.item.ServerItemUseService", "client.network.TcpClient");
+        assertForbidden("server.item.ServerItemUseService", "javax.swing.JPanel");
+        assertForbidden("server.cheat.ServerCheatService", "client.network.TcpClient");
+        assertForbidden("server.cheat.ServerCheatService", "javax.swing.JPanel");
     }
 
     @Test

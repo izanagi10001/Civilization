@@ -16,6 +16,9 @@ public final class MatchStateParser {
         Map<String, String> values = state.visibleState();
         return new MatchViewState(
                 state.revision(), state.reason(), required(values, MatchStateFields.MATCH_ID),
+                values.getOrDefault(MatchStateFields.MATCH_STATUS, "ACTIVE"),
+                values.getOrDefault(MatchStateFields.WINNER_ID, ""),
+                Boolean.parseBoolean(values.getOrDefault(MatchStateFields.LOCAL_ELIMINATED, "false")),
                 instant(values, MatchStateFields.MATCH_CREATED_AT),
                 required(values, MatchStateFields.MAP_ID),
                 integer(values, MatchStateFields.MAP_WIDTH, -1),
@@ -29,7 +32,7 @@ public final class MatchStateParser {
                 integer(values, "local.townHallMaxHp", 0),
                 resources(values), reservedResources(values), players(values),
                 allianceRequests(values), tradeOffers(values), hexes(values),
-                units(values), buildings(values)
+                units(values), buildings(values), production(values)
         );
     }
 
@@ -37,6 +40,50 @@ public final class MatchStateParser {
         LinkedHashMap<String, Integer> result = new LinkedHashMap<>();
         for (String type : List.of("FOOD", "WOOD", "STONE", "IRON")) {
             result.put(type, integer(values, MatchStateFields.resource(type), 0));
+        }
+        return result;
+    }
+
+    private static RemoteProductionState production(Map<String, String> values) {
+        List<RemoteItemState> items = new ArrayList<>();
+        for (int index = 0; index < integer(values, MatchStateFields.ITEM_COUNT, 0); index++) {
+            items.add(new RemoteItemState(
+                    required(values, MatchStateFields.item(index, "id")),
+                    instant(values, MatchStateFields.item(index, "createdAt")),
+                    required(values, MatchStateFields.item(index, "type"))));
+        }
+        List<RemoteApothecaryState> apothecaries = new ArrayList<>();
+        for (int index = 0; index < integer(values, MatchStateFields.APOTHECARY_COUNT, 0); index++) {
+            apothecaries.add(new RemoteApothecaryState(
+                    required(values, MatchStateFields.apothecary(index, "id")),
+                    integer(values, MatchStateFields.apothecary(index, "row"), -1),
+                    integer(values, MatchStateFields.apothecary(index, "column"), -1),
+                    bool(values, MatchStateFields.apothecary(index, "operational")),
+                    values.getOrDefault(MatchStateFields.apothecary(index, "orderId"), ""),
+                    optionalInstant(values, MatchStateFields.apothecary(index, "orderCreatedAt")),
+                    values.getOrDefault(MatchStateFields.apothecary(index, "queuedType"), ""),
+                    integer(values, MatchStateFields.apothecary(index, "turnsRemaining"), 0)));
+        }
+        return new RemoteProductionState(
+                integer(values, MatchStateFields.TOWN_HALL_LEVEL, 1),
+                values.getOrDefault(MatchStateFields.ECONOMY_SUMMARY, ""),
+                actionOptions(values, MatchStateFields.ECONOMY_OPTIONS),
+                values.getOrDefault(MatchStateFields.INVENTORY_ID, ""),
+                optionalInstant(values, MatchStateFields.INVENTORY_CREATED_AT),
+                items, apothecaries, actionOptions(values, MatchStateFields.APOTHECARY_OPTIONS));
+    }
+
+    private static List<RemoteActionOption> actionOptions(Map<String, String> values, String group) {
+        List<RemoteActionOption> result = new ArrayList<>();
+        for (int index = 0; index < integer(values, group + ".count", 0); index++) {
+            result.add(new RemoteActionOption(
+                    required(values, MatchStateFields.actionOption(group, index, "action")),
+                    values.getOrDefault(MatchStateFields.actionOption(group, index, "subjectId"), ""),
+                    values.getOrDefault(MatchStateFields.actionOption(group, index, "target"), ""),
+                    required(values, MatchStateFields.actionOption(group, index, "label")),
+                    bool(values, MatchStateFields.actionOption(group, index, "enabled")),
+                    values.getOrDefault(MatchStateFields.actionOption(group, index, "reason"), ""),
+                    values.getOrDefault(MatchStateFields.actionOption(group, index, "cost"), "")));
         }
         return result;
     }
@@ -133,7 +180,9 @@ public final class MatchStateParser {
                     integer(values, MatchStateFields.unit(index, "hitPoints"), 0),
                     integer(values, MatchStateFields.unit(index, "maxHitPoints"), 0),
                     integer(values, MatchStateFields.unit(index, "actionPoints"), -1),
-                    integer(values, MatchStateFields.unit(index, "maxActionPoints"), -1)
+                    integer(values, MatchStateFields.unit(index, "maxActionPoints"), -1),
+                    values.getOrDefault(MatchStateFields.unit(index, "itemEffect"), ""),
+                    integer(values, MatchStateFields.unit(index, "itemEffectTurn"), 0)
             ));
         }
         return result;

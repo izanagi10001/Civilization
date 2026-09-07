@@ -8,6 +8,9 @@ public record MatchViewState(
         long revision,
         String reason,
         String matchId,
+        String matchStatus,
+        String winnerId,
+        boolean localEliminated,
         Instant createdAt,
         String mapId,
         int mapWidth,
@@ -26,7 +29,8 @@ public record MatchViewState(
         List<RemoteTradeOffer> tradeOffers,
         List<RemoteHexState> hexes,
         List<RemoteUnitState> units,
-        List<RemoteBuildingState> buildings
+        List<RemoteBuildingState> buildings,
+        RemoteProductionState production
 ) {
     public MatchViewState {
         resources = Map.copyOf(resources);
@@ -43,4 +47,7 @@ public record MatchViewState(
         return players.stream().filter(player -> player.id().equals(activePlayerId))
                 .map(RemotePlayerState::username).findFirst().orElse("Unknown player");
     }
+
+    public boolean finished() { return "FINISHED".equals(matchStatus); }
+    public boolean localVictory() { return finished() && localPlayerId.equals(winnerId); }
 }

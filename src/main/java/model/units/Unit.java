@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.time.Instant;
 import java.util.Objects;
+import model.item.ConsumableItemType;
 
 public abstract class Unit implements OwnedEntity, Serializable {
     @Serial
@@ -30,6 +31,8 @@ public abstract class Unit implements OwnedEntity, Serializable {
     protected final int visionRadius;
     private int maxHitPoints;
     private int hitPoints;
+    private ConsumableItemType activeItemEffect;
+    private int itemEffectTurn;
 
     protected Unit(OwnerId ownerId, int maxActionPoints, int visionRadius, Hex startHex, int foodUpkeep) {
         this(ownerId, maxActionPoints, visionRadius, startHex, foodUpkeep, DEFAULT_MAX_HIT_POINTS);
@@ -106,6 +109,37 @@ public abstract class Unit implements OwnedEntity, Serializable {
         actionPoints = getMaxActionPoints();
     }
 
+    public boolean canReceiveItemInTurn(int turn) {
+        return isAlive && turn > 0 && itemEffectTurn != turn;
+    }
+
+    public boolean applyItemEffect(ConsumableItemType type, int turn) {
+        if (!canReceiveItemInTurn(turn)) return false;
+        activeItemEffect = Objects.requireNonNull(type, "type");
+        itemEffectTurn = turn;
+        if (type == ConsumableItemType.MOVEMENT) actionPoints = Math.addExact(actionPoints, 2);
+        return true;
+    }
+
+    public boolean hasItemEffect(ConsumableItemType type, int turn) {
+        return activeItemEffect == Objects.requireNonNull(type, "type") && itemEffectTurn == turn;
+    }
+
+    public void clearItemEffect(int endingTurn) {
+        if (itemEffectTurn != endingTurn) return;
+        activeItemEffect = null;
+        itemEffectTurn = 0;
+        actionPoints = Math.min(actionPoints, getMaxActionPoints());
+    }
+
+    public ConsumableItemType getActiveItemEffect() {
+        return activeItemEffect;
+    }
+
+    public int getItemEffectTurn() {
+        return itemEffectTurn;
+    }
+
     public void consume() {
         isAlive = false;
         hitPoints = 0;
@@ -158,7 +192,9 @@ public abstract class Unit implements OwnedEntity, Serializable {
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
         input.defaultReadObject();
         createdAt = EntityTime.restore(createdAt);
-        actionPoints = Math.max(0, Math.min(actionPoints, getMaxActionPoints()));
+        int temporaryMaximum = activeItemEffect == ConsumableItemType.MOVEMENT ? getMaxActionPoints() + 2
+                : getMaxActionPoints();
+        actionPoints = Math.max(0, Math.min(actionPoints, temporaryMaximum));
     }
 
     private boolean canMoveTo(Hex target, int actionPointCost) {

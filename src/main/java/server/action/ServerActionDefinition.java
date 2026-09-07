@@ -32,6 +32,13 @@ public final class ServerActionDefinition<S> {
         return action;
     }
 
+    public ServerActionDefinition<S> withFirstRule(ActionRule<S> rule) {
+        java.util.ArrayList<ActionRule<S>> combined = new java.util.ArrayList<>();
+        combined.add(Objects.requireNonNull(rule, "rule"));
+        combined.addAll(rules);
+        return new ServerActionDefinition<>(action, combined, mutation);
+    }
+
     Optional<ActionRejection> validate(S state, AuthenticatedAction request) {
         for (ActionRule<S> rule : rules) {
             Optional<ActionRejection> rejection = Objects.requireNonNull(rule.validate(state, request),

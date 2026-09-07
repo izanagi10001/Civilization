@@ -3,6 +3,7 @@ package server.game;
 import model.climate.MapPosition;
 import model.entity.OwnerId;
 import model.game.GameState;
+import model.item.PlayerItemInventory;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -26,6 +27,7 @@ public final class MatchPlayer implements Serializable {
     private boolean connected;
     private Instant disconnectedAt;
     private Instant reconnectDeadline;
+    private PlayerItemInventory itemInventory;
 
     public MatchPlayer(OwnerId playerId, String username, Instant createdAt, GameState gameState) {
         this.playerId = Objects.requireNonNull(playerId, "playerId");
@@ -35,6 +37,7 @@ public final class MatchPlayer implements Serializable {
         if (!gameState.getPlayerId().equals(playerId)) {
             throw new IllegalArgumentException("player and game state ownership differ");
         }
+        itemInventory = new PlayerItemInventory(playerId, createdAt);
         connected = true;
     }
 
@@ -60,6 +63,10 @@ public final class MatchPlayer implements Serializable {
 
     public GameState gameState() {
         return gameState;
+    }
+
+    public PlayerItemInventory itemInventory() {
+        return Objects.requireNonNull(itemInventory, "itemInventory");
     }
 
     public Set<MapPosition> exploredHexes() {
@@ -108,6 +115,9 @@ public final class MatchPlayer implements Serializable {
     private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
         input.defaultReadObject();
         if (disconnectedAt == null) connected = true;
+        if (itemInventory == null) {
+            itemInventory = PlayerItemInventory.restoreLegacy(playerId, createdAt);
+        }
     }
 
     private static String requireText(String value, String field) {

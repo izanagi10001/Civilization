@@ -16,6 +16,7 @@ import server.trade.PlayerTradeLedger;
 import server.trade.PlayerTradeOffer;
 import server.trade.TradeOfferId;
 import model.resources.Treasury;
+import server.item.ApothecaryTurnProcessor;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -50,6 +51,10 @@ public final class AuthoritativeMatchState implements Serializable {
     private long revision;
     private PlayerDiplomacy diplomacy;
     private PlayerTradeLedger trades;
+    private MatchStatus status;
+    private OwnerId winnerId;
+    private LinkedHashSet<OwnerId> eliminatedPlayers;
+    private LinkedHashSet<OwnerId> fullMapVisionPlayers;
 
     public AuthoritativeMatchState(
             MatchId id,
@@ -78,6 +83,9 @@ public final class AuthoritativeMatchState implements Serializable {
         this.turnOrder = List.copyOf(this.players.keySet());
         diplomacy = new PlayerDiplomacy(turnOrder);
         trades = new PlayerTradeLedger(turnOrder);
+        status = MatchStatus.ACTIVE;
+        eliminatedPlayers = new LinkedHashSet<>();
+        fullMapVisionPlayers = new LinkedHashSet<>();
         this.territoryOwners = new LinkedHashMap<>(Objects.requireNonNull(territoryOwners, "territoryOwners"));
         activePlayerIndex = 0;
         round = 1;
@@ -90,21 +98,26 @@ public final class AuthoritativeMatchState implements Serializable {
     }
 
     public void endTurn(OwnerId playerId, Instant now) {
+        if (finished()) throw new IllegalStateException("match has finished");
         requireActivePlayer(playerId);
         Objects.requireNonNull(now, "now");
-        processActivePlayerAndAdvance();
+        processActivePlayerAndAdvance(now);
         int skipped = 0;
         while (skipped < turnOrder.size() - 1
-                && requirePlayer(activePlayerId()).reconnectWindowExpired(now)) {
-            processActivePlayerAndAdvance();
+                && (isEliminated(activePlayerId())
+                || requirePlayer(activePlayerId()).reconnectWindowExpired(now))) {
+            processActivePlayerAndAdvance(now);
             skipped++;
         }
         refreshExploration();
         advanceRevision();
     }
 
-    private void processActivePlayerAndAdvance() {
-        new TurnController(requirePlayer(activePlayerId()).gameState()).endTurn();
+    private void processActivePlayerAndAdvance(Instant now) {
+        MatchPlayer player = requirePlayer(activePlayerId());
+        int endingTurn = player.gameState().getCurrentTurn();
+        new TurnController(player.gameState()).endTurn();
+        new ApothecaryTurnProcessor().completeTurn(player, endingTurn, now);
         activePlayerIndex = (activePlayerIndex + 1) % turnOrder.size();
         if (activePlayerIndex == 0) round = Math.incrementExact(round);
     }
@@ -130,6 +143,11 @@ public final class AuthoritativeMatchState implements Serializable {
 
     private Set<MapPosition> visibleHexes(OwnerId playerId, VisibleAreaCalculator calculator) {
         requirePlayer(playerId);
+        if (fullMapVisionPlayers.contains(playerId)) {
+            return gameMap.getAllHexes().stream()
+                    .map(hex -> new MapPosition(hex.getRow(), hex.getCol()))
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        }
         LinkedHashSet<MapPosition> visible = new LinkedHashSet<>();
         visible.addAll(privateVisibleHexes(playerId, calculator));
         for (OwnerId allyId : diplomacy().alliesOf(playerId)) {
@@ -293,6 +311,36 @@ public final class AuthoritativeMatchState implements Serializable {
         revision = Math.incrementExact(revision);
     }
 
+    public void resolveDefeatedPlayers() {
+        if (finished()) return;
+        for (MatchPlayer player : players.values()) {
+            OwnerId playerId = player.playerId();
+            if (!player.gameState().getPlayerTownHall().isActive() && eliminatedPlayers.add(playerId)) {
+                player.gameState().getActiveUnits().forEach(Unit::consume);
+                purgeDeadUnits();
+                List.copyOf(trades().offersFor(playerId)).forEach(this::releaseAndRemove);
+            }
+        }
+        List<OwnerId> survivors = turnOrder.stream().filter(id -> !eliminatedPlayers.contains(id)).toList();
+        if (survivors.size() <= 1) {
+            status = MatchStatus.FINISHED;
+            winnerId = survivors.isEmpty() ? null : survivors.get(0);
+        }
+    }
+
+    public MatchStatus status() { return status; }
+    public boolean finished() { return status == MatchStatus.FINISHED; }
+    public boolean isEliminated(OwnerId playerId) { return eliminatedPlayers.contains(playerId); }
+    public Set<OwnerId> eliminatedPlayers() { return Set.copyOf(eliminatedPlayers); }
+    public Optional<OwnerId> winnerId() { return Optional.ofNullable(winnerId); }
+    public OwnerId hostPlayerId() { return turnOrder.get(0); }
+    public boolean hasFullMapVision(OwnerId playerId) { return fullMapVisionPlayers.contains(playerId); }
+    public void grantFullMapVision(OwnerId playerId) {
+        requirePlayer(playerId);
+        fullMapVisionPlayers.add(playerId);
+        refreshExploration();
+    }
+
     public MatchPlayer requirePlayer(OwnerId playerId) {
         MatchPlayer player = players.get(Objects.requireNonNull(playerId, "playerId"));
         if (player == null) throw new IllegalArgumentException("player is not part of this match");
@@ -385,6 +433,9 @@ public final class AuthoritativeMatchState implements Serializable {
         input.defaultReadObject();
         if (diplomacy == null) diplomacy = new PlayerDiplomacy(turnOrder);
         if (trades == null) trades = new PlayerTradeLedger(turnOrder);
+        if (status == null) status = MatchStatus.ACTIVE;
+        if (eliminatedPlayers == null) eliminatedPlayers = new LinkedHashSet<>();
+        if (fullMapVisionPlayers == null) fullMapVisionPlayers = new LinkedHashSet<>();
     }
 
     private static String requireText(String value, String field) {
