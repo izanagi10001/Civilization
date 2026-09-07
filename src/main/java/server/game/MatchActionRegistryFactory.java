@@ -74,9 +74,13 @@ public final class MatchActionRegistryFactory {
         definitions.addAll(new MatchApothecaryActionFactory(broadcaster, clock).definitions());
         definitions.addAll(new MatchEconomyActionFactory(broadcaster, clock).definitions());
         definitions.addAll(new MatchCheatActionFactory(broadcaster).definitions());
-        ActionRule<AuthoritativeMatchState> unfinished = (state, action) -> state.finished()
-                ? Optional.of(new ActionRejection(ActionValidationCode.ACTION_NOT_PERMITTED,
-                "The match has finished.")) : Optional.empty();
+        ActionRule<AuthoritativeMatchState> unfinished = (state, action) -> {
+            if (state.finished()) return Optional.of(new ActionRejection(
+                    ActionValidationCode.ACTION_NOT_PERMITTED, "The match has finished."));
+            if (state.isEliminated(action.playerId())) return Optional.of(new ActionRejection(
+                    ActionValidationCode.ACTION_NOT_PERMITTED, "Eliminated players cannot perform game actions."));
+            return Optional.empty();
+        };
         return new ServerActionRegistry<>(definitions.stream()
                 .map(definition -> definition.action().equals(MatchActions.REQUEST_STATE)
                         ? definition : definition.withFirstRule(unfinished)).toList());

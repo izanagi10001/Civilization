@@ -71,6 +71,7 @@ public final class MatchPanel extends JPanel {
     public void render(MatchViewState next) {
         state = Objects.requireNonNull(next, "next");
         turn.setText(state.finished() ? (state.localVictory() ? "VICTORY" : "DEFEAT")
+                : state.localEliminated() ? "ELIMINATED"
                 : "Round " + state.round() + "  •  "
                 + (state.localTurn() ? "YOUR TURN" : state.activeUsername() + "'s turn"));
         turn.setForeground(state.localTurn() ? MultiplayerTheme.SUCCESS : MultiplayerTheme.GOLD);
@@ -96,7 +97,7 @@ public final class MatchPanel extends JPanel {
                 + state.reason().toLowerCase(java.util.Locale.ROOT).replace('_', ' ')
                 + (disconnected.isEmpty() ? "" : " — " + disconnected));
         map.render(state);
-        if (state.localTurn()) {
+        if (canDisplayBattleReports()) {
             while (!pendingBattleReports.isEmpty()) {
                 battleReportPanel.render(pendingBattleReports.removeFirst());
             }
@@ -109,7 +110,7 @@ public final class MatchPanel extends JPanel {
 
     public void showBattleReport(BattleReportView report) {
         BattleReportView value = Objects.requireNonNull(report, "report");
-        if (state != null && state.localTurn()) {
+        if (canDisplayBattleReports()) {
             battleReportPanel.render(value);
             return;
         }
@@ -124,6 +125,10 @@ public final class MatchPanel extends JPanel {
     public void showServerMessage(String message, boolean error) {
         status.setForeground(error ? MultiplayerTheme.DANGER : MultiplayerTheme.MUTED);
         status.setText(Objects.requireNonNullElse(message, ""));
+    }
+
+    private boolean canDisplayBattleReports() {
+        return state != null && (state.localTurn() || state.localEliminated() || state.finished());
     }
 
     public boolean isEndTurnEnabled() {

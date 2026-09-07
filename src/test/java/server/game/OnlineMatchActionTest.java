@@ -186,6 +186,34 @@ class OnlineMatchActionTest {
         assertEquals(3, match.revision());
     }
 
+    @Test
+    void eliminatedPlayerCanRefreshStateButCannotPerformGameActions() {
+        AuthoritativeMatchState state = MatchTestFactory.create(3).state();
+        OwnerId eliminated = state.players().get(0).playerId();
+        state.requirePlayer(eliminated).gameState().getPlayerTownHall().destroy();
+        state.resolveDefeatedPlayers();
+        ConnectionIdentityRegistry identities = new ConnectionIdentityRegistry();
+        ConnectionId connection = ConnectionId.create();
+        identities.authenticate(connection, eliminated);
+        CopyOnWriteArrayList<OutboundMessage> outbound = new CopyOnWriteArrayList<>();
+        OnlineMatch match = new OnlineMatch(state, identities, sent -> {
+            outbound.addAll(sent);
+            return DispatchReport.complete(sent.size());
+        }, new InMemoryMatchSaveStore());
+        MessageFactory messages = new MessageFactory();
+
+        var rejected = match.handle(connection,
+                messages.actionRequest(new ActionRequest(MatchActions.END_TURN, Map.of())));
+        var refreshed = match.handle(connection,
+                messages.actionRequest(new ActionRequest(MatchActions.REQUEST_STATE, Map.of())));
+
+        assertFalse(rejected.result().accepted());
+        assertEquals("ACTION_NOT_PERMITTED",
+                ((ErrorResponse) outbound.get(0).message().payload()).code());
+        assertTrue(refreshed.result().accepted());
+        assertFalse(refreshed.stateChanged());
+    }
+
     private static MoveTarget findValidMove(AuthoritativeMatchState state, MatchPlayer player) {
         ServerMovementService movement = new ServerMovementService();
         for (Unit unit : player.gameState().getPlayerUnits()) {

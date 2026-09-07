@@ -71,6 +71,28 @@ class MatchPanelTest {
         });
     }
 
+    @Test
+    void finalBattleReportIsShownWhenDefenderIsEliminatedBeforeTheirNextTurn() throws Exception {
+        AuthoritativeMatchState match = MatchTestAccess.threePlayerMatch();
+        var defender = match.players().get(1);
+        BattleReportView report = new BattleReportView(
+                "final-battle", Instant.parse("2026-09-06T12:00:00Z"), 1, "Host", "Defender",
+                "BUILDING", List.of(), List.of(), List.of(), 0, 0, 200,
+                List.of(), true, "The final Town Hall was destroyed.");
+
+        SwingUtilities.invokeAndWait(() -> {
+            MatchPanel panel = new MatchPanel(new NoOpActions());
+            panel.render(parse(match, defender.playerId()));
+            panel.showBattleReport(report);
+            assertEquals("", panel.displayedBattleReport());
+            defender.gameState().getPlayerTownHall().destroy();
+            match.resolveDefeatedPlayers();
+            panel.render(parse(match, defender.playerId()));
+            assertTrue(panel.displayedBattleReport().contains("final Town Hall"));
+            assertFalse(panel.isEndTurnEnabled());
+        });
+    }
+
     private static client.match.MatchViewState parse(
             AuthoritativeMatchState match,
             model.entity.OwnerId viewer

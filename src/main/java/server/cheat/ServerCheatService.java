@@ -16,6 +16,10 @@ public final class ServerCheatService {
             ResourceType.FOOD, ResourceType.WOOD, ResourceType.STONE, ResourceType.IRON);
 
     public Optional<ActionRejection> failure(AuthoritativeMatchState match, OwnerId playerId, String command) {
+        if (match.finished() || match.isEliminated(playerId)) {
+            return reject(ActionValidationCode.ACTION_NOT_PERMITTED,
+                    "Cheats are unavailable after elimination or the end of the match.");
+        }
         if (!match.containsPlayer(playerId) || !match.hostPlayerId().equals(playerId)) {
             return reject(ActionValidationCode.ACTION_NOT_PERMITTED, "Only the lobby host can use cheat codes.");
         }

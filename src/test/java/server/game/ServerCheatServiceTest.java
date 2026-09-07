@@ -38,4 +38,16 @@ class ServerCheatServiceTest {
         assertTrue(service.failure(match, host.playerId(), "/unknown").isPresent());
         assertEquals(food, host.gameState().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
     }
+
+    @Test
+    void eliminatedHostCannotUseCheatsWhileOtherPlayersContinue() {
+        AuthoritativeMatchState match = MatchTestAccess.threePlayerMatch();
+        MatchPlayer host = match.players().get(0);
+        host.gameState().getPlayerTownHall().destroy();
+        match.resolveDefeatedPlayers();
+
+        assertTrue(new ServerCheatService().failure(match, host.playerId(), "/marco").isPresent());
+        assertFalse(match.hasFullMapVision(host.playerId()));
+        assertFalse(match.finished());
+    }
 }

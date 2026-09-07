@@ -115,9 +115,11 @@ public final class AuthoritativeMatchState implements Serializable {
 
     private void processActivePlayerAndAdvance(Instant now) {
         MatchPlayer player = requirePlayer(activePlayerId());
-        int endingTurn = player.gameState().getCurrentTurn();
-        new TurnController(player.gameState()).endTurn();
-        new ApothecaryTurnProcessor().completeTurn(player, endingTurn, now);
+        if (!isEliminated(player.playerId())) {
+            int endingTurn = player.gameState().getCurrentTurn();
+            new TurnController(player.gameState()).endTurn();
+            new ApothecaryTurnProcessor().completeTurn(player, endingTurn, now);
+        }
         activePlayerIndex = (activePlayerIndex + 1) % turnOrder.size();
         if (activePlayerIndex == 0) round = Math.incrementExact(round);
     }

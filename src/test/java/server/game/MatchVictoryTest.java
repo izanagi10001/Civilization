@@ -35,4 +35,22 @@ class MatchVictoryTest {
         assertEquals(match.winnerId(), restored.winnerId());
         assertEquals(match.eliminatedPlayers(), restored.eliminatedPlayers());
     }
+
+    @Test
+    void turnCycleSkipsAnEliminatedPlayerWithoutProcessingDestroyedTownHall() {
+        AuthoritativeMatchState match = MatchTestAccess.threePlayerMatch();
+        MatchPlayer host = match.players().get(0);
+        MatchPlayer eliminated = match.players().get(1);
+        MatchPlayer survivor = match.players().get(2);
+        int eliminatedTurn = eliminated.gameState().getCurrentTurn();
+        eliminated.gameState().getPlayerTownHall().destroy();
+        match.resolveDefeatedPlayers();
+
+        assertDoesNotThrow(() -> match.endTurn(host.playerId(), MatchTestFactory.NOW));
+
+        assertEquals(survivor.playerId(), match.activePlayerId());
+        assertEquals(eliminatedTurn, eliminated.gameState().getCurrentTurn());
+        assertEquals(2, host.gameState().getCurrentTurn());
+        assertFalse(match.finished());
+    }
 }
