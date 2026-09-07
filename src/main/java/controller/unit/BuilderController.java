@@ -40,6 +40,7 @@ public class BuilderController {
             return false;
         }
         builder.build(actionPointCost);
+        if (state != null) state.purgeDeadUnits();
         return true;
     }
 
@@ -79,7 +80,7 @@ public class BuilderController {
         }
         if (!builder.canBuild(actionPointCost)) {
             if (builder.getCharges() <= 0) return BuildingAvailability.unavailable("Builder has no charges remaining");
-            return BuildingAvailability.unavailable("Builder needs 1 Action Point");
+            return BuildingAvailability.unavailable("Builder needs " + actionPointCost + " Action Point(s)");
         }
         if (!townHallLevel.meets(type.getRequiredTownHallLevel())) {
             return BuildingAvailability.unavailable(type.getRequiredTownHallLevel().getDisplayName() + " is required");

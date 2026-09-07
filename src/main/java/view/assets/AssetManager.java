@@ -1,5 +1,9 @@
 package view.assets;
 
+import model.map.Hex;
+import model.map.TerrainType;
+import model.resources.ResourceType;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -12,6 +16,10 @@ public class AssetManager {
     private static final Map<String, BufferedImage> assets = new HashMap<>();
 
     public static void loadAsset(String key, String filename) {
+        loadAsset(key, filename, false);
+    }
+
+    private static void loadAsset(String key, String filename, boolean optional) {
         try {
             File file = new File("src/main/resources/images/" + filename);
             if (file.exists()) {
@@ -20,7 +28,7 @@ public class AssetManager {
             }
             try (InputStream is = AssetManager.class.getResourceAsStream("/images/" + filename)) {
                 if (is == null) {
-                    System.err.println("Missing asset: " + filename);
+                    if (!optional) System.err.println("Missing asset: " + filename);
                     return;
                 }
                 assets.put(key, ImageIO.read(is));
@@ -34,6 +42,18 @@ public class AssetManager {
         return assets.get(key);
     }
 
+    private static void loadOptionalAsset(String key, String filename) {
+        loadAsset(key, filename, true);
+    }
+
+    public static BufferedImage getTerrainAsset(Hex hex) {
+        if (hex.getTerrainType() == TerrainType.MOUNTAIN && hex.getResourceType() == ResourceType.IRON) {
+            BufferedImage ironMountain = getAsset("MOUNTAIN_IRON");
+            if (ironMountain != null) return ironMountain;
+        }
+        return getAsset(hex.getTerrainType().name());
+    }
+
     public static void loadMenuAssets() {
         loadAsset("MENU_BG", "menu_background.png");
         loadAsset("BUTTON_BG", "button_bg.png");
@@ -42,13 +62,18 @@ public class AssetManager {
     public static void loadGameAssets() {
         loadAsset("FOREST", "Forest.png");
         loadAsset("PLAINS", "Plain.png");
-        loadAsset("MOUNTAIN", "mountain.png");
+        loadAsset("MOUNTAIN", "Mountain1.png");
+        assets.put("MOUNTAIN_IRON", getAsset("MOUNTAIN"));
+        loadAsset("MOUNTAIN_RANGE", "mountain.png");
+        assets.put("VOLCANO", getAsset("MOUNTAIN_RANGE"));
         loadAsset("GRASSLAND", "grassland.png");
+        loadAsset("COAST", "terrain/coast_tile_v2.png");
+        loadAsset("SEA", "terrain/sea_tile_v2.png");
 
         loadAsset("FARM", "farm.png");
-        loadAsset("LUMBERMILL", "lumber_mill.png");
-        loadAsset("STONEMINE", "stone_mine.png");
-        loadAsset("IRONMINE", "iron_mine.png");
+        loadOptionalAsset("LUMBERMILL", "lumber_mill.png");
+        loadOptionalAsset("STONEMINE", "stone_mine.png");
+        loadOptionalAsset("IRONMINE", "iron_mine.png");
 
         loadAsset("ICON_FOOD", "icon_food.png");
         loadAsset("ICON_WOOD", "icon_wood.png");
@@ -62,5 +87,6 @@ public class AssetManager {
 
         loadAsset("UNIT_PANEL_BG", "unit_panel_bg.png");
         loadAsset("PROD_BTN_BG", "prod_btn_bg.png");
+        loadAsset("UNIT_PIN_FRAME", "units/unit_pin_frame_v2.png");
     }
 }

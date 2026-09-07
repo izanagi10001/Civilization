@@ -11,6 +11,7 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -67,7 +68,7 @@ public final class NotificationHistoryDialog {
         dialog.setVisible(true);
     }
 
-    private static JPanel eventCard(GameNotification notification) {
+    static JPanel eventCard(GameNotification notification) {
         JPanel card = new JPanel(new BorderLayout(12, 4));
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 5, 0, 0, typeColor(notification.type())),
@@ -81,8 +82,17 @@ public final class NotificationHistoryDialog {
         heading.add(type, BorderLayout.WEST);
         heading.add(turn, BorderLayout.EAST);
         card.add(heading, BorderLayout.NORTH);
-        card.add(new JLabel("<html>" + notification.message() + "</html>"), BorderLayout.CENTER);
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 88));
+        JTextArea details = new JTextArea(notification.message());
+        details.setEditable(false);
+        details.setFocusable(false);
+        details.setOpaque(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.setSize(540, Short.MAX_VALUE);
+        Dimension preferred = details.getPreferredSize();
+        details.setPreferredSize(new Dimension(540, preferred.height));
+        card.add(details, BorderLayout.CENTER);
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(88, preferred.height + 46)));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
         return card;
     }
@@ -100,7 +110,7 @@ public final class NotificationHistoryDialog {
     private static Color typeColor(NotificationType type) {
         return switch (type) {
             case EVALUATION_SCENARIO -> new Color(115, 80, 190);
-            case NATURAL_DISASTER, TRIBE_ATTACK, WAR_DECLARED, MISSION_FAILED, SAVE_FAILED, RESOURCE_CRISIS ->
+            case NATURAL_DISASTER, WILDLIFE_COMBAT, TRIBE_ATTACK, WAR_DECLARED, MISSION_FAILED, SAVE_FAILED, RESOURCE_CRISIS ->
                     new Color(190, 65, 60);
             case ALLIANCE_FORMED, MISSION_COMPLETED, TRADE_COMPLETED, INFRASTRUCTURE_BUILT ->
                     new Color(45, 140, 85);

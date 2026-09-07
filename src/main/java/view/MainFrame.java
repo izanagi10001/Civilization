@@ -1,10 +1,8 @@
 package view;
 
-import audio.ClipBackgroundMusicService;
-import audio.PreferencesAudioSettingsStore;
-import controller.GameInitializer;
 import controller.audio.AudioController;
-import controller.scenario.EvaluationScenarioFactory;
+import controller.session.LocalGameSession;
+import controller.session.LocalGameSessionFactory;
 import model.game.GameState;
 import model.scenario.EvaluationScenario;
 import util.GameSaveManager;
@@ -12,34 +10,40 @@ import view.save.SaveSlotDialogs;
 import view.scenario.EvaluationScenarioDialog;
 import view.settings.AudioSettingsDialog;
 import view.ui.MainMenuPanel;
+import view.mapeditor.MapEditorPanel;
+import controller.mapeditor.MapEditorController;
+import model.editor.MapDesign;
 
 import javax.swing.*;
 import java.awt.Component;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Objects;
 import java.util.Optional;
 
 public class MainFrame extends JFrame {
-    private static final String BACKGROUND_MUSIC_RESOURCE = "/audio/background_music.wav";
-
-    private GameState gameState;
+    private LocalGameSession gameSession;
     private final GameSaveManager saveManager;
     private final AudioController audioController;
+    private final LocalGameSessionFactory sessions;
+    private final MapEditorController mapEditorController;
+    private final Runnable onlineLauncher;
     private EvaluationScenario activeScenario;
 
-    public MainFrame() {
-        this(GameSaveManager.createDefault());
+    public MainFrame(GameSaveManager saveManager, AudioController audioController,
+                     LocalGameSessionFactory sessions, MapEditorController mapEditorController) {
+        this(saveManager, audioController, sessions, mapEditorController, () -> {
+        });
     }
 
-    public MainFrame(GameSaveManager saveManager) {
-        this(saveManager, new AudioController(
-                new PreferencesAudioSettingsStore(),
-                new ClipBackgroundMusicService(BACKGROUND_MUSIC_RESOURCE)));
-    }
-
-    MainFrame(GameSaveManager saveManager, AudioController audioController) {
-        this.saveManager = saveManager;
-        this.audioController = audioController;
+    public MainFrame(GameSaveManager saveManager, AudioController audioController,
+                     LocalGameSessionFactory sessions, MapEditorController mapEditorController,
+                     Runnable onlineLauncher) {
+        this.saveManager = Objects.requireNonNull(saveManager, "saveManager");
+        this.audioController = Objects.requireNonNull(audioController, "audioController");
+        this.sessions = Objects.requireNonNull(sessions, "sessions");
+        this.mapEditorController = Objects.requireNonNull(mapEditorController, "mapEditorController");
+        this.onlineLauncher = Objects.requireNonNull(onlineLauncher, "onlineLauncher");
         setTitle("Civilization VI - Java Version");
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         setUndecorated(true);
@@ -54,13 +58,9 @@ public class MainFrame extends JFrame {
     }
 
     public void setGameState(GameState gameState) {
-        this.gameState = gameState;
+        gameSession = sessions.resume(gameState);
         activeScenario = null;
         setTitle("Civilization VI - Java Version");
-    }
-
-    public GameSaveManager getSaveManager() {
-        return saveManager;
     }
 
     public void startMenu() {
@@ -73,23 +73,46 @@ public class MainFrame extends JFrame {
     }
 
     public void launchGame() {
-        if (gameState == null) throw new IllegalStateException("No game has been initialized");
+        if (gameSession == null) throw new IllegalStateException("No game has been initialized");
         audioController.start();
-        GameScreen gameScreen = new GameScreen(gameState, this);
+        GameScreen gameScreen = new GameScreen(gameSession, this);
         setContentPane(gameScreen);
         revalidate();
         repaint();
     }
 
     public void startNewGame() {
-        setGameState(new GameInitializer().setupNewGame());
+        gameSession = sessions.newGame();
+        activeScenario = null;
+        setTitle("Civilization VI - Java Version");
         launchGame();
     }
 
+    public void openMapEditor() {
+        setContentPane(new MapEditorPanel(mapEditorController, this::startMenu, this::startEditedMapGame));
+        revalidate();
+        repaint();
+    }
+
+    public void openOnlineMultiplayer() {
+        onlineLauncher.run();
+    }
+
+    private void startEditedMapGame(MapDesign design) {
+        try {
+            gameSession = sessions.newEditedMapGame(design);
+            activeScenario = null;
+            setTitle("Civilization VI - Custom Map");
+            launchGame();
+        } catch (RuntimeException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(),
+                    "Custom Map Cannot Start", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     public void launchEvaluationScenario(EvaluationScenario scenario) {
-        GameState scenarioState = new EvaluationScenarioFactory().create(scenario);
+        gameSession = sessions.newScenario(scenario);
         activeScenario = scenario;
-        gameState = scenarioState;
         setTitle("Civilization VI - " + scenario.getDisplayName());
         launchGame();
         SwingUtilities.invokeLater(() -> EvaluationScenarioDialog.showBriefing(this, scenario));

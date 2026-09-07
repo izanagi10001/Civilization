@@ -10,6 +10,6 @@ public final class Archer extends MilitaryUnit {
     private static final long serialVersionUID = 1L;
 
     public Archer(OwnerId ownerId, Hex startHex) {
-        super(ownerId, 2, 2, startHex, 1, 1, MilitaryUnitKind.ARCHER);
+        super(ownerId, 2, 2, startHex, 1, MilitaryUnitKind.ARCHER);
     }
 }

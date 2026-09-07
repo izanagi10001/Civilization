@@ -18,7 +18,7 @@ public enum TechnologyType {
     SAILING("Sailing", 4, TownHallLevel.SETTLEMENT,
             Map.of(ResourceType.WOOD, 80)),
     STEEL_TOOLS("Steel Tools", 3, TownHallLevel.SETTLEMENT,
-            Map.of(ResourceType.IRON, 40)),
+            Map.of(ResourceType.IRON, 40), STONE_MINE_TECH, IRON_MINE_TECH),
     DEFENSIVE_ARCHITECTURE("Defensive Architecture", 4, TownHallLevel.CAPITAL,
             Map.of(ResourceType.STONE, 100), DefensiveArchitectureEffect.INSTANCE);
 

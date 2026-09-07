@@ -17,7 +17,7 @@ public final class TownHall extends Building implements MultiResourceProducer {
     private static final int BASE_DEFENSE = 10;
     private static final Map<ResourceType, Integer> BASE_PRODUCTION = Map.of(
             ResourceType.FOOD, 1,
-            ResourceType.WOOD, 1
+            ResourceType.WOOD, 3
     );
 
     private final Treasury treasury;

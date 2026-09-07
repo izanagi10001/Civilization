@@ -14,6 +14,7 @@ import model.tribe.TribeCamp;
 import model.tribe.relation.TribeRelationStatus;
 import model.notification.GameNotification;
 import model.notification.NotificationType;
+import model.entity.OwnerId;
 
 public final class StructureAttackResolver {
     private final GameState state;
@@ -28,6 +29,12 @@ public final class StructureAttackResolver {
     }
 
     public CombatResult resolve(Hex attackerHex, Hex defenderHex, CombatTargetType targetType) {
+        return resolveFor(state.getPlayerId(), attackerHex, defenderHex, targetType);
+    }
+
+    public CombatResult resolveFor(OwnerId attackingOwnerId, Hex attackerHex, Hex defenderHex,
+                                   CombatTargetType targetType) {
+        if (attackingOwnerId == null) return CombatResult.rejected("An attacking owner is required");
         int distance = rangeCalculator.distance(state.getGameMap(), attackerHex, defenderHex);
         if (distance < 1 || distance > 2) return CombatResult.rejected("Target must be one or two hexes away");
         if (targetType != CombatTargetType.WALL && targetType != CombatTargetType.BUILDING) {
@@ -35,12 +42,12 @@ public final class StructureAttackResolver {
         }
         List<MilitaryUnit> attackers = forceSelector.selectAttackers(attackerHex, distance);
         if (attackers.isEmpty()) return CombatResult.rejected("No military unit can reach this target");
-        if (attackers.stream().anyMatch(unit -> !state.isPlayerOwned(unit))) {
-            return CombatResult.rejected("Only player-owned units can attack");
+        if (attackers.stream().anyMatch(unit -> !unit.isOwnedBy(attackingOwnerId))) {
+            return CombatResult.rejected("All attacking units must share the attacking owner");
         }
         CombatStructure structure = findStructure(attackerHex, defenderHex, targetType, distance).orElse(null);
         if (structure == null || !structure.isActive()) return CombatResult.rejected("Selected structure is unavailable");
-        if (state.isPlayerOwned(structure)) return CombatResult.rejected("Friendly structures cannot be attacked");
+        if (structure.isOwnedBy(attackingOwnerId)) return CombatResult.rejected("Friendly structures cannot be attacked");
         if (targetType == CombatTargetType.BUILDING && !forceSelector.selectDefenders(defenderHex).isEmpty()) {
             return CombatResult.rejected("Defending military units must be defeated first");
         }
@@ -61,7 +68,8 @@ public final class StructureAttackResolver {
                         attackedTribe.getCampHex(), unit.getCurrentHex()) <= 1)) {
             return CombatResult.rejected("Tribe guardians around the camp must be defeated first");
         }
-        if (attackedTribe != null && attackedTribe.getRelationStatus() != TribeRelationStatus.ENEMY) {
+        if (attackingOwnerId.equals(state.getPlayerId()) && attackedTribe != null
+                && attackedTribe.getRelationStatus() != TribeRelationStatus.ENEMY) {
             attackedTribe.declareWar();
             state.getNotificationCenter().publish(new GameNotification(state.getCurrentTurn(),
                     NotificationType.WAR_DECLARED, "War began with " + attackedTribe.getName() + "."));

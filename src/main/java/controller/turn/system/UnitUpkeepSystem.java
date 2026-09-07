@@ -3,7 +3,7 @@ package controller.turn.system;
 import controller.turn.TurnContext;
 import controller.turn.TurnEventListener;
 import model.resources.ResourceType;
-import model.resources.Treasury;
+import model.economy.TurnResourceLedger;
 import model.units.Unit;
 import model.notification.GameNotification;
 import model.notification.NotificationType;
@@ -13,15 +13,15 @@ import java.util.List;
 public final class UnitUpkeepSystem implements TurnEventListener {
     @Override
     public void onTurnEvent(TurnContext context) {
-        Treasury treasury = context.state().getPlayerTownHall().getTreasury();
+        TurnResourceLedger treasury = context.resources();
         List<Unit> playerUnits = context.state().getPlayerUnits();
         int requiredFood = playerUnits.stream()
                 .mapToInt(Unit::getFoodUpkeep)
                 .sum();
-        int availableFood = treasury.getAmount(ResourceType.FOOD);
-        int paidFood = Math.min(availableFood, requiredFood);
+        int paidFood = (int) Math.min(treasury.available(ResourceType.FOOD), requiredFood);
         boolean wasStarving = context.state().getFoodSecurityState().isStarving();
-        treasury.consumeResource(ResourceType.FOOD, paidFood);
+        treasury.spend(ResourceType.FOOD, paidFood);
+        treasury.settle();
         context.state().getFoodSecurityState().recordTurn(context.endingTurn(), requiredFood, paidFood);
         if (paidFood < requiredFood) {
             for (Unit unit : playerUnits) {

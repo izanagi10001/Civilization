@@ -1,6 +1,8 @@
 .gradle/
+.gradle-cache/
 .gradle-user/
 .gradle-user-home/
+.codex-build/
 build/
 out/
 .idea/
@@ -13,3 +15,5 @@ savegame.dat
 *.civsave.bak
 *.civsave.tmp
 src/All_Java_Codes.txt
+/all_code.txt
+/online-server-data/

@@ -7,6 +7,7 @@ import model.map.Hex;
 import java.io.Serial;
 
 public class Worker extends Unit {
+    private static final int BASE_ACTION_POINTS = 4;
     @Serial
     private static final long serialVersionUID = 1L;
 
@@ -14,9 +15,14 @@ public class Worker extends Unit {
     private Building workplace;
 
     public Worker(OwnerId ownerId, Hex startHex) {
-        super(ownerId, 2, 1, startHex, 1);
+        super(ownerId, BASE_ACTION_POINTS, 1, startHex, 1);
         this.isWorking = false;
         this.workplace = null;
+    }
+
+    @Override
+    public int getMaxActionPoints() {
+        return BASE_ACTION_POINTS;
     }
 
     public boolean canStation(int apCost) {
@@ -46,6 +52,12 @@ public class Worker extends Unit {
 
     public Building getWorkplace() {
         return workplace;
+    }
+
+    @Override
+    public void consume() {
+        if (workplace != null) workplace.removeWorker(this);
+        super.consume();
     }
 
     @Override

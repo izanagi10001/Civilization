@@ -8,6 +8,7 @@ import model.buildings.Farm;
 import model.buildings.Monument;
 import model.buildings.TownHall;
 import model.climate.DisasterType;
+import model.climate.ClimateState;
 import model.climate.Season;
 import model.disaster.BearAttackDisaster;
 import model.disaster.BearBehaviorService;
@@ -42,6 +43,17 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ClimateHappinessRegressionTest {
+    @Test
+    void disastersHaveAnOpeningGracePeriodAndOnlyOneRollPerTurn() {
+        ClimateState climate = new ClimateState();
+        for (int turn = 1; turn < ClimateState.FIRST_DISASTER_ROLL_TURN; turn++) {
+            assertFalse(climate.canRollDisaster(turn));
+        }
+        assertTrue(climate.canRollDisaster(ClimateState.FIRST_DISASTER_ROLL_TURN));
+        assertFalse(climate.canRollDisaster(ClimateState.FIRST_DISASTER_ROLL_TURN));
+        assertTrue(climate.canRollDisaster(ClimateState.FIRST_DISASTER_ROLL_TURN + 1));
+    }
+
     @Test
     void happinessUsesStableStateBoundariesAndIdempotentTurnBalances() {
         EmpireHappiness happiness = new EmpireHappiness();
@@ -167,18 +179,26 @@ class ClimateHappinessRegressionTest {
         assertTrue(state.addUnit(worker));
         BearAttackDisaster disaster = new BearAttackDisaster();
 
-        assertTrue(disaster.canOccur(state, 6));
-        var event = disaster.trigger(state, 6).orElseThrow();
+        assertFalse(disaster.canOccur(state, BearAttackDisaster.MINIMUM_TURN - 1));
+        while (state.getCurrentTurn() < BearAttackDisaster.MINIMUM_TURN) state.advanceTurn();
+        assertTrue(disaster.canOccur(state, state.getCurrentTurn()));
+        var event = disaster.trigger(state, state.getCurrentTurn()).orElseThrow();
         state.getClimateState().recordDisaster(event);
         Bear bear = state.getActiveUnits().stream().filter(Bear.class::isInstance)
                 .map(Bear.class::cast).findFirst().orElseThrow();
         new BearBehaviorService().process(state);
 
+        assertEquals(100, worker.getHitPoints());
+        state.advanceTurn();
+        new BearBehaviorService().process(state);
+        assertEquals(100, worker.getHitPoints());
+        state.advanceTurn();
+        new BearBehaviorService().process(state);
         assertEquals(65, worker.getHitPoints());
         assertTrue(bear.isAlive());
         assertEquals(DisasterType.BEAR_ATTACK, state.getClimateState().getLatestDisaster().orElseThrow().type());
-        assertFalse(state.getClimateState().bearAttackIsOffCooldown(10));
-        assertTrue(state.getClimateState().bearAttackIsOffCooldown(11));
+        assertFalse(state.getClimateState().bearAttackIsOffCooldown(14));
+        assertTrue(state.getClimateState().bearAttackIsOffCooldown(15));
     }
 
     @Test

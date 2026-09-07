@@ -279,7 +279,7 @@ class TribeRegressionTest {
         farmer.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 10);
 
         new TurnController(farmer.state()).endTurn();
-        assertEquals(5, farmer.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(6, farmer.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
 
         TribeFixture warrior = fixture(TribeType.WARRIOR);
         warrior.tribe().changeRelation(70);

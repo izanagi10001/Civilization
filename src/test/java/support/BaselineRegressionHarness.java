@@ -87,7 +87,7 @@ public final class BaselineRegressionHarness {
         playerTurnSystemsDoNotConsumeOrProduceForForeignEntities();
         movementUsesWholePathCost();
         insufficientResourcesRejectCommandWithoutMutation();
-        oneTownHallQueueRejectsConcurrentCommandTypes();
+        productionAndResearchUseIndependentLanes();
         cancellationDoesNotRefundResourcesAndReleasesTheQueue();
         technologyResearchCompletesAfterItsExactTurnCost();
         steelToolsAppliesFlooredMineEfficiency();
@@ -106,7 +106,7 @@ public final class BaselineRegressionHarness {
         mapCreatesOneSymmetricEdgeForEachAdjacentPair();
         riverAndRoadConnectionChangeMovementCost();
         wallProtectsOnlyItsConfiguredSideAndDetachesWhenDestroyed();
-        militaryStacksEnforceKindAndTotalLimits();
+        militaryStacksEnforceAssignmentPerKindLimits();
         combatSortsDiceAndAppliesPriorityDamageImmediately();
         rangedCombatUsesOnlyArchersAtDistanceTwo();
         protectingWallAddsCappedDefenseDiceBonus();
@@ -176,7 +176,7 @@ public final class BaselineRegressionHarness {
         require(hex.getBuilding() instanceof Farm);
         require(treasury.getAmount(ResourceType.WOOD) == 10);
         require(builder.getCharges() == 2);
-        require(builder.getActionPoints() == 1);
+        require(builder.getActionPoints() == builder.getMaxActionPoints() - 1);
         require(hex.getBuilding().isOwnedBy(ownerId));
     }
 
@@ -196,9 +196,9 @@ public final class BaselineRegressionHarness {
 
         new TurnController(state).endTurn();
 
-        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 4);
-        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 50);
-        require(farm.getLastTurnYield() == 3);
+        require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 5);
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 52);
+        require(farm.getLastTurnYield() == 4);
         require(worker.getActionPoints() == 0);
     }
 
@@ -300,9 +300,9 @@ public final class BaselineRegressionHarness {
         new TurnController(state).endTurn();
 
         require(townHall.getTreasury().getAmount(ResourceType.FOOD) == 1);
-        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 1);
+        require(townHall.getTreasury().getAmount(ResourceType.WOOD) == 3);
         require(foreignFarm.getLastTurnYield() == 0);
-        require(foreignWorker.getActionPoints() == 1);
+        require(foreignWorker.getActionPoints() == foreignWorker.getMaxActionPoints() - 1);
         require(state.getPlayerUnits().isEmpty());
         require(state.getUnitsOwnedBy(foreignOwnerId).equals(List.of(foreignWorker)));
     }
@@ -319,7 +319,7 @@ public final class BaselineRegressionHarness {
         Builder builder = new Builder(ownerId, first);
 
         require(new MovementController(map).moveUnit(builder, last));
-        require(builder.getActionPoints() == 0);
+        require(builder.getActionPoints() == builder.getMaxActionPoints() - 2);
         require(first.getUnits().isEmpty());
         require(last.containsUnit(builder));
     }
@@ -334,17 +334,20 @@ public final class BaselineRegressionHarness {
         require(townHall.getProductionQueue().canAcceptCommand());
     }
 
-    private static void oneTownHallQueueRejectsConcurrentCommandTypes() {
+    private static void productionAndResearchUseIndependentLanes() {
         GameState state = new GameInitializer().setupNewGame(30L);
         ProductionController controller = new ProductionController(state);
 
         require(controller.queueUnit(UnitType.WORKER));
         require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 40);
-        require(!controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
-        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 50);
+        require(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        require(state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD) == 30);
         require(!controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
-        require(state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType()
+        require(!controller.getUnitAvailability(UnitType.BUILDER).available());
+        require(state.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().orElseThrow().getType()
                 == ProductionCommandType.UNIT);
+        require(state.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().orElseThrow().getType()
+                == ProductionCommandType.TECHNOLOGY);
     }
 
     private static void cancellationDoesNotRefundResourcesAndReleasesTheQueue() {
@@ -531,9 +534,9 @@ public final class BaselineRegressionHarness {
     private static void defaultMapUsesExpandedStandardDimensions() {
         GameState state = new GameInitializer().setupNewGame(37L);
 
-        require(state.getGameMap().getWidth() == 32);
+        require(state.getGameMap().getWidth() == 40);
         require(state.getGameMap().getHeight() == 32);
-        require(state.getGameMap().getAllHexes().size() == 1_024);
+        require(state.getGameMap().getAllHexes().size() == 1_280);
     }
 
     private static void customMapSettingsDriveDimensionsAndFeatureScaling() {
@@ -626,7 +629,7 @@ public final class BaselineRegressionHarness {
 
         require(map.getMovementCost(plains, forest) == 3);
         require(new MovementController(map).moveUnit(explorer, forest));
-        require(explorer.getActionPoints() == 1);
+        require(explorer.getActionPoints() == explorer.getMaxActionPoints() - 3);
 
         Road plainsRoad = new Road(ownerId);
         Road forestRoad = new Road(ownerId);
@@ -654,7 +657,7 @@ public final class BaselineRegressionHarness {
         require(edge.getWall().isEmpty());
     }
 
-    private static void militaryStacksEnforceKindAndTotalLimits() {
+    private static void militaryStacksEnforceAssignmentPerKindLimits() {
         OwnerId ownerId = OwnerId.create();
         Hex hex = hex(0, 0, TerrainType.PLAINS, null);
 
@@ -662,8 +665,13 @@ public final class BaselineRegressionHarness {
         require(new Swordsman(ownerId, hex).getCurrentHex() == hex);
         require(new Archer(ownerId, hex).getCurrentHex() == hex);
         requireThrows(() -> new Swordsman(ownerId, hex));
+        require(new Archer(ownerId, hex).getCurrentHex() == hex);
+        require(new Cavalry(ownerId, hex).getCurrentHex() == hex);
+        require(new Catapult(ownerId, hex).getCurrentHex() == hex);
+        requireThrows(() -> new Archer(ownerId, hex));
         requireThrows(() -> new Cavalry(ownerId, hex));
-        require(hex.getUnitCount() == 3);
+        requireThrows(() -> new Catapult(ownerId, hex));
+        require(hex.getUnitCount() == 6);
     }
 
     private static void combatSortsDiceAndAppliesPriorityDamageImmediately() {
@@ -723,7 +731,8 @@ public final class BaselineRegressionHarness {
         require(result.attackerRolls().get(0).unitKind() == MilitaryUnitKind.ARCHER);
         require(archer.getActionPoints() == 1);
         require(swordsman.getActionPoints() == 2);
-        require(defender.getHitPoints() == 1);
+        require(defender.getHitPoints() == 50);
+        require(defender.getRemainingCombatHits() == 1);
     }
 
     private static void protectingWallAddsCappedDefenseDiceBonus() {
@@ -882,8 +891,9 @@ public final class BaselineRegressionHarness {
             GameState loaded = saveManager.load().orElseThrow();
             Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
 
-            require(loadedCavalry.getHitPoints() == 1);
-            require(loadedCavalry.getMaxHitPoints() == 2);
+            require(loadedCavalry.getHitPoints() == 99);
+            require(loadedCavalry.getRemainingCombatHits() == 2);
+            require(loadedCavalry.getMaxHitPoints() == 100);
             require(loadedCavalry.getActionPoints() == 2);
             require(loadedCavalry.getCurrentHex() == loaded.getGameMap().getHex(0, 1));
             require(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));
@@ -1203,7 +1213,7 @@ public final class BaselineRegressionHarness {
         farmerFixture.state().getPlayerTownHall().getTreasury().addResource(ResourceType.WOOD, 10);
 
         new TurnController(farmerFixture.state()).endTurn();
-        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 5);
+        require(farmerFixture.state().getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD) == 6);
 
         TribeFixture warriorFixture = tribeFixture(TribeType.WARRIOR);
         warriorFixture.tribe().changeRelation(70);

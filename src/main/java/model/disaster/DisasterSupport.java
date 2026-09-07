@@ -4,6 +4,8 @@ import model.climate.MapPosition;
 import model.map.Hex;
 
 import java.util.List;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 
 final class DisasterSupport {
     private DisasterSupport() {
@@ -15,5 +17,12 @@ final class DisasterSupport {
 
     static boolean isVisible(List<Hex> hexes) {
         return hexes.stream().anyMatch(Hex::isDiscovered);
+    }
+
+    @SafeVarargs
+    static List<Hex> distinct(Collection<Hex>... groups) {
+        LinkedHashSet<Hex> result = new LinkedHashSet<>();
+        for (Collection<Hex> group : groups) result.addAll(group);
+        return List.copyOf(result);
     }
 }

@@ -7,6 +7,8 @@ import model.units.Unit;
 import model.game.GameState;
 import model.movement.TerrainTraversalRules;
 import model.technology.TechnologyType;
+import model.units.UnitDomain;
+import model.climate.MapPosition;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -27,7 +29,9 @@ public final class PathFinder {
         boolean sailingUnlocked = state.isPlayerOwned(unit)
                 && state.getPlayerTownHall().getTechnologyManager().isUnlocked(TechnologyType.SAILING);
         return getReachableHexes(state.getGameMap(), unit,
-                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked),
+                hex -> TerrainTraversalRules.canEnter(unit, hex, sailingUnlocked)
+                        && !state.getClimateState().isTerrainBlocked(
+                        new MapPosition(hex.getRow(), hex.getCol()), state.getCurrentTurn()),
                 hex -> state.getClimateState().getSeason().movementPenalty(hex.getTerrainType()));
     }
 
@@ -52,7 +56,8 @@ public final class PathFinder {
         while (!frontier.isEmpty()) {
             Node current = frontier.poll();
             if (current.cost() > cost.getOrDefault(current.hex(), Integer.MAX_VALUE)) continue;
-            if (startHex.getTerrainType() != model.map.TerrainType.SEA
+            if (unit.getDomain() == UnitDomain.LAND
+                    && startHex.getTerrainType() != model.map.TerrainType.SEA
                     && current.hex().getTerrainType() == model.map.TerrainType.SEA) continue;
             for (Hex neighbor : HexUtils.getNeighbors(
                     current.hex().getRow(), current.hex().getCol(), gameMap.getGrid())) {

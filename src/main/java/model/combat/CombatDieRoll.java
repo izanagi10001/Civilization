@@ -13,15 +13,24 @@ public record CombatDieRoll(MilitaryUnitKind unitKind, int naturalValue, int mod
 
     public CombatDieRoll {
         Objects.requireNonNull(unitKind, "unitKind");
-        if (naturalValue < 1 || naturalValue > 6 || modifier < 0 || value < 1 || value > 6) {
+        if (naturalValue < 1 || naturalValue > 6 || modifier < 0 || value < 1 || value > 7) {
             throw new IllegalArgumentException("Invalid combat die roll");
         }
-        if (value != Math.min(6, naturalValue + modifier)) {
+        if (value < naturalValue || value > Math.min(7, naturalValue + modifier)) {
             throw new IllegalArgumentException("Combat die total does not match its modifier");
         }
     }
 
     public static CombatDieRoll of(MilitaryUnitKind unitKind, int naturalValue, int modifier) {
         return new CombatDieRoll(unitKind, naturalValue, modifier, Math.min(6, naturalValue + modifier));
+    }
+
+    public static CombatDieRoll withItemBonus(
+            MilitaryUnitKind unitKind,
+            int naturalValue,
+            int baseModifier
+    ) {
+        int baseValue = Math.min(6, naturalValue + baseModifier);
+        return new CombatDieRoll(unitKind, naturalValue, baseModifier + 1, baseValue + 1);
     }
 }

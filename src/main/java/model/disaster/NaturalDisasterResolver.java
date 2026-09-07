@@ -10,7 +10,9 @@ public final class NaturalDisasterResolver {
     private final List<NaturalDisasterStrategy> strategies;
 
     public NaturalDisasterResolver() {
-        strategies = List.of(new EarthquakeDisaster(), new FloodDisaster(), new BearAttackDisaster());
+        strategies = List.of(new EarthquakeDisaster(), new FloodDisaster(), new BearAttackDisaster(),
+                new TsunamiDisaster(), new VolcanicEruptionDisaster(), new TornadoDisaster(),
+                new AvalancheDisaster(), new SeaStormDisaster());
     }
 
     public Optional<DisasterEvent> triggerRandomEligible(GameState state, int turn) {

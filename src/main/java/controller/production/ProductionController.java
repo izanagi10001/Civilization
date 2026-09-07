@@ -5,6 +5,7 @@ import model.buildings.TownHallLevel;
 import model.game.GameState;
 import model.production.ProductionCommand;
 import model.production.ProductionCommandFactory;
+import model.production.ProductionCommandType;
 import model.technology.TechnologyType;
 import model.units.UnitType;
 
@@ -39,6 +40,10 @@ public final class ProductionController {
         return townHall().getProductionQueue().cancelActiveCommand();
     }
 
+    public boolean cancelActiveCommand(ProductionCommandType type) {
+        return townHall().getProductionQueue().cancelActiveCommand(type);
+    }
+
     public ProductionAvailability getUnitAvailability(UnitType unitType) {
         if (unitType == null) return ProductionAvailability.denied("Unknown unit type");
         return availability(commandFactory.createUnitCommand(unitType));
@@ -61,8 +66,11 @@ public final class ProductionController {
     }
 
     private ProductionAvailability availability(ProductionCommand command) {
-        if (!townHall().getProductionQueue().canAcceptCommand()) {
-            return ProductionAvailability.denied("Town Hall is already processing another command");
+        if (!townHall().getProductionQueue().canAcceptCommand(command.getType())) {
+            String lane = command.getType() == ProductionCommandType.TECHNOLOGY
+                    ? "Research is already in progress"
+                    : "Town production is already in progress";
+            return ProductionAvailability.denied(lane);
         }
         return command.getStartFailure(state)
                 .map(ProductionAvailability::denied)

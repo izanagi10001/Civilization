@@ -19,9 +19,12 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -32,12 +35,16 @@ import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Window;
+import java.awt.Cursor;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
 public final class HUDPanel extends JPanel {
+    public static final int HEIGHT = 150;
     private static final int LIVE_REFRESH_INTERVAL_MILLIS = 250;
 
     private final GameState gameState;
@@ -75,31 +82,24 @@ public final class HUDPanel extends JPanel {
         this.liveRefreshTimer = new Timer(LIVE_REFRESH_INTERVAL_MILLIS, event -> refreshLiveStatus());
 
         setOpaque(false);
-        setLayout(new BorderLayout(12, 0));
-        setBorder(BorderFactory.createEmptyBorder(12, 20, 12, 20));
+        setLayout(new BorderLayout(8, 4));
+        setBorder(BorderFactory.createEmptyBorder(6, 16, 6, 16));
 
-        JPanel statusPanel = new JPanel();
-        statusPanel.setOpaque(false);
-        statusPanel.setLayout(new BoxLayout(statusPanel, BoxLayout.Y_AXIS));
-        JPanel primaryStatus = transparentFlow(FlowLayout.LEFT, 12, 2);
-        JPanel secondaryStatus = transparentFlow(FlowLayout.LEFT, 12, 2);
+        JPanel statusPanel = transparentFlow(FlowLayout.LEFT, 12, 2);
         turnLabel = createTextLabel("Turn: 1", 16);
         unitLabel = createTextLabel("Military: 0 / 0", 16);
         happinessLabel = createTextLabel("Happiness: 0", 15);
         seasonLabel = createTextLabel("Season: Spring", 15);
         townHallHealthLabel = createTextLabel("Town Hall HP: 0 / 0", 15);
         crisisLabel = createTextLabel("Food: Secure", 14);
-        primaryStatus.add(turnLabel);
-        primaryStatus.add(unitLabel);
-        secondaryStatus.add(happinessLabel);
-        secondaryStatus.add(seasonLabel);
-        secondaryStatus.add(townHallHealthLabel);
-        statusPanel.add(primaryStatus);
-        statusPanel.add(secondaryStatus);
-        statusPanel.add(crisisLabel);
-        add(statusPanel, BorderLayout.WEST);
+        statusPanel.add(turnLabel);
+        statusPanel.add(unitLabel);
+        statusPanel.add(happinessLabel);
+        statusPanel.add(seasonLabel);
+        statusPanel.add(townHallHealthLabel);
+        add(statusPanel, BorderLayout.NORTH);
 
-        JPanel resourcesPanel = new JPanel(new GridLayout(2, 2, 12, 0));
+        JPanel resourcesPanel = new JPanel(new GridLayout(1, 4, 8, 0));
         resourcesPanel.setOpaque(false);
         resourcesPanel.add(createResourceComponent(ResourceType.FOOD, "ICON_FOOD"));
         resourcesPanel.add(createResourceComponent(ResourceType.WOOD, "ICON_WOOD"));
@@ -118,9 +118,9 @@ public final class HUDPanel extends JPanel {
         eventsButton.setToolTipText("Open the complete Turn event history.");
         eventsButton.addActionListener(event -> this.onEventsRequested.run());
         CustomButton productionButton = new CustomButton("PRODUCE", AssetManager.getAsset("BUTTON_BG"), 102, 45);
-        productionButton.setToolTipText("Open Town Hall production for units, technologies, and Border Expanders.");
+        productionButton.setToolTipText("Open Town Hall research and production, plus production at every owned Dock.");
         productionButton.addActionListener(event -> this.onProductionRequested.run());
-        CustomButton endTurnButton = new CustomButton("", AssetManager.getAsset("BUTTON_END_TURN"), 150, 52);
+        CustomButton endTurnButton = new CustomButton("END TURN", AssetManager.getAsset("BUTTON_BG"), 126, 45);
         endTurnButton.setToolTipText("Resolve production, tribes, happiness, climate, notifications, and Autosave.");
         endTurnButton.addActionListener(event -> endTurn());
         buttonPanel.add(tribesButton);
@@ -128,7 +128,24 @@ public final class HUDPanel extends JPanel {
         buttonPanel.add(productionButton);
         buttonPanel.add(systemButton);
         buttonPanel.add(endTurnButton);
-        add(buttonPanel, BorderLayout.EAST);
+        JPanel bottomPanel = new JPanel(new BorderLayout(8, 0));
+        bottomPanel.setOpaque(false);
+        bottomPanel.add(crisisLabel, BorderLayout.CENTER);
+        bottomPanel.add(buttonPanel, BorderLayout.EAST);
+        crisisLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        crisisLabel.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                JTextArea help = new JTextArea(FoodHelpText.describe(gameState), 18, 72);
+                help.setEditable(false);
+                help.setLineWrap(true);
+                help.setWrapStyleWord(true);
+                help.setCaretPosition(0);
+                JOptionPane.showMessageDialog(HUDPanel.this, new JScrollPane(help),
+                        "Food supply and Starvation", JOptionPane.INFORMATION_MESSAGE);
+            }
+        });
+        add(bottomPanel, BorderLayout.SOUTH);
 
         refreshHUD();
     }
@@ -316,7 +333,7 @@ public final class HUDPanel extends JPanel {
                         + " · Current unit upkeep: -" + foodUpkeep
                         + " · Starvation begins when full upkeep cannot be paid.");
             } else if (type == ResourceType.WOOD) {
-                label.setToolTipText("Town Hall: +1 each Turn");
+                label.setToolTipText("Town Hall: +3 each Turn");
             } else {
                 label.setToolTipText("Current storage and maximum capacity");
             }
@@ -326,23 +343,23 @@ public final class HUDPanel extends JPanel {
     private void refreshLiveStatus() {
         refreshResourceValues();
         if (!gameState.getFoodSecurityState().isStarving()) {
-            crisisLabel.setText("Food: Secure");
+            int upkeep = gameState.getPlayerUnits().stream().mapToInt(unit -> unit.getFoodUpkeep()).sum();
+            crisisLabel.setText("Unit upkeep: " + upkeep + " Food/T · click for help");
             crisisLabel.setForeground(new Color(120, 225, 135));
-            crisisLabel.setToolTipText("All Food upkeep was paid on the last evaluated Turn.");
+            crisisLabel.setToolTipText("Town Hall supplies only +1 Food/T. Build a Farm and station Workers. Click for details.");
             return;
         }
         int pulse = (int) (Math.abs(System.currentTimeMillis() / 250L % 8 - 4) * 16);
         crisisLabel.setText("STARVATION · " + gameState.getFoodSecurityState().getFoodDeficit()
-                + " FOOD SHORT · UNIT AP HALVED");
+                + " FOOD SHORT · click for help");
         crisisLabel.setForeground(new Color(255, Math.min(150, 70 + pulse), 65));
-        crisisLabel.setToolTipText("Required " + gameState.getFoodSecurityState().getRequiredFood()
-                + " Food but paid " + gameState.getFoodSecurityState().getPaidFood() + ".");
+        crisisLabel.setToolTipText("Staff Farms and pay full Food upkeep at END TURN. Unit AP then recovers. Click for details.");
     }
 
     private int initialFlowEstimate(ResourceType type, int foodUpkeep) {
         return switch (type) {
             case FOOD -> 1 - foodUpkeep;
-            case WOOD -> 1;
+            case WOOD -> 3;
             case STONE, IRON, ANIMAL, NONE -> 0;
         };
     }
@@ -371,8 +388,13 @@ public final class HUDPanel extends JPanel {
     @Override
     protected void paintComponent(Graphics graphics) {
         super.paintComponent(graphics);
+        Graphics2D canvas = (Graphics2D) graphics.create();
+        canvas.setColor(new Color(15, 20, 28, 245));
+        canvas.fillRect(0, 0, getWidth(), getHeight());
         if (background != null) {
-            ((Graphics2D) graphics).drawImage(background, 0, 0, getWidth(), getHeight(), null);
+            canvas.setComposite(AlphaComposite.SrcOver.derive(0.25f));
+            canvas.drawImage(background, 0, 0, getWidth(), getHeight(), null);
         }
+        canvas.dispose();
     }
 }

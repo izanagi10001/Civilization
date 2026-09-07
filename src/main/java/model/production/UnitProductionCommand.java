@@ -7,6 +7,7 @@ import model.map.HexUtils;
 import model.units.Unit;
 import model.units.UnitType;
 import model.units.UnitCategory;
+import model.units.UnitProductionSite;
 import model.buildings.Stable;
 
 import java.io.Serial;
@@ -34,6 +35,9 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
     @Override
     protected Optional<String> validateCommand(GameState state) {
         if (!state.getPlayerTownHall().isActive()) return Optional.of("Town Hall is inactive");
+        if (unitType.getProductionSite() != UnitProductionSite.TOWN_HALL) {
+            return Optional.of(unitType.getDisplayName() + " must be produced by a Dock");
+        }
         if (!state.getPlayerTownHall().getLevel().meets(unitType.getRequiredTownHallLevel())) {
             return Optional.of(unitType.getRequiredTownHallLevel().getDisplayName() + " is required");
         }
@@ -56,7 +60,10 @@ public final class UnitProductionCommand extends AbstractProductionCommand {
         Unit unit = unitType.create(state.getPlayerId(), null);
         Hex spawnHex = findAvailableSpawnHex(state.getPlayerTownHall().getCurrentHex(), state.getGameMap(), unit);
         if (spawnHex == null || !unit.placeAt(spawnHex)) return false;
-        if (state.addUnit(unit)) return true;
+        if (state.addUnit(unit)) {
+            HexUtils.revealFogOfWar(spawnHex, unit.getVisionRadius(), state.getGameMap().getGrid());
+            return true;
+        }
         unit.consume();
         return false;
     }

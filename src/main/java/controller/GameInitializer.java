@@ -17,6 +17,9 @@ import model.tribe.factory.NeutralTribeGenerator;
 import model.tribe.factory.TribeUnitFactory;
 import model.trade.factory.NeutralTradingPostGenerator;
 import model.generator.RiverGenerator;
+import model.generator.PirateGenerator;
+import model.editor.MapDesign;
+import model.editor.MapDesignGameMapFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -49,10 +52,26 @@ public final class GameInitializer {
     }
 
     public GameState setupNewGame(long seed) {
+        return setupNewGame(seed, null);
+    }
+
+    public GameState setupNewGame(MapDesign design) {
+        return setupNewGame(seedSupplier.getAsLong(), Objects.requireNonNull(design, "design"));
+    }
+
+    public GameState setupNewGame(long seed, MapDesign design) {
         OwnerId playerId = OwnerId.create();
         RandomSource randomSource = new DeterministicRandom(seed);
-        GameMap gameMap = new GameMap(new MapGenerator(randomSource, mapSettings).generateMap());
-        new RiverGenerator(randomSource, mapSettings).populate(gameMap);
+        MapGenerationSettings effectiveSettings = design == null ? mapSettings
+                : new MapGenerationSettings(design.width(), design.height());
+        if (design != null && !design.canStartGame()) {
+            throw new IllegalArgumentException(
+                    "The center and at least five adjacent hexes must be buildable land");
+        }
+        GameMap gameMap = design == null
+                ? new GameMap(new MapGenerator(randomSource, mapSettings).generateMap())
+                : new MapDesignGameMapFactory().create(design, playerId);
+        if (design == null) new RiverGenerator(randomSource, mapSettings).populate(gameMap);
         Hex centerHex = gameMap.getHex(gameMap.getHeight() / 2, gameMap.getWidth() / 2);
         TownHall townHall = new TownHall(playerId, 100, 10);
         if (!townHall.placeOn(centerHex)) {
@@ -66,13 +85,14 @@ public final class GameInitializer {
         List<Tribe> tribes = new NeutralTribeGenerator(randomSource).generate(gameMap, centerHex);
         new NeutralTradingPostGenerator(randomSource).generate(gameMap, centerHex, tribes);
         startingUnits.addAll(spawnTribeGuardians(tribes));
+        startingUnits.addAll(new PirateGenerator(randomSource, effectiveSettings).generate(gameMap, centerHex));
         for (Hex h : HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid())) h.setInsideBorder(true);
         HexUtils.revealFogOfWar(centerHex, 3, gameMap.getGrid());
         return new GameState(gameMap, playerId, randomSource, townHall, startingUnits, tribes);
     }
     private List<Unit> spawnInitialUnits(GameMap gameMap, Hex centerHex, OwnerId playerId) {
         List<Unit> units = new ArrayList<>();
-        List<Hex> avHexes = HexUtils.getHexesInRadius(centerHex.getRow(), centerHex.getCol(), 2, gameMap.getGrid());
+        List<Hex> avHexes = HexUtils.getNeighbors(centerHex.getRow(), centerHex.getCol(), gameMap.getGrid());
         avHexes.removeIf(hex -> hex == centerHex || !hex.getTerrainType().isBuildableLand());
         Unit[] unitsToSpawn = {
                 new Builder(playerId, null),
@@ -89,6 +109,9 @@ public final class GameInitializer {
                 units.add(u);
                 idx++;
             }
+        }
+        if (units.size() != unitsToSpawn.length) {
+            throw new IllegalStateException("Starting territory cannot accommodate the five starting units");
         }
         return units;
     }

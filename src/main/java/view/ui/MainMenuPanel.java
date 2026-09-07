@@ -39,9 +39,17 @@ public class MainMenuPanel extends JPanel {
         scenariosBtn.addActionListener(e -> EvaluationScenarioDialog.choose(this)
                 .ifPresent(mainFrame::launchEvaluationScenario));
 
+        CustomButton mapEditorBtn = new CustomButton("MAP EDITOR", buttonBg, btnWidth, btnHeight);
+        mapEditorBtn.setToolTipText("Create, save, load and play a custom hex map.");
+        mapEditorBtn.addActionListener(e -> mainFrame.openMapEditor());
+
         CustomButton settingsBtn = new CustomButton("SETTINGS", buttonBg, btnWidth, btnHeight);
         settingsBtn.setToolTipText("Adjust background music volume and mute state.");
         settingsBtn.addActionListener(e -> mainFrame.showSettings(this));
+
+        CustomButton onlineBtn = new CustomButton("ONLINE MULTIPLAYER", buttonBg, btnWidth, btnHeight);
+        onlineBtn.setToolTipText("Connect to a multiplayer server and enter a lobby.");
+        onlineBtn.addActionListener(e -> mainFrame.openOnlineMultiplayer());
 
         CustomButton exitBtn = new CustomButton("EXIT", buttonBg, btnWidth, btnHeight);
         exitBtn.setToolTipText("Close the game.");
@@ -58,9 +66,14 @@ public class MainMenuPanel extends JPanel {
         constraints.gridy = 1;
         buttonGrid.add(scenariosBtn, constraints);
         constraints.gridx = 1;
-        buttonGrid.add(settingsBtn, constraints);
+        buttonGrid.add(mapEditorBtn, constraints);
         constraints.gridx = 0;
         constraints.gridy = 2;
+        buttonGrid.add(settingsBtn, constraints);
+        constraints.gridx = 1;
+        buttonGrid.add(onlineBtn, constraints);
+        constraints.gridx = 0;
+        constraints.gridy = 3;
         constraints.gridwidth = 2;
         buttonGrid.add(exitBtn, constraints);
         buttonContainer.add(buttonGrid);

@@ -9,6 +9,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.ToIntFunction;
 
 public final class CombatDiceService {
     private final CombatDiceRoller diceRoller;
@@ -18,18 +19,25 @@ public final class CombatDiceService {
     }
 
     public List<CombatDieRoll> rollAttackDice(List<MilitaryUnit> units) {
-        return rollByKind(units, 0, true);
+        return rollAttackDice(units, 0);
     }
 
     public List<CombatDieRoll> rollAttackDice(List<MilitaryUnit> units, int modifier) {
-        return rollByKind(units, modifier, true);
+        return rollByKind(units, ignored -> modifier, true);
+    }
+
+    public List<CombatDieRoll> rollAttackDiceByKind(
+            List<MilitaryUnit> units, ToIntFunction<MilitaryUnitKind> modifierByKind) {
+        return rollByKind(units, Objects.requireNonNull(modifierByKind, "modifierByKind"), true);
     }
 
     public List<CombatDieRoll> rollDefenseDice(List<MilitaryUnit> units, int modifier) {
-        return rollByKind(units, modifier, false);
+        return rollByKind(units, ignored -> modifier, false);
     }
 
-    private List<CombatDieRoll> rollByKind(List<MilitaryUnit> units, int modifier, boolean attacking) {
+    private List<CombatDieRoll> rollByKind(List<MilitaryUnit> units,
+                                           ToIntFunction<MilitaryUnitKind> modifierByKind,
+                                           boolean attacking) {
         Map<MilitaryUnitKind, MilitaryUnit> representatives = new EnumMap<>(MilitaryUnitKind.class);
         for (MilitaryUnit unit : units) {
             boolean eligible = attacking
@@ -38,7 +46,7 @@ public final class CombatDiceService {
             if (eligible) representatives.putIfAbsent(unit.getKind(), unit);
         }
         return representatives.keySet().stream()
-                .map(kind -> CombatDieRoll.of(kind, diceRoller.roll(), modifier))
+                .map(kind -> CombatDieRoll.of(kind, diceRoller.roll(), modifierByKind.applyAsInt(kind)))
                 .sorted(Comparator.comparingInt(CombatDieRoll::value).reversed())
                 .toList();
     }

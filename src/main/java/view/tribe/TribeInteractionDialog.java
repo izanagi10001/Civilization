@@ -5,6 +5,7 @@ import controller.tribe.TribeActionAvailability;
 import controller.tribe.TribeInteractionResult;
 import controller.trade.TradeAvailability;
 import controller.trade.TradeController;
+import controller.session.LocalGameSession;
 import model.game.GameState;
 import model.resources.ResourceType;
 import model.tribe.Tribe;
@@ -19,14 +20,16 @@ public final class TribeInteractionDialog extends JDialog {
     private final GameState state;
     private final Tribe tribe;
     private final TribeController controller;
+    private final TradeController tradeController;
     private final Runnable onStateChanged;
     private final JPanel content;
 
-    private TribeInteractionDialog(Component parent, GameState state, Tribe tribe, Runnable onStateChanged) {
+    private TribeInteractionDialog(Component parent, LocalGameSession session, Tribe tribe, Runnable onStateChanged) {
         super(SwingUtilities.getWindowAncestor(parent), tribe.getName(), ModalityType.APPLICATION_MODAL);
-        this.state = state;
+        this.state = session.state();
         this.tribe = tribe;
-        this.controller = new TribeController(state);
+        this.controller = session.tribes();
+        this.tradeController = session.trade();
         this.onStateChanged = onStateChanged;
         this.content = new JPanel();
         content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
@@ -37,9 +40,9 @@ public final class TribeInteractionDialog extends JDialog {
         setLocationRelativeTo(parent);
     }
 
-    public static void open(Component parent, GameState state, Tribe tribe, Runnable onStateChanged) {
-        if (parent == null || state == null || tribe == null || !tribe.isDiscovered() || tribe.isDefeated()) return;
-        new TribeInteractionDialog(parent, state, tribe, onStateChanged).setVisible(true);
+    public static void open(Component parent, LocalGameSession session, Tribe tribe, Runnable onStateChanged) {
+        if (parent == null || session == null || tribe == null || !tribe.isDiscovered() || tribe.isDefeated()) return;
+        new TribeInteractionDialog(parent, session, tribe, onStateChanged).setVisible(true);
     }
 
     private void rebuild() {
@@ -106,10 +109,10 @@ public final class TribeInteractionDialog extends JDialog {
         buttons.add(gift);
 
         JButton trade = new JButton("Start Trade");
-        TradeAvailability tradeAvailability = new TradeController(state).getTribeAvailability(tribe.getId());
+        TradeAvailability tradeAvailability = tradeController.getTribeAvailability(tribe.getId());
         trade.setEnabled(tradeAvailability.available());
         trade.setToolTipText(tradeAvailability.message());
-        trade.addActionListener(event -> TradeDialog.openTribe(this, state, tribe, () -> {
+        trade.addActionListener(event -> TradeDialog.openTribe(this, tradeController, tribe, () -> {
             onStateChanged.run();
             rebuild();
         }));

@@ -3,6 +3,7 @@ package view.ui;
 import model.buildings.BuildingType;
 import model.game.GameState;
 import model.map.Hex;
+import model.map.TerrainType;
 import model.units.BorderExpander;
 import model.units.Builder;
 import model.units.Unit;
@@ -11,9 +12,8 @@ import model.units.Worker;
 import view.assets.AssetManager;
 import controller.infrastructure.InfrastructureAvailability;
 import controller.infrastructure.InfrastructureController;
+import controller.session.LocalGameSession;
 import controller.unit.BuildingAvailability;
-import controller.unit.BuilderController;
-import controller.unit.BorderExpanderController;
 import controller.unit.WorkerAvailability;
 import controller.unit.WorkerController;
 
@@ -21,18 +21,23 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 public final class UnitActionPanel extends JPanel {
+    private final LocalGameSession session;
+    private final GameState state;
     private final BufferedImage background;
     private final JPanel buttonContainer;
     private final JScrollPane scrollPane;
 
-    public UnitActionPanel() {
+    public UnitActionPanel(LocalGameSession session) {
+        this.session = Objects.requireNonNull(session, "session");
+        state = session.state();
         background = AssetManager.getAsset("UNIT_PANEL_BG");
         setLayout(new BorderLayout());
         setOpaque(false);
-        setBorder(BorderFactory.createEmptyBorder(24, 18, 18, 18));
+        setBorder(BorderFactory.createEmptyBorder(42, 18, 18, 18));
         buttonContainer = new JPanel();
         buttonContainer.setLayout(new BoxLayout(buttonContainer, BoxLayout.Y_AXIS));
         buttonContainer.setOpaque(false);
@@ -46,7 +51,7 @@ public final class UnitActionPanel extends JPanel {
         setVisible(false);
     }
 
-    public void updatePanel(GameState state, Hex hex, Unit selectedUnit,
+    public void updatePanel(Hex hex, Unit selectedUnit,
                             Consumer<Unit> unitSelectionCallback, Consumer<UnitActionCommand> actionCallback) {
         buttonContainer.removeAll();
         if (hex == null || selectedUnit == null || !hex.containsUnit(selectedUnit)) {
@@ -65,17 +70,25 @@ public final class UnitActionPanel extends JPanel {
         JLabel movementHint = new JLabel("Click or drag to a highlighted hex");
         movementHint.setFont(new Font("SansSerif", Font.PLAIN, 11));
         movementHint.setForeground(new Color(175, 210, 235));
-        movementHint.setToolTipText("Forest costs 2 AP. Rivers and seasonal penalties can increase that cost.");
+        movementHint.setToolTipText("Forest: " + TerrainType.FOREST.getMovementCost()
+                + " AP; mineable mountain: " + TerrainType.MOUNTAIN.getMovementCost()
+                + " AP; river: +1; Winter: +1. Mountain Range is impassable.");
         addActionComponent(movementHint);
+        if (state.getFoodSecurityState().isStarving()) {
+            JLabel shortage = new JLabel("Starvation: movement AP halved");
+            shortage.setForeground(new Color(255, 145, 110));
+            shortage.setToolTipText("Staff a Farm with Workers and pay full Food upkeep at END TURN to recover.");
+            addActionComponent(shortage);
+        }
         if (selectedUnit instanceof MilitaryUnit militaryUnit) {
             addMilitaryActions(militaryUnit, actionCallback);
         }
         if (selectedUnit instanceof Builder builder) {
-            addBuilderActions(state, hex, builder, actionCallback);
+            addBuilderActions(hex, builder, actionCallback);
         } else if (selectedUnit instanceof Worker worker) {
             addWorkerActions(worker, actionCallback);
         } else if (selectedUnit instanceof BorderExpander borderExpander) {
-            var availability = new BorderExpanderController(state).getExpansionAvailability(borderExpander, 1);
+            var availability = session.borders().getExpansionAvailability(borderExpander, 1);
             CustomButton expand = actionButton("Expand Borders",
                     () -> actionCallback.accept(UnitActionCommand.of(UnitActionCommand.Type.EXPAND_BORDER)));
             expand.setEnabled(availability.available());
@@ -99,6 +112,7 @@ public final class UnitActionPanel extends JPanel {
         healthBar.setValue(unit.getHitPoints());
         healthBar.setString("HP " + unit.getHitPoints() + " / " + unit.getMaxHitPoints());
         healthBar.setStringPainted(true);
+        healthBar.setToolTipText("HP measures wounds from wildlife and disasters; dice battles use combat hits.");
         healthBar.setForeground(healthColor(unit));
         healthBar.setMaximumSize(new Dimension(165, 20));
         addActionComponent(healthBar);
@@ -109,6 +123,13 @@ public final class UnitActionPanel extends JPanel {
         actionPoints.setForeground(unit.getActionPoints() == 0
                 ? new Color(245, 110, 95) : Color.WHITE);
         addActionComponent(actionPoints);
+        if (unit instanceof MilitaryUnit military) {
+            JLabel combatHits = new JLabel("Battle hits: " + military.getRemainingCombatHits()
+                    + " / " + military.getKind().getCombatHitCapacity());
+            combatHits.setForeground(Color.WHITE);
+            combatHits.setToolTipText("Losing this many dice comparisons defeats the unit. Each lost comparison deals one full battle hit.");
+            addActionComponent(combatHits);
+        }
     }
 
     private Color healthColor(Unit unit) {
@@ -136,15 +157,62 @@ public final class UnitActionPanel extends JPanel {
             titleRow.add(selectionButton(">", () -> selectionCallback.accept(
                     units.get((selectedIndex + 1) % units.size()))));
         }
+        titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height));
         addActionComponent(titleRow);
     }
 
-    private void addBuilderActions(GameState state, Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
-        JLabel charges = new JLabel("Charges: " + builder.getCharges());
-        charges.setFont(new Font("SansSerif", Font.BOLD, 12));
-        charges.setForeground(Color.WHITE);
+    private void addBuilderActions(Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
+        JProgressBar charges = new JProgressBar(0, Builder.MAX_BUILD_CHARGES);
+        charges.setValue(builder.getCharges());
+        charges.setString("Builds left: " + builder.getCharges() + " / " + Builder.MAX_BUILD_CHARGES);
+        charges.setStringPainted(true);
+        charges.setForeground(new Color(220, 165, 60));
+        charges.setMaximumSize(new Dimension(165, 20));
+        charges.setToolTipText("Each build spends 1 AP and 1 lifetime charge. The third build removes the Builder.");
         addActionComponent(charges);
-        InfrastructureController infrastructureController = new InfrastructureController(state);
+        addRuleText("1 build = 1 AP + 1 charge.\nThird build consumes this Builder.", false);
+        if (hex.getBuilding() == null) {
+            addSectionTitle("Build on this tile");
+            boolean suitable = false;
+            for (BuildingType type : BuildingType.values()) {
+                if (!type.isPlacementValid(hex)) continue;
+                suitable = true;
+                addBuildingAction(builder, type, callback, true);
+            }
+            if (!suitable) addRuleText("No building matches this tile's terrain and resource.", true);
+        } else {
+            addRuleText("Built: " + hex.getBuilding().getClass().getSimpleName()
+                    + ". Move a Worker here and Station Worker to produce resources.", false);
+        }
+        addInfrastructureActions(hex, builder, callback);
+        if (hex.getBuilding() == null) {
+            addSectionTitle("Other terrain requirements");
+            for (BuildingType type : BuildingType.values()) {
+                if (!type.isPlacementValid(hex)) addBuildingAction(builder, type, callback, false);
+            }
+        }
+    }
+
+    private void addBuildingAction(Builder builder, BuildingType type,
+                                   Consumer<UnitActionCommand> callback, boolean showReason) {
+        BuildingAvailability availability = session.building().getBuildAvailability(builder, type);
+        CustomButton button = actionButton(type.getDisplayName(),
+                () -> callback.accept(UnitActionCommand.build(type)));
+        button.setEnabled(availability.available());
+        button.setToolTipText(availability.message());
+        addActionComponent(button);
+        if (showReason) addRuleText(availability.message(), !availability.available());
+    }
+
+    private void addRuleText(String text, boolean warning) {
+        JLabel label = new JLabel("<html><div style='width:155px'>" + text.replace("\n", "<br>") + "</div></html>");
+        label.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        label.setForeground(warning ? new Color(255, 178, 125) : new Color(211, 225, 236));
+        addActionComponent(label);
+    }
+
+    private void addInfrastructureActions(Hex hex, Builder builder, Consumer<UnitActionCommand> callback) {
+        InfrastructureController infrastructureController = session.infrastructure();
         addSectionTitle("Infrastructure");
         if (hex.getBuilding() != null) {
             addInfrastructureAction("Demolish Building",
@@ -163,23 +231,6 @@ public final class UnitActionPanel extends JPanel {
                 : InfrastructureAvailability.available("Choose an adjacent Wall to demolish.");
         addInfrastructureAction("Build Wall", wallBuild, UnitActionCommand.Type.BUILD_WALL, callback);
         addInfrastructureAction("Demolish Wall", wallDemolition, UnitActionCommand.Type.DEMOLISH_WALL, callback);
-        if (hex.getBuilding() != null) return;
-        addSectionTitle("Buildings");
-        if (!hex.isInsideBorder()) {
-            JLabel warning = new JLabel("Outside Territory!");
-            warning.setFont(new Font("SansSerif", Font.BOLD, 12));
-            warning.setForeground(new Color(250, 100, 100));
-            addActionComponent(warning);
-        }
-        BuilderController builderController = new BuilderController(state);
-        for (BuildingType type : BuildingType.values()) {
-            BuildingAvailability availability = builderController.getBuildAvailability(builder, type);
-            CustomButton button = actionButton(type.getDisplayName(),
-                    () -> callback.accept(UnitActionCommand.build(type)));
-            button.setEnabled(availability.available());
-            button.setToolTipText(availability.message());
-            addActionComponent(button);
-        }
     }
 
     private void addInfrastructureAction(String title, InfrastructureAvailability availability,
@@ -191,7 +242,7 @@ public final class UnitActionPanel extends JPanel {
     }
 
     private void addWorkerActions(Worker worker, Consumer<UnitActionCommand> callback) {
-        WorkerController controller = new WorkerController();
+        WorkerController controller = session.workers();
         if (worker.isWorking()) {
             WorkerAvailability availability = controller.getReleaseAvailability(worker);
             CustomButton release = actionButton("Leave Facility",
@@ -206,6 +257,7 @@ public final class UnitActionPanel extends JPanel {
             station.setEnabled(availability.available());
             station.setToolTipText(availability.message());
             addActionComponent(station);
+            if (!availability.available()) addRuleText(availability.message(), true);
         }
     }
 

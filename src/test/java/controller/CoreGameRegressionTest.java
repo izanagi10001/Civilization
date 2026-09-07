@@ -81,7 +81,7 @@ class CoreGameRegressionTest {
         assertInstanceOf(Farm.class, hex.getBuilding());
         assertEquals(10, treasury.getAmount(ResourceType.WOOD));
         assertEquals(2, builder.getCharges());
-        assertEquals(1, builder.getActionPoints());
+        assertEquals(builder.getMaxActionPoints() - 1, builder.getActionPoints());
         assertEquals(ownerId, hex.getBuilding().getOwnerId());
     }
 
@@ -102,9 +102,9 @@ class CoreGameRegressionTest {
 
         new TurnController(state).endTurn();
 
-        assertEquals(4, townHall.getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(50, townHall.getTreasury().getAmount(ResourceType.WOOD));
-        assertEquals(3, farm.getLastTurnYield());
+        assertEquals(5, townHall.getTreasury().getAmount(ResourceType.FOOD));
+        assertEquals(52, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(4, farm.getLastTurnYield());
         assertEquals(0, worker.getActionPoints());
     }
 
@@ -209,9 +209,9 @@ class CoreGameRegressionTest {
         new TurnController(state).endTurn();
 
         assertEquals(1, townHall.getTreasury().getAmount(ResourceType.FOOD));
-        assertEquals(1, townHall.getTreasury().getAmount(ResourceType.WOOD));
+        assertEquals(3, townHall.getTreasury().getAmount(ResourceType.WOOD));
         assertEquals(0, foreignFarm.getLastTurnYield());
-        assertEquals(1, foreignWorker.getActionPoints());
+        assertEquals(foreignWorker.getMaxActionPoints() - 1, foreignWorker.getActionPoints());
         assertEquals(List.of(), state.getPlayerUnits());
         assertEquals(List.of(foreignWorker), state.getUnitsOwnedBy(foreignOwnerId));
     }
@@ -229,7 +229,7 @@ class CoreGameRegressionTest {
         Builder builder = new Builder(ownerId, first);
 
         assertTrue(new MovementController(map).moveUnit(builder, last));
-        assertEquals(0, builder.getActionPoints());
+        assertEquals(builder.getMaxActionPoints() - 2, builder.getActionPoints());
         assertTrue(first.getUnits().isEmpty());
         assertTrue(last.containsUnit(builder));
     }
@@ -258,17 +258,50 @@ class CoreGameRegressionTest {
     }
 
     @Test
-    void oneTownHallQueueRejectsConcurrentCommandTypes() {
+    void unitProductionAndTechnologyResearchUseIndependentLanes() {
         GameState state = new GameInitializer().setupNewGame(30L);
         ProductionController controller = new ProductionController(state);
 
         assertTrue(controller.queueUnit(UnitType.WORKER));
         assertEquals(40, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.FOOD));
-        assertFalse(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
-        assertEquals(50, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
+        assertTrue(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        assertEquals(30, state.getPlayerTownHall().getTreasury().getAmount(ResourceType.WOOD));
         assertFalse(controller.getTechnologyAvailability(TechnologyType.STONE_MINE_TECH).available());
+        assertFalse(controller.getUnitAvailability(UnitType.BUILDER).available());
         assertEquals(ProductionCommandType.UNIT,
-                state.getPlayerTownHall().getProductionQueue().getActiveCommand().orElseThrow().getType());
+                state.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().orElseThrow().getType());
+        assertEquals(ProductionCommandType.TECHNOLOGY,
+                state.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().orElseThrow().getType());
+        assertEquals(2, state.getPlayerTownHall().getProductionQueue().getActiveCommands().size());
+    }
+
+    @Test
+    void parallelProductionAndResearchSurviveSaveAndCompleteOnTheirOwnSchedules(@TempDir Path tempDirectory) {
+        GameState state = new GameInitializer().setupNewGame(30_030L);
+        ProductionController controller = new ProductionController(state);
+        assertTrue(controller.queueUnit(UnitType.WORKER));
+        assertTrue(controller.queueTechnology(TechnologyType.STONE_MINE_TECH));
+        GameSaveManager saveManager = new GameSaveManager(tempDirectory.resolve("parallel-queue.dat"));
+        assertTrue(saveManager.save(state));
+        GameState loaded = saveManager.load().orElseThrow();
+        int initialUnitCount = loaded.getActiveUnits().size();
+
+        new TurnController(loaded).endTurn();
+        assertEquals(1, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveProductionCommand().orElseThrow().getTurnsRemaining());
+        assertEquals(2, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveResearchCommand().orElseThrow().getTurnsRemaining());
+
+        new TurnController(loaded).endTurn();
+        assertTrue(loaded.getPlayerTownHall().getProductionQueue().getActiveProductionCommand().isEmpty());
+        assertEquals(initialUnitCount + 1, loaded.getActiveUnits().size());
+        assertEquals(1, loaded.getPlayerTownHall().getProductionQueue()
+                .getActiveResearchCommand().orElseThrow().getTurnsRemaining());
+
+        new TurnController(loaded).endTurn();
+        assertTrue(loaded.getPlayerTownHall().getProductionQueue().getActiveResearchCommand().isEmpty());
+        assertTrue(loaded.getPlayerTownHall().getTechnologyManager()
+                .isUnlocked(TechnologyType.STONE_MINE_TECH));
     }
 
     @Test
@@ -455,9 +488,9 @@ class CoreGameRegressionTest {
     void defaultMapUsesExpandedStandardDimensions() {
         GameState state = new GameInitializer().setupNewGame(37L);
 
-        assertEquals(32, state.getGameMap().getWidth());
+        assertEquals(40, state.getGameMap().getWidth());
         assertEquals(32, state.getGameMap().getHeight());
-        assertEquals(1_024, state.getGameMap().getAllHexes().size());
+        assertEquals(1_280, state.getGameMap().getAllHexes().size());
     }
 
     @Test
@@ -560,7 +593,7 @@ class CoreGameRegressionTest {
 
         assertEquals(3, map.getMovementCost(plains, forest));
         assertTrue(new MovementController(map).moveUnit(explorer, forest));
-        assertEquals(1, explorer.getActionPoints());
+        assertEquals(explorer.getMaxActionPoints() - 3, explorer.getActionPoints());
 
         Road plainsRoad = new Road(ownerId);
         Road forestRoad = new Road(ownerId);
@@ -592,7 +625,7 @@ class CoreGameRegressionTest {
     }
 
     @Test
-    void militaryStacksEnforceKindAndTotalLimits() {
+    void militaryStacksEnforceAssignmentPerKindLimits() {
         OwnerId ownerId = OwnerId.create();
         Hex hex = hex(0, 0, TerrainType.PLAINS, null);
 
@@ -600,8 +633,13 @@ class CoreGameRegressionTest {
         assertSame(hex, new Swordsman(ownerId, hex).getCurrentHex());
         assertSame(hex, new Archer(ownerId, hex).getCurrentHex());
         assertThrows(IllegalArgumentException.class, () -> new Swordsman(ownerId, hex));
+        assertSame(hex, new Archer(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Cavalry(ownerId, hex).getCurrentHex());
+        assertSame(hex, new Catapult(ownerId, hex).getCurrentHex());
+        assertThrows(IllegalArgumentException.class, () -> new Archer(ownerId, hex));
         assertThrows(IllegalArgumentException.class, () -> new Cavalry(ownerId, hex));
-        assertEquals(3, hex.getUnitCount());
+        assertThrows(IllegalArgumentException.class, () -> new Catapult(ownerId, hex));
+        assertEquals(6, hex.getUnitCount());
     }
 
     @Test
@@ -661,7 +699,8 @@ class CoreGameRegressionTest {
         assertEquals(MilitaryUnitKind.ARCHER, result.attackerRolls().get(0).unitKind());
         assertEquals(1, archer.getActionPoints());
         assertEquals(2, swordsman.getActionPoints());
-        assertEquals(1, defender.getHitPoints());
+        assertEquals(50, defender.getHitPoints());
+        assertEquals(1, defender.getRemainingCombatHits());
     }
 
     @Test
@@ -826,8 +865,9 @@ class CoreGameRegressionTest {
         GameState loaded = saveManager.load().orElseThrow();
         Cavalry loadedCavalry = (Cavalry) loaded.findUnit(cavalry.getId()).orElseThrow();
 
-        assertEquals(1, loadedCavalry.getHitPoints());
-        assertEquals(2, loadedCavalry.getMaxHitPoints());
+        assertEquals(99, loadedCavalry.getHitPoints());
+        assertEquals(2, loadedCavalry.getRemainingCombatHits());
+        assertEquals(100, loadedCavalry.getMaxHitPoints());
         assertEquals(2, loadedCavalry.getActionPoints());
         assertSame(loaded.getGameMap().getHex(0, 1), loadedCavalry.getCurrentHex());
         assertTrue(loadedCavalry.getCurrentHex().containsUnit(loadedCavalry));
